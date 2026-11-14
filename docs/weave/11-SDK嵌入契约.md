@@ -284,10 +284,13 @@ node scripts/shot-embed.mjs       # 打开 /sdk/v1/demo 并截图
 
 | # | 能力 | 说明 |
 |---|---|---|
-| 1 | `<weave-workbench>` `<weave-agent>` | 与 `weave-todo` 同构，复用同一套票据 |
+| 1 | ~~`<weave-workbench>` `<weave-agent>`~~ | ✅ **已落地（2026-11-15 M8）**：与 `weave-todo` 同构、复用同一套票据；`console/embed.js` 四个组件齐全，演示页 `/sdk/v1/demo` 可切换三种形态。品牌名由 `/sdk/v1/embed/*` 响应下发（07 P1-16） |
 | 2 | 布局 preset | `apps.embed.layout: {nav:'left'\|'top'\|'none', chrome:'full'\|'slim'\|'bare'}` |
 | 3 | 配方 JSON | 用配置生成列表/表单，不给源码模板 |
-| 4 | 代理 / 托管 | 客户代码在哪：`proxy`（先做）→ `static` → `hosted`（要构建机、配额、出网白名单） |
+| 4 | ~~代理 / 托管~~ | **口径已废弃**：`proxy` 先做那一版被用户否掉，现以 **hosted 为目标**、代码先放我们服务器；不做 iframe / 微前端（见 [10](10-场景-外部产品接入.md)、ADR-13）。hosted 构建机属 [29 §三](29-开发验收单.md) 明早边界，未做 |
+
+> 组件补齐后，S8 说的「整页 iframe `/hc` 与补组件同批退」暂时只做了前半：
+> 组件已齐，iframe 退场留作单独一步（夜里不动现有验证路径）。
 
 ---
 

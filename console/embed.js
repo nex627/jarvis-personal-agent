@@ -145,6 +145,17 @@
     return (d.getMonth() + 1) + '-' + d.getDate();
   }
 
+  // ---------------------------------------------------------------- 品牌名（07 P1-16）
+  // 服务端在 /sdk/v1/embed/* 的响应里下发 brand。组件只渲染接口给的值，
+  // 不硬编码品牌词 —— 运营改 appearance.aiName 后不用重发 SDK、不用重启。
+  // 接口没给（旧版底座）时回落到中性文案，绝不猜一个名字出来。
+  function brandOf(data) {
+    var b = data && data.brand;
+    if (typeof b === 'string' && b.trim()) return b.trim();
+    if (b && typeof b.name === 'string' && b.name.trim()) return b.name.trim();
+    return '智能助理';
+  }
+
   // ---------------------------------------------------------------- 基类
   // 所有 weave-* 元素共享：Shadow DOM 初始化、错误渲染、事件派发。
   function baseClass(tag) {
@@ -299,9 +310,147 @@
     };
   })();
 
+  // ---------------------------------------------------------------- <weave-workbench>
+  // 把 stat + todo 拼成一整块工作台。仍只认同一张票据、仍只走 /sdk/v1/embed/*。
+  // 两次请求并行，任一失败整块降级成可读错误 —— 不出现「一半有数据一半空白」。
+  var WorkbenchEl = (function () {
+    var Base = baseClass('weave-workbench');
+    return class extends Base {
+      static get observedAttributes() { return ['data-token', 'limit', 'href']; }
+
+      connectedCallback() { this.load(); }
+      attributeChangedCallback(name, oldV, newV) {
+        if (oldV === newV || this._state === 'idle') return;
+        this.load();
+      }
+
+      load() {
+        var self = this, token = tokenOf(this);
+        if (!token) { this.fail({ code: 'unauthenticated', message: '缺少 data-token' }); return; }
+        var limit = Math.min(Math.max(parseInt(this.getAttribute('limit') || '5', 10) || 5, 1), 50);
+        this._state = 'loading';
+        this.paint('<div class="wrap"><div class="empty">加载中…</div></div>');
+        Promise.all([call('/stats', token), call('/tasks/mine?limit=' + limit, token)])
+          .then(function (rs) { self._state = 'ready'; self.render(rs[0], rs[1], limit); })
+          .catch(function (e) { self.fail(e); });
+      }
+
+      render(statData, todoData, limit) {
+        var s = statData.stats || {}, items = todoData.items || [];
+        var brand = brandOf(statData);
+        var href = this.getAttribute('href') || '/workbench';
+        var cells = [
+          ['open', '待接'], ['doing', '进行中'], ['waiting', '待人'], ['done', '完成'],
+        ].map(function (p) {
+          return '<div class="cell"><div class="n">' + (s[p[0]] || 0) + '</div><div class="k">' + p[1] + '</div></div>';
+        }).join('');
+        var rows = items.map(function (t) {
+          var st = t.status || 'open';
+          return '<li class="row"><span class="dot ' + esc(st) + '"></span>' +
+            '<div class="body"><div class="title">' + esc(t.title) + '</div>' +
+            '<div class="meta">' + esc(t.type || 'generic') + ' · ' + esc(fmtTime(t.updated_at)) + '</div></div>' +
+            '<span class="st ' + esc(st) + '">' + esc(STATUS_CN[st] || st) + '</span></li>';
+        }).join('');
+        var extra = [
+          '.wb-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px}',
+          '.wb-hd b{font-size:13px;font-weight:600}',
+          '.wb-hd .cnt{font-size:11px;color:var(--weave-muted)}',
+          '.grid{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--weave-line);border-bottom:1px solid var(--weave-line);background:var(--weave-bg)}',
+          '.cell{padding:12px 8px;text-align:center;border-left:1px solid var(--weave-line)}',
+          '.cell:first-child{border-left:0}',
+          '.n{font-size:18px;font-weight:600;line-height:1.2}',
+          '.k{font-size:11px;color:var(--weave-muted);margin-top:2px}',
+          '.ft a{font-size:11px;color:var(--weave-accent);text-decoration:none}',
+          '.ft a:hover{text-decoration:underline}',
+        ].join('\n');
+        this.paint(
+          '<div class="wrap">' +
+            '<div class="wb-hd"><b>' + esc(brand) + ' · 工作台</b>' +
+            '<span class="cnt">' + items.length + ' 条待办</span></div>' +
+            '<div class="grid">' + cells + '</div>' +
+            (items.length
+              ? '<ul class="list">' + rows + '</ul>'
+              : '<div class="empty">没有待办，清空了。</div>') +
+            '<div class="ft"><a href="' + esc(href) + '" target="_blank" rel="noopener">打开完整工作台</a></div>' +
+          '</div>', extra);
+        this.emit('weave:ready', { stats: s, count: items.length, brand: brand });
+      }
+    };
+  })();
+
+  // ---------------------------------------------------------------- <weave-agent>
+  // 唯一的对话入口对象（26 号：一个对象，先判断再执行）。
+  // 名字来自接口下发的 brand，不硬编码；组件只发事件、不自建第二条执行链 ——
+  // 真正的判断/执行归底座，避免在接入方页面里复制一套调度。
+  var AgentEl = (function () {
+    var Base = baseClass('weave-agent');
+    return class extends Base {
+      static get observedAttributes() { return ['data-token', 'placeholder', 'href']; }
+
+      connectedCallback() { this.load(); }
+      attributeChangedCallback(name, oldV, newV) {
+        if (oldV === newV || this._state === 'idle') return;
+        this.load();
+      }
+
+      load() {
+        var self = this, token = tokenOf(this);
+        if (!token) { this.fail({ code: 'unauthenticated', message: '缺少 data-token' }); return; }
+        this._state = 'loading';
+        this.paint('<div class="wrap"><div class="empty">加载中…</div></div>');
+        call('/stats', token)
+          .then(function (d) { self._state = 'ready'; self.render(d); })
+          .catch(function (e) { self.fail(e); });
+      }
+
+      render(data) {
+        var brand = brandOf(data);
+        var ph = this.getAttribute('placeholder') || '说点什么，我来安排';
+        var href = this.getAttribute('href') || '/workbench';
+        var extra = [
+          '.ag{display:flex;align-items:center;gap:10px;padding:12px 14px}',
+          '.av{width:30px;height:30px;border-radius:9px;flex:0 0 auto;',
+          '  background:var(--weave-accent);color:#fff;display:flex;align-items:center;justify-content:center;',
+          '  font-size:14px;font-weight:600}',
+          '.nm{font-size:13px;font-weight:600}',
+          '.sub{font-size:11px;color:var(--weave-muted);margin-top:1px}',
+          '.frm{display:flex;gap:8px;padding:0 14px 12px}',
+          '.frm input{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--weave-line);',
+          '  border-radius:8px;background:var(--weave-bg);color:var(--weave-fg);font-size:12px;outline:none}',
+          '.frm input:focus{border-color:var(--weave-accent)}',
+          '.frm button{padding:8px 14px;border:0;border-radius:8px;background:var(--weave-accent);',
+          '  color:#fff;font-size:12px;cursor:pointer}',
+          '.frm button:disabled{opacity:.5;cursor:default}',
+        ].join('\n');
+        this.paint(
+          '<div class="wrap">' +
+            '<div class="ag"><span class="av">' + esc(brand.slice(0, 1)) + '</span>' +
+            '<div><div class="nm">' + esc(brand) + '</div>' +
+            '<div class="sub">安排、执行、交付都由我接</div></div></div>' +
+            '<form class="frm"><input type="text" placeholder="' + esc(ph) + '" />' +
+            '<button type="submit">发送</button></form>' +
+          '</div>', extra);
+        var self = this;
+        var form = this._root.querySelector('.frm');
+        form.addEventListener('submit', function (ev) {
+          ev.preventDefault();
+          var input = form.querySelector('input');
+          var text = String(input.value || '').trim();
+          if (!text) return;
+          // 不在这里自己跑模型：交给宿主决定是跳工作台还是在自己页面里继续。
+          self.emit('weave:ask', { text: text, brand: brand, href: href });
+          input.value = '';
+        });
+        this.emit('weave:ready', { brand: brand });
+      }
+    };
+  })();
+
   // ---------------------------------------------------------------- 注册
   if (!window.customElements.get('weave-todo')) window.customElements.define('weave-todo', TodoEl);
   if (!window.customElements.get('weave-stat')) window.customElements.define('weave-stat', StatEl);
+  if (!window.customElements.get('weave-workbench')) window.customElements.define('weave-workbench', WorkbenchEl);
+  if (!window.customElements.get('weave-agent')) window.customElements.define('weave-agent', AgentEl);
 
   /**
    * 命令式入口。适合宿主已经有 DOM 结构、不想写自定义标签的场景：
@@ -314,10 +463,13 @@
       var host = typeof target === 'string' ? document.querySelector(target) : target;
       if (!host) return null;
       var o = opts || {};
-      var el = document.createElement('weave-todo');
+      var tags = ['weave-todo', 'weave-stat', 'weave-workbench', 'weave-agent'];
+      var tag = tags.indexOf(o.component) >= 0 ? o.component : 'weave-todo';
+      var el = document.createElement(tag);
       if (o.token) el.setAttribute('data-token', o.token);
       if (o.limit) el.setAttribute('limit', String(o.limit));
       if (o.title) el.setAttribute('title', o.title);
+      if (o.placeholder) el.setAttribute('placeholder', o.placeholder);
       if (o.href) el.setAttribute('href', o.href);
       host.innerHTML = '';
       host.appendChild(el);

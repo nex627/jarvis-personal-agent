@@ -20,6 +20,7 @@ import * as billing from './billing.mjs';
 import * as consoleAuth from './console.mjs';
 import * as orgs from './orgs.mjs';
 import * as embed from './embed.mjs';
+import * as weave from './weave.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CONSOLE = path.join(root, 'console');
@@ -44,6 +45,9 @@ consoleAuth.ensureConsoleSchema();
 orgs.ensureOrgSchema();
 // 接入方应用（sql/m7-apps.sql）：可嵌入 SDK 的凭证与票据表。
 embed.ensureEmbedSchema();
+// M8（sql/m8-weave.sql）：能力 / 服务 / 绑定 / 提案 / 审核 六张新表 + 补列。
+// 必须排在 ensureEmbedSchema() 之后 —— app_service_bindings 引用 apps.id。
+weave.ensureWeaveSchema();
 
 // ---------------------------------------------------------------- helpers
 function send(res, status, obj, headers = {}) {
@@ -1604,16 +1608,18 @@ async function embedPublicRoutes(req, res, pathname, url) {
       send(res, 401, { ok: false, code: 'unauthenticated', reason: '票据无效或已过期' }, cors);
       return true;
     }
+    // 品牌名由服务端下发（07 P1-16）：组件只渲染接口值，不硬编码品牌词。
+    const brand = weave.brandName();
     if (pathname === SDK_V1 + '/embed/tasks/mine') {
       const limit = url.searchParams.get('limit');
-      send(res, 200, { ok: true, items: embed.todosFor(tok.org_id, tok.user_id, limit) }, cors);
+      send(res, 200, { ok: true, brand, items: embed.todosFor(tok.org_id, tok.user_id, limit) }, cors);
       return true;
     }
     if (pathname === SDK_V1 + '/embed/stats') {
-      send(res, 200, { ok: true, stats: embed.statsFor(tok.org_id, tok.user_id) }, cors);
+      send(res, 200, { ok: true, brand, stats: embed.statsFor(tok.org_id, tok.user_id) }, cors);
       return true;
     }
-    send(res, 200, { ok: true, ...embed.appHealth(embed.appById(tok.app_id)) }, cors);
+    send(res, 200, { ok: true, brand, ...embed.appHealth(embed.appById(tok.app_id)) }, cors);
     return true;
   }
 
@@ -1944,6 +1950,8 @@ const server = http.createServer(async (req, res) => {
     // 它本身就是「从无后台会话到有后台会话」那一步。
     if (pathname.startsWith(CONSOLE_API)) {
       if (await consoleRoutes(req, res, pathname)) return;
+      // M8 后台注册表：能力只读 + 下架 / 服务全字段 / 应用审核
+      if (await weave.consoleRoutes(req, res, pathname)) return;
       fail(res, 404, 'not_found', pathname);
       return;
     }
@@ -1976,6 +1984,8 @@ const server = http.createServer(async (req, res) => {
     }
     if (await groupRoutes(req, res, pathname, user)) return;
     if (await embedAdminRoutes(req, res, pathname, user)) return;
+    // M8 前台注册表与主动式提案；放在 sdkRoutes 之前，路径不重叠
+    if (await weave.sdkRoutes(req, res, pathname, user)) return;
     if (await sdkRoutes(req, res, pathname, user)) return;
     if (await adminRoutes(req, res, pathname, user)) return;
     fail(res, 404, 'not_found', pathname);

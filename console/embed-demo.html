@@ -65,6 +65,13 @@
     padding-top:12px;margin-top:auto}
   .note code{background:#1b222a;padding:1px 4px;border-radius:4px;color:#93a1b1}
   .err{font-size:12px;color:#f97066;line-height:1.7}
+  /* 演示用的形态切换器，属于产品自己的 UI，不是 SDK 的一部分 */
+  .tabs{display:flex;gap:6px;flex-wrap:wrap}
+  .tabs button{background:#1b222a;color:#93a1b1;border:1px solid var(--line);
+    border-radius:7px;padding:5px 10px;font-size:11px;cursor:pointer}
+  .tabs button.is-on{background:#26313c;color:#e8edf3;border-color:#3a444f}
+  .pane[hidden]{display:none}
+  .pane{display:flex;flex-direction:column;gap:14px}
 </style>
 </head>
 <body>
@@ -92,15 +99,35 @@
     </section>
 
     <aside class="side">
-      <!-- 组件自带标题，这里不再写一遍，免得出现两个「我的待办」 -->
-      <weave-todo limit="5"></weave-todo>
+      <div class="tabs" id="tabs">
+        <button data-pane="split" class="is-on">分块组件</button>
+        <button data-pane="bench">整块工作台</button>
+        <button data-pane="agent">对话入口</button>
+      </div>
 
-      <h3>任务概览</h3>
-      <weave-stat></weave-stat>
+      <!-- ① 分块：两个标签各拿一块矩形 -->
+      <div class="pane" data-pane="split">
+        <!-- 组件自带标题，这里不再写一遍，免得出现两个「我的待办」 -->
+        <weave-todo limit="5"></weave-todo>
+        <h3>任务概览</h3>
+        <weave-stat></weave-stat>
+      </div>
+
+      <!-- ② 整块：一行标签渲染完整工作台 -->
+      <div class="pane" data-pane="bench" hidden>
+        <weave-workbench limit="5"></weave-workbench>
+      </div>
+
+      <!-- ③ 唯一对话入口：名字由接口下发，不硬编码品牌词 -->
+      <div class="pane" data-pane="agent" hidden>
+        <weave-agent placeholder="说点什么，我来安排"></weave-agent>
+        <div id="ask-log" class="note" style="margin-top:0;border-top:0;padding-top:0"></div>
+      </div>
 
       <div class="note">
-        上面两块来自 WEAVE，下面这行就是全部接入代码：<br>
-        <code>&lt;weave-todo&gt;</code> + <code>&lt;weave-stat&gt;</code><br>
+        上面这几块来自 WEAVE，接入代码只有一个 <code>&lt;script&gt;</code> 加一个标签：<br>
+        <code>&lt;weave-todo&gt;</code> / <code>&lt;weave-stat&gt;</code> /
+        <code>&lt;weave-workbench&gt;</code> / <code>&lt;weave-agent&gt;</code><br>
         样式在 Shadow DOM 里，和你这个页面的 CSS 互不影响。
       </div>
     </aside>
@@ -124,7 +151,7 @@
     if (!d.ok) throw new Error((d.code || 'fail') + '：' + (d.reason || ''));
 
     document.getElementById('who').textContent = d.who || '已登录';
-    document.querySelectorAll('weave-todo, weave-stat').forEach(function (el) {
+    document.querySelectorAll('weave-todo, weave-stat, weave-workbench, weave-agent').forEach(function (el) {
       el.setAttribute('data-token', d.token);
     });
   } catch (e) {
@@ -132,6 +159,24 @@
       '<div class="err">接入演示失败：' + (e.message || e) +
       '<br>（先在 WEAVE 登录，再由组织管理员打开本页）</div>');
   }
+})();
+
+// 形态切换 + 演示 weave:ask 事件：组件只发事件，执行链归底座
+(function () {
+  var tabs = document.getElementById('tabs');
+  tabs.addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-pane]');
+    if (!b) return;
+    tabs.querySelectorAll('button').forEach(function (x) { x.classList.toggle('is-on', x === b); });
+    document.querySelectorAll('.pane').forEach(function (p) {
+      p.hidden = p.dataset.pane !== b.dataset.pane;
+    });
+  });
+  document.addEventListener('weave:ask', function (e) {
+    var log = document.getElementById('ask-log');
+    if (!log) return;
+    log.textContent = '已交给 ' + (e.detail.brand || '智能助理') + '：「' + e.detail.text + '」';
+  });
 })();
 </script>
 </body>
