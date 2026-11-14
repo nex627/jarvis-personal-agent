@@ -1076,12 +1076,41 @@ async function groupRoutes(req, res, pathname, user) {
     }
     const b = await readBody(req);
     try {
-      if (b.role !== undefined && targetUserId !== user.user_id) orgs.setMemberRole(orgId, targetUserId, b.role);
+      if (b.role !== undefined && targetUserId !== user.user_id) {
+        // 群主只能经由 /transfer 原子转让产生。如果这里放行 role='owner'，
+        // 就会出现两个 owner：而「群主不能直接退出」这条校验依赖唯一性，
+        // 一旦破了，两个人谁都退不出去（[07 P0-3]）。
+        if (b.role === 'owner') {
+          fail(res, 409, 'use_transfer_endpoint',
+            '设群主请走 POST /orgs/:id/transfer（事务内降原群主），不要直接改角色');
+          return true;
+        }
+        orgs.setMemberRole(orgId, targetUserId, b.role);
+      }
       if (b.status === 'active' || b.status === 'suspended' || b.status === 'left') {
         orgs.setMemberStatus(orgId, targetUserId, b.status);
       }
     } catch (e) { fail(res, 400, 'bad_member_update', e.message); return true; }
     ok(res, { ok: true });
+    return true;
+  }
+
+  // ── 群主转让（必须原子，见 orgs.transferOwner 的注释）────────────────────
+  const transferMatch = pathname.match(/^\/base-sdk\/v1\/orgs\/([^/]+)\/transfer$/);
+  if (transferMatch && m === 'POST') {
+    const orgId = transferMatch[1];
+    if (!canManage(orgId)) { denyManage(orgId); return true; }
+    const b = await readBody(req);
+    try {
+      const r = orgs.transferOwner(orgId, user.user_id, String(b.to_user_id || '').trim());
+      ok(res, { ok: true, ...r });
+    } catch (e) {
+      const status =
+        e.code === 'owner_transfer_target_missing' ? 404 :
+        e.code === 'owner_transfer_from_not_owner' ? 403 :
+        e.code === 'owner_transfer_from_missing' ? 404 : 400;
+      fail(res, status, e.code || 'owner_transfer_failed', e.message);
+    }
     return true;
   }
 

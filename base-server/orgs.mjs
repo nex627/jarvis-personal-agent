@@ -99,6 +99,33 @@ export function ensureOrgSchema() {
       ON org_join_requests(org_id, user_id) WHERE status = 'pending';
     CREATE INDEX IF NOT EXISTS idx_join_org ON org_join_requests(org_id, status);
   `);
+
+  // ---- sql/m4-cross-org.sql 的等价 DDL ----
+  // 为什么也放这里：entrypoint 只在「库不存在」时初始化，已有数据卷升级后不会重跑
+  // 迁移脚本。当前开发库的四列是手工 ALTER 补的，新环境不会自动有 —— 于是「一派单
+  // 就报 no such column」。补在这里，两条路径都用同一份逻辑。
+  const hasTasks = all(
+    "SELECT name FROM sqlite_master WHERE type='table' AND name='tasks'",
+  ).length > 0;
+  if (hasTasks) {
+    ensureColumn('tasks', 'assignee_org_id', 'TEXT'); // 承接方组织；NULL = 组织内任务
+    ensureColumn('tasks', 'accepted_at', 'TEXT');     // 承接时间
+    ensureColumn('tasks', 'result_note', 'TEXT');     // 承接方交付说明
+    ensureColumn('tasks', 'dispatched_at', 'TEXT');   // 派单时间（看对方响应时长）
+    db.exec(
+      'CREATE INDEX IF NOT EXISTS idx_task_asg_org ON tasks(assignee_org_id, status)',
+    );
+  }
+
+  // 租户 ↔ 引擎组织映射：引擎 org id 形如 org_1794627191210_ca7c8f61，
+  // 直接当 tenant 用会凭空建出孤儿租户。NULL 不参与唯一约束。
+  if (columnsOf('tenants').length > 0) {
+    ensureColumn('tenants', 'engine_org_id', 'TEXT');
+    db.exec(
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_tenant_engine_org
+         ON tenants(engine_org_id) WHERE engine_org_id IS NOT NULL`,
+    );
+  }
 }
 
 // ---------------------------------------------------------------- 人
@@ -227,6 +254,78 @@ export function setMemberStatus(orgId, userId, status) {
 export function setMemberRole(orgId, userId, role) {
   if (!ORG_ROLES.has(role)) throw new Error('角色只允许 owner/admin/member/viewer');
   run('UPDATE accounts SET role = ? WHERE tenant = ? AND user_id = ?', role, orgId, userId);
+}
+
+/**
+ * 群主转让 —— 必须原子。
+ *
+ * 为什么不能用两次 setMemberRole：
+ *   先「把 B 升成 owner」，再「把 A 降成 admin」。中间任何一步失败（异常、进程被杀、
+ *   磁盘满），库里就出现两个 owner 或零个 owner。而「群主不能直接退出」这条校验
+ *   依赖「有且仅有一个 owner」这个前提 —— 一旦破了，A 退出永远被 owner_must_transfer
+ *   挡住，B 也退不了，变成死结。这正是 [07 P0-3] / [27 §4.2] 记的那个缺口。
+ *
+ * 所以：一个事务里既降又升，并在事务内校验 owner 计数恰为 1，不满足就整体回滚。
+ *
+ * 口径：原群主降为 admin（不是 member）—— 转让是交接责任，不是免职；
+ * 真想让他变普通成员，接手后再用 setMemberRole 调整。
+ */
+export function transferOwner(orgId, fromUserId, toUserId) {
+  const fail = (code, msg) => {
+    const e = new Error(msg);
+    e.code = code;
+    return e;
+  };
+  if (!orgId || !fromUserId || !toUserId) {
+    throw fail('owner_transfer_invalid', '群主转让参数不完整');
+  }
+  if (String(fromUserId) === String(toUserId)) {
+    throw fail('owner_transfer_self', '不能把群主转让给自己');
+  }
+
+  // 注意：db 是 node:sqlite 的 DatabaseSync，没有 better-sqlite3 那种
+  // db.transaction() 包装，必须手写 BEGIN / COMMIT / ROLLBACK。
+  // 用 BEGIN IMMEDIATE 而不是 BEGIN：立刻拿写锁，避免并发下两个请求都读到
+  // 「只有一个 owner」的旧状态、然后各自升一个人上去。
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const from = one(
+      'SELECT role, status FROM accounts WHERE tenant = ? AND user_id = ?',
+      orgId, fromUserId,
+    );
+    const to = one(
+      'SELECT role, status FROM accounts WHERE tenant = ? AND user_id = ?',
+      orgId, toUserId,
+    );
+    if (!from) throw fail('owner_transfer_from_missing', '发起人不在该组织中');
+    if (from.role !== 'owner') throw fail('owner_transfer_from_not_owner', '只有群主可以转让群主');
+    if (!to) throw fail('owner_transfer_target_missing', '目标成员不在该组织中');
+    if (String(to.status || '') !== 'active') {
+      throw fail('owner_transfer_target_inactive', '目标成员不是有效状态，不能接任群主');
+    }
+    if (from.status !== 'active') {
+      throw fail('owner_transfer_from_inactive', '发起人不是有效状态，请由平台处理');
+    }
+
+    // 一降一升，同一事务内完成。
+    run("UPDATE accounts SET role = 'admin' WHERE tenant = ? AND user_id = ?", orgId, fromUserId);
+    run("UPDATE accounts SET role = 'owner' WHERE tenant = ? AND user_id = ?", orgId, toUserId);
+
+    // 不变式：这个组必须有且仅有一个 active 的 owner。
+    const n = one(
+      "SELECT COUNT(*) AS n FROM accounts WHERE tenant = ? AND role = 'owner' AND status = 'active'",
+      orgId,
+    ).n;
+    if (n !== 1) {
+      throw fail('owner_count_invariant', `转让后群主数应为 1，实际 ${n}，已回滚`);
+    }
+    db.exec('COMMIT');
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch { /* 已回滚或未开事务 */ }
+    throw e;
+  }
+
+  return { org_id: orgId, from_user_id: fromUserId, to_user_id: toUserId };
 }
 
 // ---------------------------------------------------------------- 邀请码
