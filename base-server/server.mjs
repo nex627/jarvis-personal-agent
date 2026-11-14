@@ -1326,6 +1326,7 @@ async function adminRoutes(req, res, pathname, user) {
       `SELECT t.id, t.title, t.type, t.requester, t.assignee, t.avatar_id, t.status,
               t.flow_ref, t.updated_at, t.deadline,
               t.assignee_org_id, t.result_note, t.dispatched_at, t.accepted_at,
+              t.accepted_by, t.delivered_by, t.delivered_at,
               (SELECT display_name FROM tenants WHERE name = t.assignee_org_id) AS assignee_org_name
          FROM tasks t WHERE t.org_id = ? ORDER BY t.created_at DESC`, user.org_id) });
     return true;
@@ -1385,7 +1386,7 @@ async function adminRoutes(req, res, pathname, user) {
               k.org_id AS from_org_id,
               (SELECT display_name FROM tenants WHERE name = k.org_id) AS from_org_name,
               k.requester, k.assignee, k.created_at, k.dispatched_at,
-              k.accepted_at, k.updated_at
+              k.accepted_at, k.accepted_by, k.delivered_by, k.delivered_at, k.updated_at
          FROM tasks k
         WHERE k.assignee_org_id = ?
         ORDER BY CASE k.status WHEN 'open' THEN 0 WHEN 'doing' THEN 1 ELSE 2 END,
@@ -1435,10 +1436,14 @@ async function adminRoutes(req, res, pathname, user) {
 
     if (action === 'accept') {
       if (t.status !== 'open') { fail(res, 409, 'bad_state', '只有待承接的任务能接'); return true; }
-      run(`UPDATE tasks SET status = ?, accepted_at = ?, assignee = ?, updated_at = ?
+      // 30 号 G1 / P8：责任列必须真落库，且存 user_id（与 owner_id / created_by 同口径）。
+      // assignee 仍保留 username 作展示，两者不再互相覆盖。
+      const at = now();
+      run(`UPDATE tasks SET status = ?, accepted_at = ?, accepted_by = ?, assignee = ?, updated_at = ?
             WHERE id = ? AND assignee_org_id = ?`,
-        'doing', now(), user.username, now(), taskId, user.org_id);
-      ok(res, { ok: true, id: taskId, status: 'doing', accepted_by: user.username });
+        'doing', at, user.user_id, user.username, at, taskId, user.org_id);
+      const row = one('SELECT accepted_by, accepted_at FROM tasks WHERE id = ?', taskId);
+      ok(res, { ok: true, id: taskId, status: 'doing', accepted_by: row.accepted_by, accepted_at: row.accepted_at });
       return true;
     }
 
@@ -1452,11 +1457,14 @@ async function adminRoutes(req, res, pathname, user) {
     }
 
     // deliver：交付即 done，result_note 是对方写回来的交付说明
+    // 30 号 G1 / P8：交付人独立留痕，响应从库里回读，不再现算假值。
     if (t.status === 'done') { fail(res, 409, 'duplicate', '任务已交付'); return true; }
-    run(`UPDATE tasks SET status = ?, result_note = ?, updated_at = ?
+    const at = now();
+    run(`UPDATE tasks SET status = ?, result_note = ?, delivered_by = ?, delivered_at = ?, updated_at = ?
           WHERE id = ? AND assignee_org_id = ?`,
-      'done', String(b.note || ''), now(), taskId, user.org_id);
-    ok(res, { ok: true, id: taskId, status: 'done', delivered_at: now() });
+      'done', String(b.note || ''), user.user_id, at, at, taskId, user.org_id);
+    const row = one('SELECT delivered_by, delivered_at FROM tasks WHERE id = ?', taskId);
+    ok(res, { ok: true, id: taskId, status: 'done', delivered_by: row.delivered_by, delivered_at: row.delivered_at });
     return true;
   }
 
@@ -1673,6 +1681,28 @@ async function embedAdminRoutes(req, res, pathname, user) {
     return true;
   }
 
+  // 30 号 G3 / P3：createApp 把 product 行的 visibility 写死 'org'，
+  // 导致 submitApp 永远走免审分支。这里给创建人一个「升档」入口，
+  // 只改 resources.visibility，状态仍由 submit / review 管，既有接入方零影响。
+  const visMatch = pathname.match(/^\/admin\/v1\/apps\/([^/]+)\/visibility$/);
+  if (visMatch && m === 'PATCH') {
+    const b = await readBody(req);
+    const vis = String(b.visibility || '').trim();
+    if (!['private', 'shared', 'team', 'org', 'platform'].includes(vis)) {
+      fail(res, 400, 'bad_visibility', '只有 private/shared/team/org/platform 五档'); return true;
+    }
+    const app = one('SELECT id, product_id FROM apps WHERE id = ? AND org_id = ?', visMatch[1], orgId);
+    // 跨组织一律 404，不泄露应用是否存在
+    if (!app) { fail(res, 404, 'not_found', '应用不存在'); return true; }
+    if (vis === 'platform' && !weave.schemaStatus().visibility_platform) {
+      fail(res, 409, 'schema_migration_required', 'platform 档需先执行 node scripts/migrate-m8.mjs --apply');
+      return true;
+    }
+    run('UPDATE resources SET visibility = ? WHERE id = ? AND org_id = ?', vis, app.product_id, orgId);
+    ok(res, { ok: true, id: app.id, product_id: app.product_id, visibility: vis });
+    return true;
+  }
+
   return false;
 }
 
@@ -1705,14 +1735,19 @@ async function sdkRoutes(req, res, pathname, user) {
   }
 
   if (pathname === API + '/resources' && m === 'GET') {
-    const type = new URL(req.url, 'http://localhost').searchParams.get('type');
+    const sp = new URL(req.url, 'http://localhost').searchParams;
+    const type = sp.get('type');
+    // 30 号 G4：支持 owner=mine 按创建人列举；不传该参数时行为逐字不变。
+    const mine = sp.get('owner') === 'mine';
+    const mineSql = mine ? ' AND owner_id = ?' : '';
+    const mineArgs = mine ? [user.user_id] : [];
+    const COLS = `SELECT id, org_id, type, product_id, owner_id, name, summary, endpoint,
+                    visibility, shared_with, price, status, created_at`;
     const rows = type
-      ? all(`SELECT id, org_id, type, product_id, owner_id, name, summary, endpoint,
-                    visibility, shared_with, price, status, created_at
-               FROM resources WHERE org_id = ? AND status = 'active' AND type = ? ORDER BY name`, orgId, type)
-      : all(`SELECT id, org_id, type, product_id, owner_id, name, summary, endpoint,
-                    visibility, shared_with, price, status, created_at
-               FROM resources WHERE org_id = ? AND status = 'active' ORDER BY type, name`, orgId);
+      ? all(`${COLS} FROM resources WHERE org_id = ? AND status = 'active' AND type = ?${mineSql} ORDER BY name`,
+        orgId, type, ...mineArgs)
+      : all(`${COLS} FROM resources WHERE org_id = ? AND status = 'active'${mineSql} ORDER BY type, name`,
+        orgId, ...mineArgs);
     ok(res, { ok: true, items: rows.filter((r) => visible(r, user)) });
     return true;
   }
@@ -1720,9 +1755,18 @@ async function sdkRoutes(req, res, pathname, user) {
   if (pathname === API + '/register' && m === 'POST') {
     const b = await readBody(req);
     const type = b.type || 'agent';
-    if (!['agent', 'tool', 'kb'].includes(type)) { fail(res, 400, 'bad_type', '产品侧可注册 agent / tool / kb'); return true; }
-    if (b.visibility && !['private', 'shared', 'team', 'org'].includes(b.visibility)) {
-      fail(res, 400, 'bad_visibility', '只有 private/shared/team/org 四档'); return true;
+    // 30 号 G4 / P10：分身也是可登记资源，一人可有多行；只有 tool 才写 tools 表。
+    if (!['agent', 'tool', 'kb', 'avatar'].includes(type)) {
+      fail(res, 400, 'bad_type', '产品侧可注册 agent / tool / kb / avatar'); return true;
+    }
+    const vis = b.visibility || 'team';
+    if (!['private', 'shared', 'team', 'org', 'platform'].includes(vis)) {
+      fail(res, 400, 'bad_visibility', '只有 private/shared/team/org/platform 五档'); return true;
+    }
+    // 30 号 G2 / P4：platform 档需先跑破坏性迁移，否则 INSERT 会撞 CHECK 变成 500 HTML。
+    if (vis === 'platform' && !weave.schemaStatus().visibility_platform) {
+      fail(res, 409, 'schema_migration_required', 'platform 档需先执行 node scripts/migrate-m8.mjs --apply');
+      return true;
     }
     const id = uid(type === 'agent' ? 'agent' : type);
     run(`INSERT INTO resources
@@ -1730,7 +1774,7 @@ async function sdkRoutes(req, res, pathname, user) {
           visibility, shared_with, price, origin, status, created_at)
          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       id, orgId, type, b.product_id || null, user.user_id, String(b.name || '未命名').trim(),
-      b.summary || null, b.endpoint || null, b.visibility || 'team',
+      b.summary || null, b.endpoint || null, vis,
       b.shared_with ? JSON.stringify(b.shared_with) : null, Number(b.price) || 0,
       'internal', 'active', now());
     if (type === 'tool') {

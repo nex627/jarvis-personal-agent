@@ -148,9 +148,12 @@ export function ensureWeaveSchema() {
   `);
 
   // P8 责任不转移：按环节回放「谁接的、谁交的」
+  // 30 号 G1：原实现只补了前两列，却没有任何 UPDATE 写它们；
+  // delivered_at 甚至没建列，响应里的 delivered_at 是现算的假值。补齐三列。
   if (tableExists('tasks')) {
     ensureColumn('tasks', 'accepted_by', 'TEXT');
     ensureColumn('tasks', 'delivered_by', 'TEXT');
+    ensureColumn('tasks', 'delivered_at', 'TEXT');
   }
   // P16 派生即冻结 / P11 通用智能体每人一份 / P10 分身语义
   if (tableExists('agent_profiles')) {
