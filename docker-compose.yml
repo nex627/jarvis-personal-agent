@@ -1,0 +1,84 @@
+# sanshi-base · 三施智能底座 · 本地 DEV 单服务
+#
+#   docker compose up -d --build     启动 → http://127.0.0.1:8787/
+#   docker compose logs -f           看日志
+#   docker compose down              停止（数据卷保留）
+#
+# 命名契约（ADR-025）：项目 sanshi-base · 服务 sanshi-base-server · 镜像 sanshi-base-server:dev
+# 契约层 /base-sdk/v1 与 BaseSDK 冻结，不随项目名变化。
+#
+# 两个服务、一个入口：
+#   sanshi-base-server（8787）前端 + 业务层接口 + 智能层反向代理  ← 浏览器只访问它
+#   sanshi-engine     （3001）happyclaw 引擎：AI 工作台 / 自动化 / 数字员工
+name: sanshi-base
+
+services:
+  sanshi-base-server:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: sanshi-base-server:dev
+    container_name: sanshi-base-server
+    # 只映射到本机回环，不对外暴露；容器内 HOST=0.0.0.0 仅为端口转发可达
+    ports:
+      - "127.0.0.1:8787:8787"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8787"
+      MOCK_MODE: "normal"
+      # 默认纯 mock，避免容器一启动就误烧上游额度。
+      # 开启真实模型：改成 config/secrets.local.env，并在 volumes 里加一行
+      #   - ./config/secrets.local.env:/app/config/secrets.local.env:ro
+      SECRETS_FILE: "off"
+      # 智能层：/api 与 /ws 反代到这个地址（容器网络内用服务名）
+      ENGINE_URL: "http://sanshi-engine:3001"
+    volumes:
+      # 本地 DEV：直接共享主机 data/，开发与运行同一份库，避免两套库漂移。
+      # （注：Windows 主机文件经 WSL2 挂进容器，单用户低并发下 SQLite 稳定；
+      #   若出现 database is locked，改回 named volume 即可。）
+      - ./data:/app/data
+    depends_on:
+      - sanshi-engine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/dev/whoami').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+  # happyclaw 引擎：智能层（工作台 / 自动化 / 数字员工）全部由它提供。
+  # 这部分是「复用原版」的核心 —— 我们只改前端业务层，引擎一行不动。
+  sanshi-engine:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.engine
+    image: sanshi-engine:dev
+    container_name: sanshi-engine
+    ports:
+      # 暴露到宿主是为了：
+      #   1) vite dev（5173）的 /api 代理直连引擎；
+      #   2) 排查问题时可以直接 curl。
+      - "127.0.0.1:3001:3001"
+    environment:
+      HOST: "0.0.0.0"
+      WEB_PORT: "3001"
+      # 多席位（组织）模式：平台方可以「在平台之上再开平台」——给客户开组织、
+      # 分配版本/席位/积分。关掉时 resolveUserOrg 恒返回 null（一期单人语义）。
+      # 平台 admin 不受影响（resolveUserOrg 对 role=admin 恒返回 null）。
+      MULTISEAT_ENABLED: "true"
+      # 容器默认以 root 运行，Claude Code 会因此拒绝 --dangerously-skip-permissions
+      # （"cannot be used with root/sudo privileges"）。IS_SANDBOX=1 告诉它「已在沙箱内」，
+      # 放行该参数。不加这个，多智能体群组协作（宿主机执行模式）一律 failed:
+      # "host decision returned no result"。普通对话走容器执行模式，不受影响。
+      IS_SANDBOX: "1"
+    volumes:
+      # 引擎自己的库（data/db/messages.db）与底座库（data/mock）同在 data/ 下，互不干扰
+      - ./data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/auth/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 40s
+      retries: 3

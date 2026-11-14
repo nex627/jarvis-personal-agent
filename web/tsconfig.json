@@ -1,0 +1,43 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "useDefineForClassFields": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "incremental": true,
+    "tsBuildInfoFile": "./.tsbuildinfo",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedSideEffectImports": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": ["src"],
+  // 生产构建不编译测试文件。
+  //
+  // 为什么需要这条：本工程是从 waimao 裁剪来的，`src/**/*.test.tsx` 依赖的
+  // vitest / @testing-library 并不在 devDependencies 里，于是 `npm run build`
+  // （= tsc && vite build）会因为「找不到 vitest 的类型」直接失败。
+  // 测试文件本来也不该进生产包，所以在构建配置里排除是最正确的解法；
+  // 测试的类型检查走单独的 tsconfig.test.json（需要时再补 vitest 依赖）。
+  "exclude": [
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/**/*.spec.ts",
+    "src/**/*.spec.tsx",
+    "src/test/**",
+    "src/setupTests.ts",
+    "src/**/__tests__/**"
+  ]
+}

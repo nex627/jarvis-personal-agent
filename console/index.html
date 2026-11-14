@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN" data-brand="green">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DEV · sanshi-base · 智能底座管理平台</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <span class="dev-badge" title="本地开发实例，生产数据不受影响">DEV</span>
+  <h1>智能底座 · 管理平台 <span class="muted" style="font-size:12px">sanshi-base</span></h1>
+  <span class="topbar__spacer"></span>
+  <label class="muted">组织
+    <select id="org-switch" aria-label="切换组织"></select>
+  </label>
+  <span id="who" class="topbar__who">未登录</span>
+  <div class="mode-switch" id="mode-switch" title="mock 底座三模式，用于验证降级与余额不足">
+    <button data-mode="normal" class="is-active">正常</button>
+    <button data-mode="insufficient_credits">积分不足</button>
+    <button data-mode="base_down">底座挂了</button>
+  </div>
+</header>
+
+<div id="downgrade" class="notice notice--danger hidden">
+  <strong>底座服务暂不可用</strong> —— 页面照常打开，智能体入口已置灰；本地功能不受影响。
+  这是验收清单第四条要求的降级态，不是报错。
+</div>
+
+<div class="layout">
+  <nav class="sidebar" id="nav">
+    <button data-page="overview" class="is-active">概览</button>
+    <div class="nav-group">智能层 · 引用 happyclaw 原版</div>
+    <button data-page="workbench" data-layer="intel">工作台</button>
+    <button data-page="automation" data-layer="intel">自动化</button>
+    <button data-page="agent" data-layer="intel">智能体</button>
+    <div class="nav-group">业务层</div>
+    <button data-page="orgs">组织管理</button>
+    <button data-page="accounts">账号管理</button>
+    <button data-page="permissions">权限</button>
+    <button data-page="credits">积分管理</button>
+    <button data-page="agents">智能体管理</button>
+    <div class="nav-group">运维</div>
+    <button data-page="tasks">待办与任务</button>
+    <button data-page="dispatch">分身调度链</button>
+    <button data-page="models">模型调用</button>
+    <button data-page="contract">契约自检</button>
+  </nav>
+  <main class="main" id="main">
+    <div class="empty">正在连接本地底座…</div>
+  </main>
+</div>
+
+<div id="login-mask" class="login-mask hidden">
+  <div class="card" style="width:340px">
+    <h3>登录本地 DEV 实例</h3>
+    <p class="muted">纯本地模拟登录，不校验密码；身份由底座写入会话。</p>
+    <div class="form-row" style="margin-top:var(--space-4)">
+      <div class="field">
+        <label>组织</label>
+        <select id="login-org"><option value="sanshi">sanshi · 三施智造</option></select>
+      </div>
+      <div class="field">
+        <label>账号</label>
+        <input id="login-user" value="dev_admin" autocomplete="off">
+      </div>
+    </div>
+    <div style="margin-top:var(--space-4)">
+      <button class="btn" id="login-submit">进入管理平台</button>
+    </div>
+    <p class="muted" id="login-error" style="margin-top:var(--space-3)"></p>
+  </div>
+</div>
+
+<script src="/base-sdk/v1/base.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

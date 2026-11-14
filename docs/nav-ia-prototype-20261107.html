@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>导航信息架构整合原型 · 角色工作台</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; background:#f7f8fa; color:#1f2937; font-size:13px; }
+  .top { background:#fff; border-bottom:1px solid #e5e7eb; padding:14px 22px; display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  .top h1 { font-size:15px; font-weight:600; margin:0 6px 0 0; }
+  .seg { display:flex; border:1px solid #d1d5db; border-radius:8px; overflow:hidden; }
+  .seg button { border:0; background:#fff; padding:7px 13px; cursor:pointer; font-size:12px; color:#4b5563; border-right:1px solid #e5e7eb; }
+  .seg button:last-child { border-right:0; }
+  .seg button.on { background:#185fa5; color:#fff; }
+  .lbl { color:#9ca3af; font-size:12px; }
+  .toggle { margin-left:auto; display:flex; align-items:center; gap:7px; color:#4b5563; font-size:12px; cursor:pointer; }
+  .hint { padding:9px 22px; background:#eff6ff; color:#1e40af; font-size:12px; border-bottom:1px solid #dbeafe; }
+  .app { display:flex; min-height:620px; }
+  .primary { width:210px; flex-shrink:0; background:#fff; border-right:1px solid #e5e7eb; padding:14px 10px; }
+  .primary .cap { font-size:10px; letter-spacing:.1em; color:#9ca3af; padding:0 8px 10px; text-transform:uppercase; }
+  .p-item { display:flex; align-items:center; gap:9px; padding:9px 10px; border-radius:7px; cursor:pointer; color:#4b5563; margin-bottom:2px; }
+  .p-item:hover { background:#f3f4f6; }
+  .p-item.on { background:#eff6ff; color:#185fa5; font-weight:600; }
+  .dot { width:6px; height:6px; border-radius:50%; background:#cbd5e1; flex-shrink:0; }
+  .p-item.on .dot { background:#185fa5; }
+  .badge { margin-left:auto; background:#ef4444; color:#fff; font-size:10px; border-radius:9px; padding:1px 6px; }
+  .p-caret { color:#9ca3af; font-size:10px; flex-shrink:0; }
+  .p-group { font-size:10px; letter-spacing:.08em; color:#9ca3af; padding:12px 10px 5px 28px; text-transform:uppercase; }
+  .p-sub { display:flex; align-items:center; gap:6px; padding:7px 10px 7px 28px; border-radius:6px; cursor:pointer; color:#6b7280; font-size:12px; border-left:2px solid transparent; }
+  .p-sub:hover { background:#f3f4f6; }
+  .p-sub.on { background:#eff6ff; border-left-color:#185fa5; color:#185fa5; font-weight:600; }
+  .stage { flex:1; min-width:0; padding:20px 24px; }
+  .crumb { color:#9ca3af; font-size:12px; margin-bottom:4px; }
+  .stage h2 { margin:0 0 4px; font-size:18px; font-weight:600; }
+  .stage .sub { color:#6b7280; font-size:12px; margin-bottom:16px; }
+  .shell { display:flex; gap:0; background:#fff; border:1px solid #e5e7eb; border-radius:10px; overflow:hidden; min-height:440px; }
+  .rail { width:186px; flex-shrink:0; border-right:1px solid #e5e7eb; background:#fafafa; padding:10px 0; }
+  .rail h3 { font-size:10px; letter-spacing:.09em; color:#9ca3af; text-transform:uppercase; margin:16px 14px 6px; font-weight:600; }
+  .rail h3:first-child { margin-top:6px; }
+  .r-item { display:flex; align-items:center; gap:6px; width:calc(100% - 16px); margin:0 8px; padding:8px 9px; border:0; background:transparent; text-align:left; border-radius:6px; cursor:pointer; color:#4b5563; font-size:12px; border-left:2px solid transparent; }
+  .r-item:hover { background:#f0f4f8; }
+  .r-item.on { background:#e6f1fb; border-left-color:#185fa5; color:#0c447c; font-weight:600; }
+  .tag { font-size:9px; padding:1px 5px; border-radius:4px; background:#dbeafe; color:#1d4ed8; flex-shrink:0; }
+  .tag.merge { background:#dcfce7; color:#15803d; }
+  .content { flex:1; min-width:0; padding:20px 22px; }
+  .sec-head { border-bottom:1px solid #eef0f3; padding-bottom:12px; margin-bottom:18px; }
+  .sec-head span { font-size:11px; color:#9ca3af; }
+  .sec-head h4 { margin:3px 0 4px; font-size:15px; font-weight:600; }
+  .sec-head p { margin:0; font-size:12px; color:#6b7280; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; }
+  .card { background:#f9fafb; border:1px solid #eef0f3; border-radius:8px; padding:14px; }
+  .card b { display:block; font-size:19px; font-weight:600; margin-bottom:3px; }
+  .card small { color:#9ca3af; font-size:11px; }
+  .note { margin-top:18px; padding:11px 13px; background:#fffbeb; border:1px solid #fde68a; border-radius:8px; color:#92400e; font-size:12px; line-height:1.7; }
+  .flat { display:flex; flex-wrap:wrap; gap:6px; }
+  .flat span { background:#fff; border:1px solid #e5e7eb; border-radius:6px; padding:7px 10px; font-size:12px; color:#4b5563; }
+  .forms { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; margin-top:14px; }
+  .form { border:1px solid #e5e7eb; border-radius:8px; padding:12px; background:#fff; }
+  .form b { font-size:12px; font-weight:600; }
+  .form p { margin:5px 0 0; font-size:11px; color:#9ca3af; line-height:1.6; }
+  .legend { padding:10px 22px; background:#fff; border-top:1px solid #e5e7eb; color:#6b7280; font-size:11px; display:flex; gap:18px; flex-wrap:wrap; }
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>导航信息架构整合原型</h1>
+  <div class="seg" id="roles"></div>
+  <span class="lbl">二级位置</span>
+  <div class="seg" id="modes"></div>
+  <label class="toggle"><input type="checkbox" id="oldMode"> 对比现状（18 项平铺）</label>
+</div>
+<div class="hint" id="hint"></div>
+<div class="app">
+  <aside class="primary" id="primary"></aside>
+  <main class="stage" id="stage"></main>
+</div>
+<div class="legend">
+  <span>一级 18 → 4~6 项</span>
+  <span>角色决定可见分组</span>
+  <span>蓝色标签 = 从一级归位；绿色标签 = 并入</span>
+  <span>切换「二级位置」对比主导航两级 vs 页内 rail</span>
+</div>
+<script>
+const ROLE_LIST = [
+  {k:'sales', label:'业务 / 销售'},
+  {k:'purchase', label:'采购 / 供应链'},
+  {k:'marketing', label:'营销 / 运营'},
+  {k:'admin', label:'管理员'},
+];
+const MODES = [
+  {k:'sidebar', label:'主导航两级（推荐）'},
+  {k:'page', label:'页面内 rail'},
+];
+const L1 = {
+  sales:     [['AI工作台',0],['待办中心',3],['经营看板',0],['业务中枢',0],['营销增长',0]],
+  purchase:  [['AI工作台',0],['待办中心',2],['业务中枢',0]],
+  marketing: [['AI工作台',0],['待办中心',1],['营销增长',0]],
+  admin:     [['AI工作台',0],['待办中心',5],['经营看板',0],['业务中枢',0],['营销增长',0],['系统设置',0]],
+};
+const BIZ_GROUPS = [
+  {g:'总览', only:['sales','admin'], items:[['业务概览','/dashboard']]},
+  {g:'客户与销售', only:['sales','admin'], items:[['CRM系统','/crm'],['订单中心','/orders','归位'],['单证中心','/documents']]},
+  {g:'基础资料', only:['purchase','admin'], items:[['供应商','erp:partners'],['产品管理','erp:products'],['供应商价格','erp:prices']]},
+  {g:'采购与生产', only:['purchase','admin'], items:[['采购订单','erp:purchases'],['排产单','erp:manufacturing']]},
+  {g:'仓储', only:['purchase','admin'], items:[['库存管理','erp:stock'],['入库单','erp:pickings']]},
+  {g:'财务', only:['sales','admin'], items:[['发票管理','erp:invoices'],['收付款管理','erp:payments'],['资金风险 · 原财务总览','/finance','并入']]},
+];
+const GROWTH_GROUPS = [
+  {g:'营销渠道', only:['marketing','admin'], items:[['邮件营销','/email-business'],['社媒运营','/social'],['独立站增长','/website']]},
+  {g:'内容与资产', only:['marketing','admin'], items:[['知识库','/knowledge'],['项目管理','/projects']]},
+];
+const SIMPLE = {
+  'AI工作台': '对话式工作区，不适合并入复合页，保持独立入口。',
+  '待办中心': '跨模块聚合待办，按数据权限过滤，不属于任何单一业务域。',
+  '经营看板': '跨域 KPI，管理层视角，按角色控制可见指标。',
+  '系统设置': '组织、席位、积分、自动化等后台能力，仅管理员可见。',
+};
+const OLD_ITEMS = ['AI工作台','待办中心','经营看板','积分中心','组织管理','CRM系统','订单中心','ERP系统','单证中心','邮件营销','社媒运营','独立站增长','财务总览','自动化','知识库','项目管理','智能体','系统设置'];
+const OLD_FORMS = [
+  ['下划线标签','NeoToolbar · CRM、邮件营销'],
+  ['两级分组','NeoModuleNav · 待办、订单、自动化'],
+  ['垂直分类栏','NeoModuleNav rail · ERP、知识库'],
+  ['指标数字条','NeoMetricStrip · 待办中心'],
+  ['胶囊分段','TabsList · 独立站、数据资产'],
+  ['实心胶囊手搓','原生 role="tab" · 社媒、组织管理'],
+];
+let role = 'sales', active = '业务中枢', sub = null, oldMode = false;
+let mode = 'sidebar', expanded = '业务中枢';
+
+function groupsFor(l1){
+  if(l1 === '业务中枢') return BIZ_GROUPS.filter(g => g.only.includes(role));
+  if(l1 === '营销增长') return GROWTH_GROUPS.filter(g => g.only.includes(role));
+  return [];
+}
+function firstComposite(){
+  return L1[role].map(x => x[0]).find(n => groupsFor(n).length > 0) || null;
+}
+function renderRoles(){
+  document.getElementById('roles').innerHTML = ROLE_LIST.map(r =>
+    `<button class="${r.k===role?'on':''}" onclick="setRole('${r.k}')">${r.label}</button>`).join('');
+}
+function renderModes(){
+  document.getElementById('modes').innerHTML = MODES.map(m =>
+    `<button class="${m.k===mode?'on':''}" onclick="setMode('${m.k}')">${m.label}</button>`).join('');
+}
+function setRole(k){
+  role = k; sub = null;
+  if(!L1[k].some(x => x[0]===active)) active = L1[k][1][0];
+  if(!groupsFor(expanded).length) expanded = firstComposite();
+  render();
+}
+function setMode(m){ mode = m; sub = null; render(); }
+function subHtml(g){
+  return g.items.map(([label,k,tag]) =>
+    `<div class="p-sub ${k===sub?'on':''}" onclick="setSub('${k}')"><span>${label}</span>${tag?`<span class="tag ${tag==='并入'?'merge':''}">${tag}</span>`:''}</div>`).join('');
+}
+function renderPrimary(){
+  const items = oldMode ? OLD_ITEMS.map(x => [x,0]) : L1[role];
+  if(oldMode || mode === 'page'){
+    document.getElementById('primary').innerHTML =
+      `<div class="cap">${oldMode?'现状 · 一级 18 项':'提案 · 一级 '+items.length+' 项'}</div>` +
+      items.map(([name,n]) => `<div class="p-item ${!oldMode&&name===active?'on':''}" onclick="setL1('${name}')">
+        <span class="dot"></span><span>${name}</span>${n?`<span class="badge">${n}</span>`:''}</div>`).join('');
+    return;
+  }
+  let html = `<div class="cap">提案 · 一级 ${items.length} 项 · 二级在主导航</div>`;
+  items.forEach(([name,n]) => {
+    const groups = groupsFor(name);
+    const composite = groups.length > 0;
+    const open = expanded === name;
+    html += `<div class="p-item ${name===active?'on':''}" onclick="setL1('${name}')">
+      <span class="dot"></span><span>${name}</span>${n?`<span class="badge">${n}</span>`:''}${composite?`<span class="p-caret">${open?'▾':'▸'}</span>`:''}</div>`;
+    if(composite && open){
+      groups.forEach(g => { html += `<div class="p-group">${g.g}</div>` + subHtml(g); });
+    }
+  });
+  document.getElementById('primary').innerHTML = html;
+}
+function setL1(name){
+  if(oldMode) return;
+  const changed = name !== active;
+  active = name; sub = null;
+  if(mode === 'sidebar' && groupsFor(name).length){
+    expanded = (changed || expanded !== name) ? name : null;
+  }
+  render();
+}
+function setSub(k){ sub = k; render(); }
+function renderStage(){
+  const hint = document.getElementById('hint');
+  const stage = document.getElementById('stage');
+  if(oldMode){
+    hint.textContent = '现状：所有角色看到同一份 18 项菜单；订单中心、财务总览、ERP 互不归属；页内导航存在 6 种形态。';
+    stage.innerHTML = `<div class="crumb">现状</div><h2>一级导航 · 18 项平铺</h2>
+      <div class="sub">同一层级的东西被做成了不同形态，且没有角色区分。</div>
+      <div class="shell" style="padding:20px;display:block">
+        <div class="flat">${OLD_ITEMS.map(x=>`<span>${x}</span>`).join('')}</div>
+        <div class="forms">${OLD_FORMS.map(([a,b])=>`<div class="form"><b>${a}</b><p>${b}</p></div>`).join('')}</div>
+        <div class="note">ERP 是唯一一个「大复合页 + 垂直二级导航」的页面：一个路由承载 10 个业务 tab、按 6 组分类。它恰好给出了「一级入口应该收缩」的样板。</div>
+      </div>`;
+    return;
+  }
+  const groups = groupsFor(active);
+  const all = groups.flatMap(g => g.items);
+  if(!sub && all.length) sub = all[0][1];
+  const cur = all.find(i => i[1] === sub) || all[0];
+  const curGroup = groups.find(g => g.items.some(i => i[1] === sub)) || groups[0];
+  const roleName = ROLE_LIST.find(r => r.k===role).label;
+  hint.textContent = `当前角色：${roleName}　·　一级 ${L1[role].length} 项　·　二级位置：${mode==='sidebar'?'主导航两级树（推荐）':'页面内 rail'}　·　可见 ${groups.length} 个分组（按本地能力位 cap 过滤；需先把组织切到 caps 模式才生效）`;
+  if(!groups.length){
+    stage.innerHTML = `<div class="crumb">${roleName} / ${active}</div><h2>${active}</h2>
+      <div class="sub">${SIMPLE[active]||''}</div>
+      <div class="shell" style="padding:22px"><div class="cards">
+        <div class="card"><b>独立页</b><small>不参与复合页分组</small></div>
+        <div class="card"><b>角色过滤</b><small>入口与数据双重鉴权</small></div>
+        <div class="card"><b>零改动</b><small>路由与页面组件都不动</small></div>
+      </div><div class="note">这一层保持独立：把对话、跨模块待办、跨域看板硬塞进业务中枢，反而会让复合页变成杂物间。</div></div>`;
+    return;
+  }
+  const railHtml = mode === 'page'
+    ? `<nav class="rail">${groups.map(g => `<h3>${g.g}</h3>` + g.items.map(([label,k,tag]) =>
+        `<button class="r-item ${k===sub?'on':''}" onclick="setSub('${k}')"><span>${label}</span>${tag?`<span class="tag ${tag==='并入'?'merge':''}">${tag}</span>`:''}</button>`).join('')).join('')}</nav>`
+    : '';
+  stage.innerHTML = `<div class="crumb">${roleName} / ${active}</div>
+    <h2>${active === '业务中枢' ? '业务中枢（原 ERP 升格为域）' : active}</h2>
+    <div class="sub">${mode==='sidebar'
+      ? '一级与二级都在左侧主导航：展开域即可看到分组条目，内容区只放页面本体。'
+      : '一个一级入口 + 页面内垂直二级导航；分组口径沿用 ERP 已有的 6 组。'}</div>
+    <div class="shell">
+      ${railHtml}
+      <div class="content">
+        <div class="sec-head"><span>${curGroup ? curGroup.g : '分组'}</span><h4>${cur ? cur[0] : '—'}</h4><p>在当前业务区完成查询和操作，单据沿用原有流程。</p></div>
+        <div class="cards">
+          <div class="card"><b>—</b><small>原有页面内容，路由不变</small></div>
+          <div class="card"><b>—</b><small>原有 API，不改接口</small></div>
+          <div class="card"><b>—</b><small>原有页内 tab 降为内容级</small></div>
+        </div>
+        <div class="note">${active === '业务中枢'
+          ? '归位说明：<b>订单中心</b> 作为「客户与销售」分组的一项指回 /orders（ERP 页头原本就写着「销售订单请到订单中心」）；<b>财务总览</b> 并入「财务」分组作为第 3 项，与发票、收付款并列 —— 一个管资金风险预警，两个管单据。'
+          : '营销增长域：把邮件、社媒、独立站收进一个一级入口，采购角色完全看不到这一项。'}<br>
+          ${mode==='sidebar'
+            ? '布局说明：二级导航上移到主导航后，ERP 的 rail 与 5 个页面的 neo/classic 三元分支都不再需要，<b>样式统一自动完成</b>；经典版与移动端已有 navGroups 分组渲染骨架，填入分组即可生效。'
+            : '此模式下仍需给每个业务页加一层 rail 布局组件，并收敛页内 6 种形态。'}<br>
+          权限提醒：以上是<strong>导航隐藏</strong>；采购直接访问 /orders 仍需要后端 403 兜底，项目里 planNotFree 已有「导航隐藏 + API 403 双保证」先例。</div>
+      </div>
+    </div>`;
+}
+function render(){ renderRoles(); renderModes(); renderPrimary(); renderStage(); }
+document.getElementById('oldMode').addEventListener('change', e => { oldMode = e.target.checked; sub = null; render(); });
+render();
+</script>
+</body>
+</html>

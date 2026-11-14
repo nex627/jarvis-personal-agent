@@ -1,0 +1,100 @@
+{
+  "name": "sanshi-base",
+  "version": "1.0.0",
+  "description": "三施智能底座（sanshi-base）· 本地 DEV 实例：组织 / 账号 / 分权 / 智能体注册 / 模型出口 / 积分计量。",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "tsx src/index.ts",
+    "self-test": "npm run build:all && npm run self-test:agent-runner && npm test -- --run",
+    "self-test:agent-runner": "tsx scripts/self-test-agent-runner.ts",
+    "audit:prod": "npm audit --omit=dev && npm --prefix web audit --omit=dev && npm --prefix container/agent-runner audit --omit=dev",
+    "reset:admin": "tsx src/reset-admin.ts",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write \"src/**/*.ts\"",
+    "format:check": "node scripts/check-format-changed.mjs",
+    "format:changed": "node scripts/check-format-changed.mjs --write",
+    "docs:check": "node scripts/check-docs.mjs",
+    "test": "vitest",
+    "test:real-model": "tsx scripts/test-real-model-smoke.ts",
+    "dev:all": "npx concurrently --timestamp-format \"yyyy-MM-dd HH:mm:ss.SSS\" -n backend,frontend -c blue,green \"npm run dev\" \"npm run dev:web\"",
+    "dev:web": "cd web && npm run dev",
+    "build:web": "cd web && npm run build",
+    "build:all": "npx concurrently --group -n backend,web,agent-runner \"npm run build\" \"npm run build:web\" \"npm --prefix container/agent-runner run build\""
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.238",
+    "@hono/node-server": "^2.0.12",
+    "@larksuiteoapi/node-sdk": "^1.58.0",
+    "@wecom/aibot-node-sdk": "^1.0.7",
+    "adm-zip": "^0.6.0",
+    "axios": "^1.19.0",
+    "baileys": "^7.0.0-rc13",
+    "bcryptjs": "^3.0.3",
+    "better-sqlite3": "^12.10.0",
+    "cron-parser": "^5.5.0",
+    "dingtalk-stream": "2.1.6-beta.1",
+    "discord.js": "^14.26.2",
+    "grammy": "^1.40.0",
+    "hono": "^4.13.2",
+    "imapflow": "^2.8.0",
+    "music-metadata": "11.13.0",
+    "node-pty": "^1.1.0",
+    "nodemailer": "^10.0.10",
+    "pdfjs-dist": "6.4.299",
+    "pino": "^9.6.0",
+    "pino-pretty": "^13.0.0",
+    "playwright": "^1.64.1",
+    "proxy-agent": "^6.5.0",
+    "qrcode": "^1.5.4",
+    "undici": "6.28.0",
+    "ws": "^8.19.0",
+    "xlsx": "^0.18.5",
+    "yaml": "^2.8.3",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@hapi/boom": "^9.1.4",
+    "@types/better-sqlite3": "^7.6.12",
+    "@types/node": "^22.10.0",
+    "@types/nodemailer": "^8.0.2",
+    "@types/qrcode": "^1.5.6",
+    "@types/ws": "^8.18.1",
+    "concurrently": "^9.2.1",
+    "happy-dom": "^20.11.1",
+    "prettier": "3.8.3",
+    "tsx": "^4.19.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.1"
+  },
+  "overrides": {
+    "libsignal": "6.0.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "better-sqlite3",
+      "esbuild",
+      "node-pty",
+      "protobufjs",
+      "baileys"
+    ]
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "keywords": [
+    "claude",
+    "claude-code",
+    "ai-agent",
+    "self-hosted",
+    "feishu",
+    "lark",
+    "telegram",
+    "chatbot",
+    "docker",
+    "mcp"
+  ]
+}

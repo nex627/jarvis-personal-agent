@@ -1,0 +1,125 @@
+/* Phase 2 is scoped to the four opted-in operation pages; no classic overrides. */
+[data-ui-style="neo"] [data-neo-phase2] { background: var(--secondary) !important; color: var(--foreground); }
+[data-ui-style="neo"] [data-neo-phase2] [hidden] { display: none !important; }
+[data-ui-style="neo"] [data-neo-phase2] > header { padding: 24px 28px 20px; border-bottom: 1px solid var(--border); }
+[data-ui-style="neo"] [data-neo-phase2] > header > div { max-width: none; gap: 18px; }
+[data-ui-style="neo"] [data-neo-phase2] > header h1 { font-size: 23px; font-weight: 600; letter-spacing: -.035em; }
+[data-ui-style="neo"] [data-neo-phase2] > header p { font-size: 12px; margin-top: 5px; }
+[data-ui-style="neo"] [data-neo-phase2] > header > div > div:first-child > span { display: none; }
+[data-ui-style="neo"] [data-neo-phase2] > header > div > [data-slot="badge"],
+[data-ui-style="neo"] [data-neo-phase2] > header > div > span { border-radius: 5px; font-size: 10px; font-weight: 400; }
+[data-ui-style="neo"] [data-neo-phase2] > main { max-width: none; padding: 22px 28px 32px; }
+[data-ui-style="neo"] .nb-module-nav { background: var(--card); border: 1px solid var(--border); border-radius: 9px; overflow: hidden; }
+[data-ui-style="neo"] .nb-module-groups { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); }
+[data-ui-style="neo"] .nb-module-groups > button { display: flex; align-items: center; gap: 10px; padding: 17px 18px; border-right: 1px solid var(--border); border-bottom: 2px solid transparent; font-size: 13px; text-align: left; }
+[data-ui-style="neo"] .nb-module-groups > button:last-child { border-right: 0; }
+[data-ui-style="neo"] .nb-module-groups small { display: grid; place-items: center; flex-shrink: 0; width: 25px; height: 25px; border: 1px solid var(--border); border-radius: 50%; color: var(--muted-foreground); font-size: 10px; }
+[data-ui-style="neo"] .nb-module-groups > button[aria-pressed="true"] { background: var(--accent); color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+[data-ui-style="neo"] .nb-module-groups > button[aria-pressed="true"] small { border-color: var(--primary); color: var(--primary); }
+[data-ui-style="neo"] .nb-module-tools { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); overflow-x: auto; }
+[data-ui-style="neo"] .nb-module-tools button { font-size: 12px; padding: 6px 12px; white-space: nowrap; border-radius: 5px; color: var(--muted-foreground); }
+[data-ui-style="neo"] .nb-module-tools button[aria-current] { background: var(--secondary); color: var(--primary); font-weight: 600; }
+[data-ui-style="neo"] .nb-metric-strip { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); padding: 20px 0; background: var(--card); border: 1px solid var(--border); border-radius: 9px; }
+[data-ui-style="neo"] .nb-metric-strip > div { padding: 0 22px; border-right: 1px solid var(--border); }
+[data-ui-style="neo"] .nb-metric-strip > div:last-child { border-right: 0; }
+[data-ui-style="neo"] .nb-metric-strip button { width: 100%; text-align: left; }
+[data-ui-style="neo"] .nb-metric-strip span { font-size: 12px; color: var(--muted-foreground); }
+[data-ui-style="neo"] .nb-metric-strip strong { display: block; font-size: 27px; font-weight: 500; margin: 7px 0; font-variant-numeric: tabular-nums; }
+[data-ui-style="neo"] .nb-metric-strip small { display: block; font-size: 11px; color: var(--muted-foreground); line-height: 1.7; }
+[data-ui-style="neo"] .nb-order-overview, [data-ui-style="neo"] .nb-automation-overview, [data-ui-style="neo"] .nb-queue-stack { display: flex; flex-direction: column; gap: 20px; }
+[data-ui-style="neo"] .nb-work-queues { display: grid; grid-template-columns: 1.3fr 1fr; gap: 20px; }
+[data-ui-style="neo"] .nb-automation-workspace { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); gap: 20px; }
+[data-ui-style="neo"] .nb-operation-panel { min-width: 0; background: var(--card); border: 1px solid var(--border); border-radius: 9px; padding: 20px; }
+[data-ui-style="neo"] .nb-operation-panel > header { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-bottom: 15px; }
+[data-ui-style="neo"] .nb-operation-panel h2 { font-size: 15px; font-weight: 600; }
+[data-ui-style="neo"] .nb-operation-panel header p { margin-top: 5px; font-size: 11px; color: var(--muted-foreground); }
+[data-ui-style="neo"] .nb-operation-panel header button { font-size: 11px; color: var(--primary); white-space: nowrap; }
+[data-ui-style="neo"] .nb-count { padding: 4px 8px; border-radius: 6px; font-size: 11px; background: var(--secondary); }
+[data-ui-style="neo"] .nb-action-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 17px 0; border-top: 1px solid var(--border); text-align: left; }
+[data-ui-style="neo"] .nb-action-row > span:not(.nb-state-dot) { flex: 1; min-width: 0; }
+[data-ui-style="neo"] .nb-action-row strong { display: block; font-weight: 500; font-size: 13px; overflow-wrap: anywhere; }
+[data-ui-style="neo"] .nb-action-row small { display: block; font-size: 11px; margin-top: 5px; line-height: 1.7; color: var(--muted-foreground); }
+[data-ui-style="neo"] .nb-action-row em { font-size: 11px; font-style: normal; color: var(--primary); white-space: nowrap; }
+[data-ui-style="neo"] .nb-state-dot { width: 6px; height: 6px; flex-shrink: 0; background: var(--primary); border-radius: 50%; }
+[data-ui-style="neo"] .nb-state-dot.is-warning { background: var(--destructive); }
+[data-ui-style="neo"] .nb-event-list > div { display: grid; grid-template-columns: 110px minmax(0,1.2fr) minmax(0,1fr); gap: 18px; padding: 14px 0; border-top: 1px solid var(--border); font-size: 12px; }
+[data-ui-style="neo"] .nb-event-list time, [data-ui-style="neo"] .nb-event-list span { color: var(--muted-foreground); font-size: 11px; }
+[data-ui-style="neo"] .nb-event-list strong { font-weight: 500; }
+[data-ui-style="neo"] .nb-run-row { width: 100%; text-align: left; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px 12px; padding: 17px 0; border-top: 1px solid var(--border); }
+[data-ui-style="neo"] .nb-run-row time { font-size: 10px; color: var(--muted-foreground); grid-column: 1 / -1; }
+[data-ui-style="neo"] .nb-run-row strong { font-size: 13px; font-weight: 500; }
+[data-ui-style="neo"] .nb-run-row small { font-size: 11px; color: var(--muted-foreground); line-height: 1.7; grid-column: 1; }
+[data-ui-style="neo"] .nb-status { grid-column: 2; grid-row: 2; font-size: 10px; padding: 2px 6px; border-radius: 5px; background: var(--accent); color: var(--primary); }
+[data-ui-style="neo"] .nb-status.is-warning { background: var(--error-bg); color: var(--destructive); }
+[data-ui-style="neo"] [data-neo-phase2] [data-slot="tabs-content"] > section,
+[data-ui-style="neo"] [data-neo-phase2] [data-slot="tabs-content"] > div > [data-slot="card"] { border-radius: 9px; box-shadow: none; border-color: var(--border); }
+[data-ui-style="neo"] [data-neo-phase2] table { font-size: 12px; }
+[data-ui-style="neo"] [data-neo-phase2] table thead { background: var(--secondary) !important; }
+[data-ui-style="neo"] [data-neo-phase2] table th { font-size: 11px; padding-top: 12px; padding-bottom: 12px; color: var(--muted-foreground); }
+[data-ui-style="neo"] [data-neo-phase2] table td { padding-top: 16px; padding-bottom: 16px; }
+[data-ui-style="neo"] [data-neo-phase2] table tr:hover td { background: var(--secondary); }
+[data-ui-style="neo"] [data-neo-phase2="erp"] { padding: 0; }
+[data-ui-style="neo"] [data-neo-phase2="erp"] > [data-page-header] { margin: 0; padding: 24px 28px; }
+[data-ui-style="neo"] [data-neo-phase2="erp"] > [data-page-header] h1 { font-size: 23px; }
+[data-ui-style="neo"] .nb-erp-shell { display: grid; grid-template-columns: 164px minmax(0,1fr); gap: 0; margin-top: 0; }
+[data-ui-style="neo"] .nb-module-rail { padding: 18px 12px; border-right: 1px solid var(--border); background: var(--card); }
+[data-ui-style="neo"] .nb-module-rail section { margin-bottom: 18px; }
+[data-ui-style="neo"] .nb-module-rail h2 { padding: 6px 10px; font-size: 10px; color: var(--muted-foreground); font-weight: 500; }
+[data-ui-style="neo"] .nb-module-rail button { display: block; width: 100%; text-align: left; padding: 9px 10px; margin-top: 2px; font-size: 12px; border-radius: 5px; }
+[data-ui-style="neo"] .nb-module-rail button[aria-current] { color: var(--primary); background: var(--accent); font-weight: 600; }
+[data-ui-style="neo"] .nb-module-content { min-width: 0; padding: 24px; }
+[data-ui-style="neo"] .nb-module-content table { min-width: 760px; background: var(--card); }
+[data-ui-style="neo"] .nb-section-heading { margin-bottom: 20px; }
+[data-ui-style="neo"] .nb-section-heading > span { font-size: 10px; color: var(--muted-foreground); }
+[data-ui-style="neo"] .nb-section-heading h2 { font-size: 19px; font-weight: 600; margin: 3px 0 6px; }
+[data-ui-style="neo"] .nb-section-heading p { font-size: 11px; color: var(--muted-foreground); }
+[data-ui-style="neo"] [data-erp-overview] { display: flex; flex-direction: column; gap: 18px; padding-top: 0; }
+[data-ui-style="neo"] [data-erp-overview] > * { margin: 0; }
+[data-ui-style="neo"] [data-erp-metrics] { order: 0; }
+[data-ui-style="neo"] [data-erp-cashflow] { order: 1; }
+[data-ui-style="neo"] [data-erp-analysis] { order: 3; }
+[data-ui-style="neo"] [data-erp-overview] > :last-child { order: 2; }
+[data-ui-style="neo"] [data-neo-phase2="mail"] .nb-mail-navigation { background: var(--card); padding: 0 28px; display: flex; align-items: center; gap: 20px; border-bottom: 1px solid var(--border); }
+[data-ui-style="neo"] .nb-mail-navigation .neo-toolbar { flex: 1; min-width: 0; }
+[data-ui-style="neo"] .nb-mail-navigation .neo-tool-tabs { border-bottom: 0; }
+[data-ui-style="neo"] .nb-mail-account-filter { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--muted-foreground); white-space: nowrap; }
+[data-ui-style="neo"] .nb-mail-account-filter select { max-width: 200px; padding: 7px 10px; font-size: 12px; background: var(--card); border: 1px solid var(--border); border-radius: 6px; color: var(--foreground); }
+[data-ui-style="neo"] [data-neo-phase2="mail"] #mail-records { display: block; order: 0; }
+[data-ui-style="neo"] [data-neo-page="EmailBusinessPage"][data-neo-phase2="mail"] > main > [data-mail-metrics] { order: -1; margin-top: 0; background: var(--card); border: 1px solid var(--border); border-radius: 9px; gap: 0; }
+[data-ui-style="neo"] [data-neo-phase2="mail"] > main { gap: 18px; }
+[data-ui-style="neo"] [data-neo-phase2="mail"] > main > * { margin-block: 0; }
+[data-ui-style="neo"] [data-mail-metrics] > div { border: 0; border-right: 1px solid var(--border); border-radius: 0; margin-block: 16px; padding-block: 0; }
+[data-ui-style="neo"] [data-mail-metrics] > div:last-child { border: 0; }
+[data-ui-style="neo"] [data-neo-phase2="mail"] #mail-running > div:last-child { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+[data-ui-style="neo"] [data-neo-phase2="mail"] #mail-running article { margin: 0; padding: 18px; background: var(--card); }
+[data-ui-style="neo"] [data-neo-phase2="mail"] #mail-attention { background: var(--card); border-color: var(--border); }
+[data-ui-style="neo"] [data-neo-phase2="mail"] #mail-accounts > div:last-child { background: var(--accent); color: var(--foreground); box-shadow: none; border: 1px solid var(--border); border-radius: 9px; }
+[data-ui-style="neo"] [data-neo-phase2="mail"] #mail-accounts > div:last-child p { color: var(--muted-foreground); }
+[data-ui-style="neo"] [data-neo-phase2="mail"] #mail-accounts > div:last-child button { color: var(--primary-foreground) !important; }
+[data-ui-style="neo"] [data-neo-phase2="mail"] #mail-accounts > div:last-child [data-slot="badge"] { background: var(--card) !important; color: var(--primary) !important; }
+[data-ui-style="neo"] [data-erp-overview] > div > div { background: var(--card); }
+@media (max-width: 1200px) {
+  [data-ui-style="neo"] .nb-work-queues, [data-ui-style="neo"] .nb-automation-workspace { grid-template-columns: 1fr; }
+  [data-ui-style="neo"] .nb-module-groups > button { padding: 14px 12px; gap: 6px; }
+  [data-ui-style="neo"] .nb-mail-navigation { flex-wrap: wrap; padding-bottom: 12px !important; gap: 8px !important; }
+  [data-ui-style="neo"] .nb-mail-navigation .neo-toolbar { flex-basis: 100%; }
+}
+@media (max-width: 767px) {
+  [data-ui-style="neo"] [data-neo-phase2] > header, [data-ui-style="neo"] [data-neo-phase2] > main { padding: 18px 16px; }
+  [data-ui-style="neo"] [data-neo-phase2] > header > div > div:last-child { flex-wrap: wrap; margin-left: 0; }
+  [data-ui-style="neo"] .nb-module-groups { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  [data-ui-style="neo"] .nb-module-groups > button { border-bottom-width: 1px; }
+  [data-ui-style="neo"] .nb-metric-strip { grid-template-columns: repeat(2,minmax(0,1fr)); row-gap: 22px; }
+  [data-ui-style="neo"] .nb-metric-strip > div:nth-child(2) { border: 0; }
+  [data-ui-style="neo"] .nb-metric-strip > div { padding-inline: 16px; }
+  [data-ui-style="neo"] .nb-operation-panel { padding: 17px; }
+  [data-ui-style="neo"] .nb-event-list > div { grid-template-columns: 1fr; gap: 6px; }
+  [data-ui-style="neo"] .nb-erp-shell { display: block; }
+  [data-ui-style="neo"] .nb-module-rail { display: flex; align-items: flex-start; overflow-x: auto; gap: 10px; border-right: 0; border-bottom: 1px solid var(--border); padding: 10px 16px; }
+  [data-ui-style="neo"] .nb-module-rail section { min-width: 122px; margin-bottom: 0; }
+  [data-ui-style="neo"] .nb-module-content { padding: 18px 16px; }
+  [data-ui-style="neo"] .nb-module-content [data-slot="tabs-content"] > div > .flex:first-child { flex-wrap: wrap; }
+  [data-ui-style="neo"] .nb-module-content [data-slot="tabs-content"] > div > .flex:first-child > .relative { width: 100%; flex-basis: 100%; }
+  [data-ui-style="neo"] [data-neo-phase2="mail"] .nb-mail-navigation { padding-inline: 16px; }
+  [data-ui-style="neo"] [data-neo-phase2="mail"] #mail-running > div:last-child { grid-template-columns: 1fr; }
+}

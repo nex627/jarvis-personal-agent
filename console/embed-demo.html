@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>横竖屏视频工坊 · 自有产品页</title>
+<!--
+  这个页面扮演「接入方的产品」，不是 WEAVE 的页面。
+  它有自己的品牌栏、自己的布局、自己的配色 —— 页面主权在它手里。
+  WEAVE 只提供右下那一块矩形，靠一行 <script> + 两个标签引入。
+-->
+<style>
+  :root{
+    --ink:#111418; --dim:#8b95a3; --line:#242a33; --bg:#0d1014; --panel:#171c23;
+    --brand:#f0b429; --ok:#2dd4a7;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:#e8edf3;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  .app{display:grid;grid-template-rows:52px 1fr;height:100%}
+
+  /* 产品自己的顶栏 —— 与 WEAVE 无关 */
+  .bar{display:flex;align-items:center;gap:14px;padding:0 18px;
+    border-bottom:1px solid var(--line);background:#11161c}
+  .bar .logo{display:flex;align-items:center;gap:8px;font-weight:600;letter-spacing:.02em}
+  .bar .logo i{width:20px;height:20px;border-radius:5px;background:var(--brand);
+    display:inline-block;position:relative}
+  .bar .logo i:after{content:"";position:absolute;inset:6px 5px;background:#11161c;
+    clip-path:polygon(0 0,100% 50%,0 100%)}
+  .bar .tag{font-size:11px;color:var(--dim);border:1px solid var(--line);
+    padding:2px 7px;border-radius:99px}
+  .bar .sp{flex:1}
+  .bar .me{font-size:12px;color:var(--dim)}
+  .bar .me b{color:#e8edf3;font-weight:500}
+
+  .main{display:grid;grid-template-columns:1fr 330px;gap:0;min-height:0}
+  .stage{padding:22px;display:flex;flex-direction:column;gap:16px;min-height:0}
+  .canvas{flex:1;border:1px solid var(--line);border-radius:12px;background:
+    radial-gradient(circle at 50% 40%,#1d242d 0%,#0f1318 70%);
+    display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
+  .frame{width:172px;aspect-ratio:9/16;border-radius:10px;border:1px dashed #39424e;
+    display:flex;align-items:center;justify-content:center;color:#5b6673;font-size:12px;
+    background:repeating-linear-gradient(45deg,#141a21,#141a21 8px,#12171d 8px,#12171d 16px)}
+  .hint{position:absolute;left:16px;bottom:14px;font-size:11px;color:#5b6673}
+  .timeline{border:1px solid var(--line);border-radius:10px;background:var(--panel);
+    padding:12px 14px}
+  .track{height:6px;border-radius:3px;background:#232a33;position:relative;margin:10px 0 12px}
+  .track:before{content:"";position:absolute;left:0;top:0;bottom:0;width:38%;
+    border-radius:3px;background:var(--brand)}
+  .track:after{content:"";position:absolute;left:38%;top:-4px;width:2px;height:14px;
+    background:#fff;border-radius:1px}
+  .ticks{display:flex;justify-content:space-between;font-size:10px;color:var(--dim)}
+  .tools{display:flex;gap:8px;margin-top:12px}
+  .tools button{background:#1f252d;color:#c7d0da;border:1px solid var(--line);
+    border-radius:7px;padding:6px 11px;font-size:12px;cursor:pointer}
+  .tools button:hover{border-color:#3a444f;color:#fff}
+
+  /* 右侧 = WEAVE 能力区。这里**只放两个标签**，没有一行我们的样式。 */
+  .side{border-left:1px solid var(--line);background:#0f141a;padding:18px 16px;
+    display:flex;flex-direction:column;gap:14px;overflow:auto;min-height:0}
+  .side h3{margin:0;font-size:11px;font-weight:500;letter-spacing:.08em;
+    text-transform:uppercase;color:#5b6673}
+  .note{font-size:11px;line-height:1.7;color:#5b6673;border-top:1px dashed var(--line);
+    padding-top:12px;margin-top:auto}
+  .note code{background:#1b222a;padding:1px 4px;border-radius:4px;color:#93a1b1}
+  .err{font-size:12px;color:#f97066;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="bar">
+    <span class="logo"><i></i>视频工坊</span>
+    <span class="tag">横屏 / 竖屏一键切换</span>
+    <span class="sp"></span>
+    <span class="me">登录身份：<b id="who">—</b></span>
+  </header>
+
+  <div class="main">
+    <section class="stage">
+      <div class="canvas">
+        <div class="frame">1080 × 1920</div>
+        <div class="hint">这里是你自己的编辑器：预览、时间轴、素材库都是你的代码</div>
+      </div>
+      <div class="timeline">
+        <div class="track"></div>
+        <div class="ticks"><span>00:00</span><span>00:12</span><span>00:24</span><span>00:36</span></div>
+        <div class="tools">
+          <button>切竖屏</button><button>加字幕</button><button>导出</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="side">
+      <!-- 组件自带标题，这里不再写一遍，免得出现两个「我的待办」 -->
+      <weave-todo limit="5"></weave-todo>
+
+      <h3>任务概览</h3>
+      <weave-stat></weave-stat>
+
+      <div class="note">
+        上面两块来自 WEAVE，下面这行就是全部接入代码：<br>
+        <code>&lt;weave-todo&gt;</code> + <code>&lt;weave-stat&gt;</code><br>
+        样式在 Shadow DOM 里，和你这个页面的 CSS 互不影响。
+      </div>
+    </aside>
+  </div>
+</div>
+
+<!-- 一个 script 标签引入 SDK，它自己注册自定义元素 -->
+<script src="/sdk/v1/embed.js"></script>
+<script>
+(async function () {
+  var qs = new URLSearchParams(location.search);
+  var slug = qs.get('app') || 'reel';
+  try {
+    // 本条仅用于「页面就托管在 WEAVE 域」的演示与第一方页面：
+    // 浏览器已有登录 cookie，服务端直接签一张 5 分钟票据。
+    // 真实外部产品在别的域上，cookie 带不过来，走 /sdk/v1/authorize + 服务端换 token。
+    var r = await fetch('/sdk/v1/embed/demo-boot?slug=' + encodeURIComponent(slug), {
+      credentials: 'same-origin'
+    });
+    var d = await r.json();
+    if (!d.ok) throw new Error((d.code || 'fail') + '：' + (d.reason || ''));
+
+    document.getElementById('who').textContent = d.who || '已登录';
+    document.querySelectorAll('weave-todo, weave-stat').forEach(function (el) {
+      el.setAttribute('data-token', d.token);
+    });
+  } catch (e) {
+    document.querySelector('.side').insertAdjacentHTML('afterbegin',
+      '<div class="err">接入演示失败：' + (e.message || e) +
+      '<br>（先在 WEAVE 登录，再由组织管理员打开本页）</div>');
+  }
+})();
+</script>
+</body>
+</html>

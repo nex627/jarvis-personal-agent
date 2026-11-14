@@ -1,0 +1,797 @@
+import {
+  Route,
+  Navigate,
+  RouterProvider,
+  createBrowserRouter,
+  createHashRouter,
+  createRoutesFromElements,
+  useLocation,
+} from 'react-router-dom';
+import { lazy, Suspense, type ReactNode } from 'react';
+import { AuthGuard } from './components/auth/AuthGuard';
+import { MobileHomePage } from './pages/MobileHomePage';
+import { MobileMePage } from './pages/MobileMePage';
+import { useMediaQuery } from './hooks/useMediaQuery';
+import { APP_BASE, shouldUseHashRouter } from './utils/url';
+import { shouldPreloadChatRoute } from './utils/chat-route-preload';
+import { Toaster } from '@/components/ui/sonner';
+import { useAuthStore } from './stores/auth';
+
+/**
+ * 手机专属路由守卫：/ 与 /me 在移动端展示新首页/我的页，
+ * 桌面端保持原行为（/ → 对话, /me → 个人设置），桌面 UI 不受影响。
+ */
+function MobileHomeRoute() {
+  // 桌面优先：只有真手机宽度（<768px）才进移动版首页，768~1023px 归桌面版
+  const isMobile = useMediaQuery('(max-width: 767px)');
+  return isMobile ? <MobileHomePage /> : <Navigate to="/chat" replace />;
+}
+
+function MobileMeRoute() {
+  // 桌面优先：只有真手机宽度（<768px）才进移动版「我的」页
+  const isMobile = useMediaQuery('(max-width: 767px)');
+  return isMobile ? (
+    <MobileMePage />
+  ) : (
+    <Navigate to="/settings?tab=profile" replace />
+  );
+}
+
+let chatPagePromise:
+  | Promise<{ default: typeof import('./pages/ChatPage').ChatPage }>
+  | undefined;
+const loadChatPage = () =>
+  (chatPagePromise ??= import('./pages/ChatPage').then((m) => ({
+    default: m.ChatPage,
+  })));
+const ChatPage = lazy(loadChatPage);
+/** 工作台（v5 式扁平列表）。与 ChatPage 分开懒加载，互不拖累。 */
+const WorkbenchPage = lazy(() =>
+  import('./pages/WorkbenchPage').then((m) => ({ default: m.WorkbenchPage })),
+);
+/** 房间页（/room/:folder）：整页进房，两个世界物理隔离（docs/85 §3.2）。 */
+const RoomPage = lazy(() =>
+  import('./pages/RoomPage').then((m) => ({ default: m.RoomPage })),
+);
+/** 新建对话页：2026-11-08 起由 WorkbenchPage 在右侧详情区内渲染
+ *  （不再独占整页），因此这里不需要单独的 lazy 入口。 */
+/** /chat 与 /chat-classic 共用的加载态 */
+function ChatRouteFallback() {
+  return (
+    <div
+      className="flex h-full items-center justify-center text-sm text-muted-foreground motion-safe:animate-pulse"
+      role="status"
+      aria-live="polite"
+    >
+      正在加载会话…
+    </div>
+  );
+}
+const LoginPage = lazy(() =>
+  import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })),
+);
+const RegisterPage = lazy(() =>
+  import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage })),
+);
+const SetupPage = lazy(() =>
+  import('./pages/SetupPage').then((m) => ({ default: m.SetupPage })),
+);
+const SetupProvidersPage = lazy(() =>
+  import('./pages/SetupProvidersPage').then((m) => ({
+    default: m.SetupProvidersPage,
+  })),
+);
+const SetupChannelsPage = lazy(() =>
+  import('./pages/SetupChannelsPage').then((m) => ({
+    default: m.SetupChannelsPage,
+  })),
+);
+const AppLayout = lazy(() =>
+  import('./components/layout/AppLayout').then((m) => ({
+    default: m.AppLayout,
+  })),
+);
+
+// Start the expensive chat split as soon as the entry executes, but only for
+// the default/chat routes. Static HTML modulepreloads made login, setup, tasks,
+// and memory download ChatPage + MarkdownRenderer even when never used.
+if (
+  typeof window !== 'undefined' &&
+  shouldPreloadChatRoute(
+    window.location.pathname,
+    window.location.hash,
+    APP_BASE,
+  )
+) {
+  void loadChatPage();
+}
+const SettingsPage = lazy(() =>
+  import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+);
+const AgentProfilesPage = lazy(() =>
+  import('./pages/AgentProfilesPage').then((m) => ({
+    default: m.AgentProfilesPage,
+  })),
+);
+const UsagePage = lazy(() =>
+  import('./pages/UsagePage').then((m) => ({ default: m.UsagePage })),
+);
+const CreditsCenterPage = lazy(() => import('./pages/CreditsCenterPage'));
+const AcademyPage = lazy(() => import('./pages/AcademyPage'));
+const CreditsAdminPage = lazy(() => import('./pages/CreditsAdminPage'));
+const OrgManagePage = lazy(() => import('./pages/OrgManagePage'));
+const OrgsAdminPage = lazy(() => import('./pages/OrgsAdminPage'));
+// 三施智能管理后台 · 业务层（新建，接底座 /admin/v1 + /base-sdk/v1）
+const AdminOrgsPage = lazy(() => import('./pages/admin/AdminOrgsPage'));
+const AdminAccountsPage = lazy(() => import('./pages/admin/AdminAccountsPage'));
+const AdminPermissionsPage = lazy(
+  () => import('./pages/admin/AdminPermissionsPage'),
+);
+const AdminCreditsPage = lazy(() => import('./pages/admin/AdminCreditsPage'));
+const AdminAgentsPage = lazy(() => import('./pages/admin/AdminAgentsPage'));
+const AdminDispatchPage = lazy(() => import('./pages/admin/AdminDispatchPage'));
+const AdminCollabPage = lazy(() => import('./pages/admin/AdminCollabPage'));
+// 组织管理（前台 · 组织管理员视角）。页面复用 admin/*，但挂在用户端壳里，
+// 用前台会话调 /admin/v1 —— 组织管理员不需要第二个账号。
+const OrgHomePage = lazy(() => import('./pages/org/OrgHomePage'));
+const MyOrgsPage = lazy(() => import('./pages/org/MyOrgsPage'));
+
+// 三施智能 · 平台管理后台（独立账号 / 独立登录口 / 独立外壳）。
+// 与前台那套（/login + AppLayout + 用户端智能体）完全分开：
+// 两边各自问各自的接口（/console/v1/auth/me vs /api/auth/me），互不兑换。
+const ConsoleLoginPage = lazy(() => import('./pages/console/ConsoleLoginPage'));
+const ConsoleHomePage = lazy(() => import('./pages/console/ConsoleHomePage'));
+const ConsoleOperatorsPage = lazy(
+  () => import('./pages/console/ConsoleOperatorsPage'),
+);
+const ConsoleLayout = lazy(() =>
+  import('./components/console/ConsoleLayout').then((m) => ({
+    default: m.ConsoleLayout,
+  })),
+);
+const ConsoleGuard = lazy(() =>
+  import('./components/console/ConsoleGuard').then((m) => ({
+    default: m.ConsoleGuard,
+  })),
+);
+const KnowledgePage = lazy(() =>
+  import('./pages/KnowledgePage').then((m) => ({ default: m.KnowledgePage })),
+);
+const CrmPage = lazy(() =>
+  import('./pages/CrmPage').then((m) => ({ default: m.CrmPage })),
+);
+const DevicesPage = lazy(() =>
+  import('./pages/DevicesPage').then((m) => ({ default: m.DevicesPage })),
+);
+// 【T18-C1】看板 C 方案：新 CockpitDashboard（旧 DashboardPage 已删，git 历史可恢复）
+const DashboardPage = lazy(() => import('./pages/dashboard/CockpitDashboard'));
+const DigitalStaffPage = lazy(() =>
+  import('./pages/DigitalStaffPage').then((m) => ({
+    default: m.DigitalStaffPage,
+  })),
+);
+const DigitalStaffDetailPage = lazy(() =>
+  import('./pages/DigitalStaffDetailPage').then((m) => ({
+    default: m.DigitalStaffDetailPage,
+  })),
+);
+const ProjectsPage = lazy(() =>
+  import('./pages/ProjectsPage').then((m) => ({ default: m.ProjectsPage })),
+);
+const TodoCenterPage = lazy(() =>
+  import('./pages/TodoCenterPage').then((m) => ({
+    default: m.TodoCenterPage,
+  })),
+);
+const EmailBusinessPage = lazy(() =>
+  import('./pages/EmailBusinessPage').then((m) => ({
+    default: m.EmailBusinessPage,
+  })),
+);
+const SocialBusinessPage = lazy(() =>
+  import('./pages/SocialBusinessPage').then((m) => ({
+    default: m.default,
+  })),
+);
+const FinancePage = lazy(() =>
+  import('./pages/FinancePage').then((m) => ({
+    default: m.default,
+  })),
+);
+const WebsitePage = lazy(() =>
+  import('./pages/WebsitePage').then((m) => ({
+    default: m.default,
+  })),
+);
+const OrderCenterPage = lazy(() =>
+  import('./pages/OrderCenterPage').then((m) => ({
+    default: m.OrderCenterPage,
+  })),
+);
+const DocumentsCenterPage = lazy(() =>
+  import('./pages/DocumentsCenterPage').then((m) => ({
+    default: m.DocumentsCenterPage,
+  })),
+);
+const AutomationCenterPage = lazy(() =>
+  import('./pages/AutomationCenterPage').then((m) => ({
+    default: m.AutomationCenterPage,
+  })),
+);
+const ErpPage = lazy(() =>
+  import('./pages/ErpPage').then((m) => ({
+    default: m.ErpPage,
+  })),
+);
+// These four were the only synchronous authed routes left. CapabilitiesPage in
+// particular statically pulls SkillsPage → MarkdownRenderer → KaTeX +
+// highlight.js, which hoisted that whole chain into the entry chunk (~1.74MB
+// raw, 517KB gzip) and made even /login download it.
+const MemoryPage = lazy(() =>
+  import('./pages/MemoryPage').then((m) => ({ default: m.MemoryPage })),
+);
+const UsersPage = lazy(() =>
+  import('./pages/UsersPage').then((m) => ({ default: m.UsersPage })),
+);
+const MonitorPage = lazy(() =>
+  import('./pages/MonitorPage').then((m) => ({ default: m.MonitorPage })),
+);
+const CapabilitiesPage = lazy(() =>
+  import('./pages/CapabilitiesPage').then((m) => ({
+    default: m.CapabilitiesPage,
+  })),
+);
+
+function UsageRouteFallback() {
+  return (
+    <div
+      className="min-h-full px-4 py-5 sm:px-6 lg:px-8 lg:py-8"
+      role="status"
+      aria-live="polite"
+    >
+      <div className="mx-auto max-w-7xl rounded-xl border border-border bg-card/40 p-6 text-sm text-muted-foreground motion-safe:animate-pulse">
+        正在加载用量分析…
+      </div>
+    </div>
+  );
+}
+
+function AgentProfilesRouteFallback() {
+  return (
+    <div
+      className="min-h-full px-4 py-5 sm:px-6 lg:px-8 lg:py-8"
+      role="status"
+      aria-live="polite"
+    >
+      <div className="mx-auto max-w-6xl rounded-xl border border-border bg-card/40 p-6 text-sm text-muted-foreground motion-safe:animate-pulse">
+        正在加载智能体设置…
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 懒加载路由的通用占位（页头占位 + 内容骨架）。
+ * 首访 chunk 未缓存时避免出现纯白屏：保留 role=status 供读屏器播报，
+ * 同时用骨架块给出「页面正在加载」的视觉反馈。
+ */
+function ShellFallback() {
+  return (
+    <div
+      // 与 PageShell/页面壳同一套 padding（px-4 / lg:px-6），保证加载态→内容态左边缘一致（差 ≤1px）
+      className="min-h-[70vh] px-4 py-5 text-sm text-muted-foreground lg:px-6 lg:py-6"
+      role="status"
+      aria-live="polite"
+      data-testid="shell-fallback"
+    >
+      <div className="mx-auto max-w-7xl">
+        <div className="h-7 w-40 max-w-full rounded-md bg-muted motion-safe:animate-pulse" />
+        <div className="mt-3 h-4 w-64 max-w-full rounded bg-muted/70 motion-safe:animate-pulse" />
+        <div className="mt-6 rounded-xl border border-border bg-card/40 p-6">
+          <p className="motion-safe:animate-pulse">正在加载…</p>
+          <div className="mt-4 space-y-3">
+            <div className="h-4 w-1/3 max-w-full rounded bg-muted motion-safe:animate-pulse" />
+            <div className="h-4 w-2/3 max-w-full rounded bg-muted/70 motion-safe:animate-pulse" />
+            <div className="h-4 w-1/2 max-w-full rounded bg-muted/70 motion-safe:animate-pulse" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function lazyShell(element: ReactNode) {
+  return <Suspense fallback={<ShellFallback />}>{element}</Suspense>;
+}
+
+const appRoutes = createRoutesFromElements(
+  <>
+    {/* Public Routes */}
+    <Route path="/login" element={lazyShell(<LoginPage />)} />
+    <Route path="/register" element={lazyShell(<RegisterPage />)} />
+    <Route path="/setup" element={lazyShell(<SetupPage />)} />
+    <Route
+      path="/setup/providers"
+      element={<AuthGuard>{lazyShell(<SetupProvidersPage />)}</AuthGuard>}
+    />
+    <Route
+      path="/setup/channels"
+      element={<AuthGuard>{lazyShell(<SetupChannelsPage />)}</AuthGuard>}
+    />
+
+    {/* ── 后台（平台管理端）：独立登录口 + 独立账号 + 独立外壳 ────────────
+        它不在 AuthGuard 底下 —— 进后台不要求先登录前台（那是另一套账号）。
+        反过来，前台账号也进不来：ConsoleGuard 问的是 /console/v1/auth/me。 */}
+    <Route path="/console/login" element={lazyShell(<ConsoleLoginPage />)} />
+    <Route
+      path="/console"
+      element={
+        <Suspense fallback={<ShellFallback />}>
+          <ConsoleGuard>
+            <Suspense fallback={<ShellFallback />}>
+              <ConsoleLayout />
+            </Suspense>
+          </ConsoleGuard>
+        </Suspense>
+      }
+    >
+      <Route index element={lazyShell(<ConsoleHomePage />)} />
+      <Route path="orgs" element={lazyShell(<AdminOrgsPage />)} />
+      <Route path="operators" element={lazyShell(<ConsoleOperatorsPage />)} />
+      <Route path="accounts" element={lazyShell(<AdminAccountsPage />)} />
+      <Route path="credits" element={lazyShell(<AdminCreditsPage />)} />
+      <Route path="agents" element={lazyShell(<AdminAgentsPage />)} />
+      <Route path="dispatch" element={lazyShell(<AdminDispatchPage />)} />
+    </Route>
+
+    {/* 旧链接兜底：以前 /admin/xxx 是前台里的管理页，现在整体搬到 /console/xxx */}
+    <Route path="/admin/*" element={<AdminLegacyRedirect />} />
+
+    {/* Protected Routes with Layout */}
+    <Route element={<AuthGuard>{lazyShell(<AppLayout />)}</AuthGuard>}>
+      {/* 工作台（v5 式扁平列表）：工作区与聊天记录融合成一个列表。
+          🔴 `/chat/new` 必须走这条动态路由，让 `groupFolder === 'new'`，
+          WorkbenchPage 据此只在右侧详情区渲染 NewConversationPage、左侧列表常驻。
+          不要再加 `/chat/new` 静态路由：静态段不带参数 ⇒ useParams() 拿不到
+          groupFolder ⇒ isNewConversation 恒 false ⇒ 新建页根本不挂载。
+          老页面仍在 /chat-classic，出问题一条 URL 切回。 */}
+      <Route
+        path="/chat/:groupFolder?"
+        element={
+          <Suspense fallback={<ChatRouteFallback />}>
+            <WorkbenchPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/chat-classic/:groupFolder?"
+        element={
+          <Suspense fallback={<ChatRouteFallback />}>
+            <ChatPage />
+          </Suspense>
+        }
+      />
+      {/* 房间页：整页进房，不含对话列表与右侧看板（docs/85 §3.2） */}
+      <Route
+        path="/room/:folder"
+        element={
+          <Suspense fallback={<ChatRouteFallback />}>
+            <RoomPage />
+          </Suspense>
+        }
+      />
+      <Route path="/" element={<MobileHomeRoute />} />
+      <Route path="/me" element={<MobileMeRoute />} />
+      <Route path="/groups" element={<Navigate to="/chat" replace />} />
+      <Route
+        path="/agent-profiles"
+        element={
+          <Suspense fallback={<AgentProfilesRouteFallback />}>
+            <AgentProfilesPage />
+          </Suspense>
+        }
+      />
+      {/* 定时任务管理已并入自动化中心；旧链接重定向到对应页签 */}
+      <Route
+        path="/tasks"
+        element={<Navigate to="/automation?tab=tasks" replace />}
+      />
+      <Route
+        path="/monitor"
+        element={
+          <AuthGuard requiredPermission="manage_system_config">
+            <Suspense fallback={<ShellFallback />}>
+              <MonitorPage />
+            </Suspense>
+          </AuthGuard>
+        }
+      />
+      {/* 用量页（P0-5 收敛）：token 数据仅管理员可见 */}
+      <Route
+        path="/usage"
+        element={
+          <AuthGuard requiredPermission="manage_system_config">
+            <Suspense fallback={<UsageRouteFallback />}>
+              <UsagePage />
+            </Suspense>
+          </AuthGuard>
+        }
+      />
+      {/* 【T09④】/billing 下线（方案 A）：旧 USD 账单界面退出路由。
+          BillingPage 组件文件保留不删（将来回切 USD 模式可直接复用）。
+          admin（有 manage_billing 权限）→ 积分运营后台；其他 → AI 工作台。 */}
+      <Route
+        path="/billing"
+        element={
+          <AuthGuard requiredPermission="manage_billing">
+            <BillingLegacyRedirect />
+          </AuthGuard>
+        }
+      />
+      {/* 外贸学院（T12）：全员可用 */}
+      <Route
+        path="/academy"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <AcademyPage />
+          </Suspense>
+        }
+      />
+      {/* 积分中心（P0-3 客户侧）：全员可用 */}
+      <Route
+        path="/credits"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <CreditsCenterPage />
+          </Suspense>
+        }
+      />
+      {/* 积分运营后台（P0-2/4/7/8/10/11 管理侧） */}
+      <Route
+        path="/credits-admin"
+        element={
+          <AuthGuard requiredPermission="manage_billing">
+            <Suspense fallback={<ShellFallback />}>
+              <CreditsAdminPage />
+            </Suspense>
+          </AuthGuard>
+        }
+      />
+      {/* 组织管理（多席位 P0-11：org_owner 专属）—— 原版页面挪到 /org-legacy。
+          2026-11-14 第二轮：/org 改成三施自己的「组织管理」首页。
+          原因：多席位那套判据是 org_role=org_owner，而当前实例的引擎用户
+          org_role 为空（单租户形态），这页对真实管理员反而显示「无权限」。
+          原版页面一行没改，需要时 /org-legacy 仍能打开，方便对照。 */}
+      <Route
+        path="/org-legacy"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <OrgManagePage />
+          </Suspense>
+        }
+      />
+      {/* 客户组织后台（多席位 P0-12 管理侧） */}
+      <Route
+        path="/orgs-admin"
+        element={
+          <AuthGuard requiredPermission="manage_billing">
+            <Suspense fallback={<ShellFallback />}>
+              <OrgsAdminPage />
+            </Suspense>
+          </AuthGuard>
+        }
+      />
+      {/* 智能体协作记录：这是**用户端**的东西（我自己那几个智能体怎么互相派活），
+          不是平台管理数据，所以留在前台。原路径 /admin/collab 由 AdminLegacyRedirect 兜。 */}
+      <Route path="/collab" element={lazyShell(<AdminCollabPage />)} />
+
+      {/* 我的组织（前台 · 所有人）────────────────────────────────────────
+          2026-11-14 第三轮：组织像群组。建组、加入、切组、看成员，谁都能用，
+          所以这一页**不加 requireAdmin** —— 一个还没进任何组的人也要能建第一个。
+          下面是「组织管理」，只对当前所在组织的 owner/admin 出现。 */}
+      <Route path="/orgs" element={lazyShell(<MyOrgsPage />)} />
+
+      {/* ── 组织管理（前台 · 当前组织的 owner/admin）──────────────────────
+          判据不是「这个人是谁」，而是「他在当前这个组里是什么角色」：
+          服务端按 X-Base-Org 重算角色，前端 AuthGuard 只做入口的粗筛。 */}
+      <Route
+        path="/org"
+        element={
+          <AuthGuard requireAdmin>{lazyShell(<OrgHomePage />)}</AuthGuard>
+        }
+      />
+      <Route
+        path="/org/accounts"
+        element={
+          <AuthGuard requireAdmin>
+            {lazyShell(<AdminAccountsPage />)}
+          </AuthGuard>
+        }
+      />
+      <Route
+        path="/org/permissions"
+        element={
+          <AuthGuard requireAdmin>
+            {lazyShell(<AdminPermissionsPage />)}
+          </AuthGuard>
+        }
+      />
+      <Route
+        path="/org/credits"
+        element={
+          <AuthGuard requireAdmin>{lazyShell(<AdminCreditsPage />)}</AuthGuard>
+        }
+      />
+      <Route
+        path="/org/agents"
+        element={
+          <AuthGuard requireAdmin>{lazyShell(<AdminAgentsPage />)}</AuthGuard>
+        }
+      />
+      <Route
+        path="/org/dispatch"
+        element={
+          <AuthGuard requireAdmin>{lazyShell(<AdminDispatchPage />)}</AuthGuard>
+        }
+      />
+      <Route
+        path="/memory"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <MemoryPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/capabilities/:section?"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <CapabilitiesPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/knowledge"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <KnowledgePage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/digital-staff"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <DigitalStaffPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/digital-staff/:id"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <DigitalStaffDetailPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/crm"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <CrmPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/devices"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <DevicesPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/dashboard"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <DashboardPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/projects"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <ProjectsPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/todo-center"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <TodoCenterPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/email-business"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <EmailBusinessPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/social"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <SocialBusinessPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/finance"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <FinancePage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/website"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <WebsitePage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/orders"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <OrderCenterPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/documents"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <DocumentsCenterPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/automation"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <AutomationCenterPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/erp"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <ErpPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/skills"
+        element={<Navigate to="/capabilities/skills" replace />}
+      />
+      <Route
+        path="/mcp-servers"
+        element={<Navigate to="/capabilities/mcp" replace />}
+      />
+      <Route
+        path="/plugins"
+        element={<Navigate to="/capabilities/plugins" replace />}
+      />
+      {/* 系统设置：SettingsPage 内部已按 canManageSystemConfig 收敛技术
+          tab（非管理员默认 profile），不整页加守卫——移动端 /me 依赖
+          /settings?tab=profile 修改个人资料与密码。 */}
+      <Route
+        path="/settings"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <SettingsPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/users"
+        element={
+          <AuthGuard
+            requiredAnyPermissions={[
+              'manage_users',
+              'manage_invites',
+              'view_audit_log',
+            ]}
+          >
+            <Suspense fallback={<ShellFallback />}>
+              <UsersPage />
+            </Suspense>
+          </AuthGuard>
+        }
+      />
+    </Route>
+      {/* 【T21①③】旧路由重定向：询盘并入订单中心、方案库迁入知识库 */}
+      <Route path="/inquiries" element={<Navigate to="/orders?tab=inquiries" replace />} />
+      <Route path="/proposals" element={<Navigate to="/knowledge?tab=proposals" replace />} />
+
+
+    {/* Default redirect */}
+    <Route path="*" element={<Navigate to="/chat" replace />} />
+  </>,
+);
+
+export function createAppRouter(useHashRouter = shouldUseHashRouter()) {
+  const options = {
+    basename: APP_BASE === '/' ? undefined : APP_BASE,
+  };
+  return useHashRouter
+    ? createHashRouter(appRoutes, options)
+    : createBrowserRouter(appRoutes, options);
+}
+
+let appRouter: ReturnType<typeof createAppRouter> | undefined;
+
+function getAppRouter() {
+  appRouter ??= createAppRouter();
+  return appRouter;
+}
+
+/**
+ * 旧 /admin/* 链接的落点。
+ *
+ * 2026-11-14 第二轮：管理功能按**身份层级**拆成两处，所以旧链接也分两路：
+ *
+ *   · 平台级动作（开客户组织、后台账号）→ 后台 /console/*，用平台运营账号
+ *   · 组织内动作（成员、权限、积分、智能体、派活）→ 前台 /org/*，组织管理员登录
+ *   · 协作记录本来就是用户端数据 → /collab
+ *
+ * 这里只做 URL 搬家，不做会话迁移：没有对应身份的人会被各自的守卫挡住
+ * （/org 由 OrgAdminGuard 挡，/console 由 ConsoleGuard 挡）。
+ */
+const LEGACY_ADMIN_TARGETS: Record<string, string> = {
+  '/admin': '/org',
+  '/admin/orgs': '/console/orgs',
+  '/admin/collab': '/collab',
+  '/admin/accounts': '/org/accounts',
+  '/admin/permissions': '/org/permissions',
+  '/admin/credits': '/org/credits',
+  '/admin/agents': '/org/agents',
+  '/admin/dispatch': '/org/dispatch',
+};
+
+function AdminLegacyRedirect() {
+  const { pathname } = useLocation();
+  const target =
+    LEGACY_ADMIN_TARGETS[pathname] ??
+    `/console${pathname.replace(/^\/admin/, '')}`;
+  return <Navigate to={target} replace />;
+}
+
+/**
+ * 【T09④】旧账单界面的重定向哨兵：admin → /credits-admin；其他（理论上
+ * 被 AuthGuard 挡住，防御性兜底）→ /chat。
+ */
+function BillingLegacyRedirect() {
+  const user = useAuthStore((s) => s.user);
+  if (user?.role === 'admin' && user.permissions.includes('manage_billing')) {
+    return <Navigate to="/credits-admin" replace />;
+  }
+  return <Navigate to="/chat" replace />;
+}
+
+export function App() {
+  return (
+    <>
+      <Toaster position="top-right" richColors />
+      <RouterProvider router={getAppRouter()} />
+    </>
+  );
+}

@@ -1,0 +1,11 @@
+三石 AI 外贸工作台（Sanshi AI Trade Workbench）
+
+本软件基于 HappyClaw（https://github.com/riba2534/happyclaw）二次开发，
+原项目以 MIT License 发布，版权归上游作者所有（见 LICENSE 文件）。
+
+依据 MIT License 条款，本分发副本完整保留原许可证与版权声明。
+在此基础上的二次开发与品牌定制内容，由本交付包的发行方持有并授权。
+
+内部技术说明：部分内部协议标识符（如 mcp__happyclaw__* 工具名、
+HAPPYCLAW_* 环境变量前缀）为保持与上游运行时及既有数据兼容而保留，
+对最终用户不可见，不构成品牌声明。

@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>原型 · 两词制（对话 / 房间）</title>
+<style>
+  :root{
+    --bg:#f7f4ee; --panel:#ffffff; --panel2:#fbfaf6; --line:#e7e0d4;
+    --ink:#2d2923; --ink2:#6b6357; --ink3:#9a9284;
+    --brand:#8b6333; --brand2:#c99b5f; --brandbg:#fdfaf3;
+    --blue:#2c4d78; --bluebg:#e8eef6;
+    --warn:#a8412a; --warnbg:#fbeae5;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--bg); color:var(--ink);
+    font:400 13px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .stage{display:flex;height:100vh;overflow:hidden}
+
+  /* ── 左侧导航（系统主导航，保留） ── */
+  .nav{width:200px;flex:0 0 200px;background:#2f2b26;color:#cfc8bd;display:flex;flex-direction:column;padding:14px 0}
+  .nav .brand{display:flex;align-items:center;gap:8px;padding:0 16px 14px;font-weight:500;color:#f3ece0;font-size:13px}
+  .nav .mark{width:20px;height:20px;border-radius:5px;background:linear-gradient(135deg,#c99b5f,#8b6333)}
+  .nav a{display:block;padding:7px 16px;color:#b8b0a4;text-decoration:none;font-size:12.5px;border-left:2px solid transparent}
+  .nav a:hover{background:rgba(255,255,255,.05);color:#f3ece0}
+  .nav a.on{background:rgba(255,255,255,.09);color:#fff;border-left-color:var(--brand2)}
+  .nav .sp{flex:1}
+  .nav .me{display:flex;align-items:center;gap:8px;padding:10px 16px 0;border-top:1px solid rgba(255,255,255,.08);font-size:12px}
+  .nav .av{width:22px;height:22px;border-radius:50%;background:#4a443c;display:grid;place-items:center;color:#e8dfd0;font-size:10px}
+
+  /* ── 前台：左对话 / 中对话 / 右房间 ── */
+  .front{flex:1;display:flex;min-width:0;background:var(--bg)}
+  .col-conv{width:272px;flex:0 0 272px;border-right:1px solid var(--line);background:rgba(255,255,255,.45);display:flex;flex-direction:column}
+  .col-head{height:46px;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid var(--line);flex:0 0 auto}
+  .col-head .t{font-weight:500;font-size:13px}
+  .col-head .n{font-size:11px;color:var(--ink3)}
+  .plus{margin-left:auto;width:24px;height:24px;border:0;border-radius:6px;background:transparent;color:var(--ink2);cursor:pointer;font-size:16px;line-height:1}
+  .plus:hover{background:#efe9dd}
+  .conv-list{flex:1;overflow-y:auto;padding:8px}
+  .conv{display:flex;gap:9px;padding:9px 10px;border-radius:8px;cursor:pointer;border:1px solid transparent}
+  .conv:hover{background:#fff;border-color:var(--line)}
+  .conv.on{background:#fff;border-color:var(--brand2)}
+  .conv .ic{width:26px;height:26px;flex:0 0 26px;border-radius:7px;background:#efe9dd;display:grid;place-items:center;font-size:11px;color:#8a7a63}
+  .conv .bd{min-width:0;flex:1}
+  .conv .nm{font-size:12.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .conv .pv{font-size:11px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+  .conv .tm{font-size:10px;color:#bcb4a6;flex:0 0 auto}
+
+  .col-chat{flex:1;min-width:0;display:flex;flex-direction:column;background:#fdfcf9}
+  .chat-head{height:46px;display:flex;align-items:center;gap:8px;padding:0 18px;border-bottom:1px solid var(--line);background:#fff}
+  .chat-head .nm{font-weight:500;font-size:13px}
+  .chat-head .tag{font-size:10px;padding:1px 6px;border-radius:4px;background:#f1efe8;color:#6b6357}
+  .chat-body{flex:1;overflow-y:auto;padding:22px 26px;display:flex;flex-direction:column;gap:16px}
+  .msg{max-width:78%;display:flex;flex-direction:column;gap:4px}
+  .msg.me{align-self:flex-end;align-items:flex-end}
+  .bub{padding:9px 13px;border-radius:10px;font-size:13px;line-height:1.62}
+  .msg.me .bub{background:#2d2923;color:#f6f1e8;border-bottom-right-radius:3px}
+  .msg.ai .bub{background:#fff;border:1px solid var(--line);border-bottom-left-radius:3px}
+  .msg .who{font-size:10.5px;color:var(--ink3);padding:0 3px}
+  .hint{color:var(--ink3);font-size:11.5px;text-align:center;padding:6px 0}
+
+  .composer{flex:0 0 auto;border-top:1px solid var(--line);padding:10px 18px 12px;background:#fff}
+  .box{border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:#fdfcf9}
+  .box textarea{width:100%;border:0;background:transparent;resize:none;outline:none;font:inherit;color:var(--ink);height:38px}
+  .box .row{display:flex;align-items:center;gap:8px;margin-top:6px}
+  .chip{font-size:11px;padding:2px 8px;border-radius:20px;background:#f1efe8;color:#6b6357}
+  .send{margin-left:auto;padding:4px 12px;border-radius:6px;border:0;background:#2d2923;color:#f6f1e8;font-size:12px;cursor:pointer}
+
+  /* ── 右栏：房间 ── */
+  .col-room{width:300px;flex:0 0 300px;border-left:1px solid var(--line);background:rgba(255,255,255,.45);display:flex;flex-direction:column}
+  .room-list{flex:1;overflow-y:auto;padding:9px}
+  .room{background:#fff;border:1px solid var(--line);border-radius:9px;padding:10px 11px;margin-bottom:8px;cursor:pointer;transition:.14s}
+  .room:hover{border-color:var(--brand2);background:var(--brandbg)}
+  .room .rt{display:flex;align-items:flex-start;gap:6px}
+  .room .rn{font-size:12.5px;font-weight:500;flex:1;line-height:1.45}
+  .room .go{color:#c0b8a9;font-size:12px;opacity:0;transition:.14s}
+  .room:hover .go{opacity:1}
+  .board{margin-top:7px;background:var(--panel2);border:1px solid #eae4d6;border-radius:6px;padding:6px 8px}
+  .board div{font-size:11px;line-height:1.72;color:#3c4a5e}
+  .board .k{color:#98a1b3}
+  .board .warn,.board .warn .k{color:var(--warn)}
+  .foot{flex:0 0 auto;border-top:1px solid var(--line);padding:8px 14px;font-size:10.5px;color:var(--ink3)}
+
+  /* ── 房间页（整页切换） ── */
+  .roomview{flex:1;display:none;flex-direction:column;min-width:0;background:#fdfcf9}
+  .roomview.on{display:flex}
+  .front.off{display:none}
+  .rhead{flex:0 0 auto;display:flex;align-items:center;gap:12px;padding:9px 18px;background:var(--brandbg);border-bottom:1px solid #eadfc9}
+  .back{border:0;background:transparent;color:var(--ink2);font-size:12px;cursor:pointer;padding:4px 8px;border-radius:6px}
+  .back:hover{background:#efe6d4;color:var(--ink)}
+  .rhead .sep{width:1px;height:15px;background:#e2d6bf}
+  .rhead .rname{font-weight:500;font-size:13.5px}
+  .rhead .sum{margin-left:auto;display:flex;gap:14px;font-size:11px;color:var(--ink2)}
+  .rhead .sum .warn{color:var(--warn)}
+  .rbody{flex:1;overflow-y:auto;padding:22px 30px;display:flex;flex-direction:column;gap:16px;max-width:860px;margin:0 auto;width:100%}
+  .notice{font-size:11px;color:var(--ink3);background:#f6f2e9;border:1px dashed #e0d7c6;border-radius:7px;padding:7px 11px;text-align:center}
+
+  /* ── 标注层 ── */
+  .note{position:absolute;font-size:10.5px;background:#fff;border:1px solid #e0d7c6;color:var(--ink2);padding:3px 8px;border-radius:5px;pointer-events:none;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+  .annot{position:fixed;inset:0;pointer-events:none;z-index:9;display:none}
+  .annot.on{display:block}
+
+  .toggle{position:fixed;right:14px;bottom:14px;z-index:20;display:flex;gap:6px;background:#fff;border:1px solid var(--line);border-radius:9px;padding:5px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+  .toggle button{border:0;background:transparent;font:inherit;font-size:11.5px;padding:4px 10px;border-radius:6px;cursor:pointer;color:var(--ink2)}
+  .toggle button.on{background:#2d2923;color:#f6f1e8}
+</style>
+</head>
+<body>
+<div class="stage">
+
+  <!-- 系统主导航 -->
+  <nav class="nav">
+    <div class="brand"><span class="mark"></span>三施智造</div>
+    <a href="#" class="on">工作台</a>
+    <a href="#">待办中心</a>
+    <a href="#">经营看板</a>
+    <a href="#">CRM 系统</a>
+    <a href="#">订单中心</a>
+    <a href="#">ERP 系统</a>
+    <a href="#">知识库</a>
+    <a href="#">数字员工</a>
+    <a href="#">系统设置</a>
+    <div class="sp"></div>
+    <div class="me"><span class="av">A</span> admin</div>
+  </nav>
+
+  <!-- ══════ 前台：左对话 / 中对话 / 右房间 ══════ -->
+  <div class="front" id="front">
+
+    <!-- 左：对话（只列不属于房间的） -->
+    <section class="col-conv">
+      <div class="col-head">
+        <span class="t">对话</span>
+        <span class="n">3</span>
+        <button class="plus" title="新建对话">＋</button>
+      </div>
+      <div class="conv-list">
+        <div class="conv on">
+          <span class="ic">直</span>
+          <span class="bd"><span class="nm">直接对话</span><span class="pv">把埃及客户那封邮件回掉吧</span></span>
+          <span class="tm">14:20</span>
+        </div>
+        <div class="conv">
+          <span class="ic">询</span>
+          <span class="bd"><span class="nm">询盘分类</span><span class="pv">本月 23 条新询盘已分好</span></span>
+          <span class="tm">11:05</span>
+        </div>
+        <div class="conv">
+          <span class="ic">报</span>
+          <span class="bd"><span class="nm">报价单核对</span><span class="pv">SUS304 弯头的价格按最新汇率调整</span></span>
+          <span class="tm">昨天</span>
+        </div>
+      </div>
+      <div class="foot">这里只有随口聊的对话，长期项目在右侧房间</div>
+    </section>
+
+    <!-- 中：当前对话 -->
+    <section class="col-chat">
+      <div class="chat-head">
+        <span class="nm">直接对话</span>
+        <span class="tag">工作任务</span>
+        <span class="tag">严格确认</span>
+      </div>
+      <div class="chat-body">
+        <div class="hint">今天</div>
+
+        <div class="msg me">
+          <div class="bub">帮我看下埃及客户那封邮件说了啥</div>
+          <div class="who">14:18</div>
+        </div>
+        <div class="msg ai">
+          <div class="who">三施智造 · 14:18</div>
+          <div class="bub">对方是 Cairo Steel 的采购 Ahmed，问 SUS304 法兰的 FOB 价，说月需求 2000 件，希望 30 天账期。</div>
+        </div>
+
+        <div class="msg me">
+          <div class="bub">把这份邮件回掉，语气客气点</div>
+          <div class="who">14:20</div>
+        </div>
+        <div class="msg ai">
+          <div class="who">三施智造 · 14:20</div>
+          <div class="bub">草稿已经拟好：确认收到询价，报价 FOB 宁波 4.85 美元/件，账期首单 30% 预付，后续可谈。要我现在发出去吗？</div>
+        </div>
+
+        <div class="hint">— 以上都发生在前台，一句话的事当场回 —</div>
+      </div>
+      <div class="composer">
+        <div class="box">
+          <textarea placeholder="随便说点什么…"></textarea>
+          <div class="row">
+            <span class="chip">工作任务</span>
+            <span class="chip">严格确认</span>
+            <button class="send">发送</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右：房间（只列房间，且只列一次） -->
+    <section class="col-room">
+      <div class="col-head">
+        <span class="t">房间</span>
+        <span class="n">2</span>
+        <button class="plus" title="刷新状态牌">↻</button>
+      </div>
+      <div class="room-list">
+        <div class="room" data-open="r1">
+          <div class="rt"><span class="rn">俄语市场拓品</span><span class="go">↗</span></div>
+          <div class="board">
+            <div><span class="k">进度：</span>选品清单整理中 30%</div>
+            <div class="warn"><span class="k">阻塞：</span>待确认目标价位带</div>
+            <div><span class="k">下一步：</span>价位确认后出完整方案</div>
+            <div class="warn"><span class="k">待拍板：</span>① 价位带 ② 是否含样品单</div>
+          </div>
+        </div>
+        <div class="room" data-open="r2">
+          <div class="rt"><span class="rn">客户跟进区</span><span class="go">↗</span></div>
+          <div class="board">
+            <div><span class="k">任务：</span>客户资料补邮箱并回写 CRM</div>
+            <div><span class="k">进度：</span>阶段 1 验收通过</div>
+            <div><span class="k">卡点：</span>无</div>
+            <div><span class="k">下次同步：</span>待排</div>
+          </div>
+        </div>
+      </div>
+      <div class="foot">只看门口状态牌，点开才进房间</div>
+    </section>
+  </div>
+
+  <!-- ══════ 房间页（整页切换，无侧栏） ══════ -->
+  <div class="roomview" id="roomview">
+    <div class="rhead">
+      <button class="back" id="back">← 返回前台</button>
+      <span class="sep"></span>
+      <span class="rname" id="rname">俄语市场拓品</span>
+      <div class="sum" id="rsum">
+        <span>进度：选品清单整理中 30%</span>
+        <span class="warn">阻塞：待确认目标价位带</span>
+      </div>
+    </div>
+    <div class="rbody">
+      <div class="notice">一个房间 = 一件事 = 一段连续对话 · 这里没有对话列表，上下文纯净</div>
+
+      <div class="msg ai">
+        <div class="who">三施智造 · 09:12</div>
+        <div class="bub">房间已开好。我先拉了俄语区前 20 个潜在客户的采购记录，发现法兰和弯头缺口最大。选品清单出了 30%，卡在定价上——需要你确认目标价位带，我才好往下筛。</div>
+      </div>
+      <div class="msg me">
+        <div class="bub">价位带按中端走，FOB 毛利不低于 18%。</div>
+        <div class="who">09:40</div>
+      </div>
+      <div class="msg ai">
+        <div class="who">三施智造 · 09:41</div>
+        <div class="bub">收到。按 18% 毛利反推，可选 SKU 从 146 个缩到 38 个。状态牌已更新。要不要把样品单一起算进首批？</div>
+      </div>
+    </div>
+    <div class="composer">
+      <div class="box">
+        <textarea placeholder="在房间里继续说…"></textarea>
+        <div class="row">
+          <span class="chip">房间内</span>
+          <button class="send">发送</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="toggle">
+  <button id="t-front" class="on">前台</button>
+  <button id="t-room">房间内</button>
+</div>
+
+<script>
+  const front = document.getElementById('front');
+  const roomview = document.getElementById('roomview');
+  const rname = document.getElementById('rname');
+  const rsum = document.getElementById('rsum');
+
+  const rooms = {
+    r1: { name: '俄语市场拓品', sum: '<span>进度：选品清单整理中 30%</span><span class="warn">阻塞：待确认目标价位带</span>' },
+    r2: { name: '客户跟进区', sum: '<span>进度：阶段 1 验收通过</span><span>卡点：无</span>' },
+  };
+
+  function showRoom(id) {
+    const r = rooms[id] || rooms.r1;
+    rname.textContent = r.name;
+    rsum.innerHTML = r.sum;
+    front.classList.add('off');
+    roomview.classList.add('on');
+    document.getElementById('t-front').classList.remove('on');
+    document.getElementById('t-room').classList.add('on');
+  }
+  function showFront() {
+    roomview.classList.remove('on');
+    front.classList.remove('off');
+    document.getElementById('t-front').classList.add('on');
+    document.getElementById('t-room').classList.remove('on');
+  }
+
+  document.querySelectorAll('.room').forEach((el) => {
+    el.addEventListener('click', () => showRoom(el.dataset.open));
+  });
+  document.getElementById('back').addEventListener('click', showFront);
+  document.getElementById('t-front').addEventListener('click', showFront);
+  document.getElementById('t-room').addEventListener('click', () => showRoom('r1'));
+</script>
+</body>
+</html>

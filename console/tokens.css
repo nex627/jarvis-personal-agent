@@ -1,0 +1,236 @@
+/**
+ * tokens.css — 三施智造 · 设计变量
+ * 依据：Semi Design 2.80.0 真实 token（从 semi.css 提取）
+ *
+ * 两套主题：浅绿（green）/ 素白（white）
+ * 各含亮色 + 暗色
+ *
+ * ── 浅绿主题的三个硬约束（对比度实测，非估算）──
+ * 1. brand-5 #23A377 白底 3.19 → 不能放白字。只用于色条/图标/进度条
+ * 2. brand-6 #17855F 白底 4.61 → 刚好 AA，主按钮用它
+ * 3. brand-7 #0F6A4B 白底 6.60 → 链接/hover/小字用它
+ * 4. success 必须避开品牌绿（会混），用偏黄绿 #2E9E4F
+ *
+ * ── 素白主题的设计要点 ──
+ * 没有彩色做强调，靠三样撑：
+ *   ① 灰阶层级分明（不是一片灰）
+ *   ② 边框要明确（0.08 太淡，用 0.10）
+ *   ③ 留白比浅绿主题更大（20→24px 基准）
+ */
+
+:root {
+  /* ══════ 间距阶（4 的倍数，9 档）══════ */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* ══════ 字号阶 + 行高（7 档）══════ */
+  --text-xs:   12px;  --leading-xs:   20px;
+  --text-sm:   13px;  --leading-sm:   20px;
+  --text-base: 14px;  --leading-base: 22px;
+  --text-lg:   16px;  --leading-lg:   24px;
+  --text-xl:   20px;  --leading-xl:   28px;
+  --text-2xl:  28px;  --leading-2xl:  36px;
+  --text-3xl:  36px;  --leading-3xl:  44px;
+
+  /* ══════ 字重（3 档）══════ */
+  --fw-regular:  400;
+  --fw-medium:   500;
+  --fw-semibold: 600;
+
+  /* ══════ 圆角（3 档）══════ */
+  --radius-sm: 3px;
+  --radius-md: 6px;
+  --radius-lg: 12px;
+
+  /* ══════ 灰阶（Semi grey 0-9）══════ */
+  --grey-0: 249 249 249;
+  --grey-1: 230 232 234;
+  --grey-2: 198 202 205;
+  --grey-3: 167 171 176;
+  --grey-4: 136 141 146;
+  --grey-5: 107 112 117;
+  --grey-6: 85 91 97;
+  --grey-7: 65 70 76;
+  --grey-8: 46 50 56;
+  --grey-9: 28 31 35;
+  --white:  255 255 255;
+
+  /* ══════ 浅绿主色阶 ══════ */
+  --g-0: 237 250 244;
+  --g-1: 211 243 229;
+  --g-2: 168 230 206;
+  --g-3: 111 212 175;
+  --g-4: 62 190 144;
+  --g-5: 35 163 119;    /* #23A377 主色（不放白字）*/
+  --g-6: 23 133 95;     /* #17855F 按钮（4.61）*/
+  --g-7: 15 106 75;     /* #0F6A4B 链接（6.60）*/
+  --g-8: 10 80 57;
+  --g-9: 6 56 40;
+
+  /* ══════ 语义色板 ══════ */
+  --red-0:    254 242 237;
+  --red-5:    217 62 45;
+  --red-6:    186 42 28;
+  --orange-0: 255 248 234;
+  --orange-5: 200 118 10;
+  --orange-6: 168 95 0;
+  --sgreen-0: 234 248 238;
+  --sgreen-5: 46 158 79;
+  --sgreen-6: 34 130 62;
+  --blue-0:   234 245 255;
+  --blue-5:   0 100 250;
+
+  /* ══════ 语义映射（亮色）══════ */
+  --bg-page:    rgb(var(--grey-0));
+  --bg-card:    rgb(var(--white));
+  --bg-subtle:  rgb(var(--grey-0));
+  --bg-hover:   rgb(var(--grey-0));
+
+  --text-primary:    rgb(var(--grey-9));
+  --text-secondary:  rgb(var(--grey-9) / 0.8);
+  --text-tertiary:   rgb(var(--grey-9) / 0.6);
+  --text-quaternary: rgb(var(--grey-9) / 0.35);
+
+  --border-default: rgb(var(--grey-9) / 0.08);
+  --border-strong:  rgb(var(--grey-9) / 0.16);
+
+  --success:    rgb(var(--sgreen-5));
+  --success-bg: rgb(var(--sgreen-0));
+  --warning:    rgb(var(--orange-5));
+  --warning-bg: rgb(var(--orange-0));
+  --danger:     rgb(var(--red-5));
+  --danger-bg:  rgb(var(--red-0));
+  --info:       rgb(var(--blue-5));
+  --info-bg:    rgb(var(--blue-0));
+
+  --shadow-card: 0 0 1px rgba(0,0,0,.08), 0 2px 6px rgba(0,0,0,.04);
+  --shadow-pop:  0 4px 14px rgba(0,0,0,.10);
+
+  --ease: cubic-bezier(.4, 0, .2, 1);
+  --dur: 160ms;
+}
+
+/* ══════════════════════════════════════════════
+   主题 A：浅绿（默认）
+   ══════════════════════════════════════════════ */
+:root,
+[data-brand="green"] {
+  --brand:        rgb(var(--g-5));
+  --brand-btn:    rgb(var(--g-6));
+  --brand-btn-h:  rgb(var(--g-7));
+  --brand-text:   rgb(var(--g-7));
+  --brand-light:  rgb(var(--g-0));
+  --brand-light2: rgb(var(--g-1));
+  --brand-bar:    rgb(var(--g-5));
+
+  --layout-pad:    var(--space-8);
+  --card-pad:      var(--space-5);
+}
+
+/* ══════════════════════════════════════════════
+   主题 B：素白
+   没有彩色撑场，靠灰阶层次 + 边框 + 留白
+   ══════════════════════════════════════════════ */
+[data-brand="white"] {
+  /* 主色 = 石墨深灰，对比 14.68，白字毫无问题 */
+  --brand:        rgb(39 39 42);       /* #27272A */
+  --brand-btn:    rgb(39 39 42);
+  --brand-btn-h:  rgb(24 24 27);
+  --brand-text:   rgb(39 39 42);
+  --brand-light:  rgb(244 244 245);
+  --brand-light2: rgb(228 228 231);
+  --brand-bar:    rgb(63 63 70);
+
+  /* 边框要明确，否则全糊成一片 */
+  --border-default: rgb(var(--grey-9) / 0.10);
+  --border-strong:  rgb(var(--grey-9) / 0.20);
+
+  /* 留白加大：没有颜色分区，就靠空间分区 */
+  --layout-pad:    var(--space-10);
+  --card-pad:      var(--space-6);
+
+  /* 阴影略强，帮卡片立起来 */
+  --shadow-card: 0 0 1px rgba(0,0,0,.10), 0 1px 3px rgba(0,0,0,.05);
+}
+
+/* ══════════════════════════════════════════════
+   暗色
+   ══════════════════════════════════════════════ */
+[data-theme="dark"] {
+  --bg-page:    rgb(20 22 25);
+  --bg-card:    rgb(30 33 37);
+  --bg-subtle:  rgb(44 48 53);
+  --bg-hover:   rgb(44 48 53);
+
+  --text-primary:    rgb(255 255 255 / 0.92);
+  --text-secondary:  rgb(255 255 255 / 0.72);
+  --text-tertiary:   rgb(255 255 255 / 0.5);
+  --text-quaternary: rgb(255 255 255 / 0.3);
+
+  --border-default: rgb(255 255 255 / 0.10);
+  --border-strong:  rgb(255 255 255 / 0.18);
+
+  --success:    rgb(90 200 120);
+  --success-bg: rgb(46 158 79 / 0.18);
+  --warning:    rgb(240 170 60);
+  --warning-bg: rgb(200 118 10 / 0.18);
+  --danger:     rgb(240 100 85);
+  --danger-bg:  rgb(217 62 45 / 0.18);
+  --info:       rgb(90 150 255);
+  --info-bg:    rgb(0 100 250 / 0.18);
+
+  --shadow-card: 0 0 1px rgba(0,0,0,.5), 0 2px 8px rgba(0,0,0,.3);
+  --shadow-pop:  0 6px 20px rgba(0,0,0,.5);
+}
+
+/* 暗色下的浅绿：整体提亮 */
+[data-theme="dark"]:not([data-brand="white"]) {
+  --brand:        rgb(var(--g-4));
+  --brand-btn:    rgb(var(--g-5));
+  --brand-btn-h:  rgb(var(--g-4));
+  --brand-text:   rgb(var(--g-3));
+  --brand-light:  rgb(var(--g-5) / 0.16);
+  --brand-light2: rgb(var(--g-5) / 0.24);
+  --brand-bar:    rgb(var(--g-4));
+}
+
+/* 暗色下的素白：主色反转为浅灰 */
+[data-theme="dark"][data-brand="white"] {
+  --brand:        rgb(228 228 231);
+  --brand-btn:    rgb(228 228 231);
+  --brand-btn-h:  rgb(255 255 255);
+  --brand-text:   rgb(244 244 245);
+  --brand-light:  rgb(255 255 255 / 0.08);
+  --brand-light2: rgb(255 255 255 / 0.14);
+  --brand-bar:    rgb(161 161 170);
+}
+
+/* ══════════════════════════════════════════════
+   基础重置
+   ══════════════════════════════════════════════ */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+               "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+  color: var(--text-primary);
+  background: var(--bg-page);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}

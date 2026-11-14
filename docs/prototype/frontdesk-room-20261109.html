@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>前台 + 房间架构 · 原型</title>
+<style>
+  :root{
+    --fg:#1c2b3a; --primary:#1e3a5f; --primary-fg:#faf8f2;
+    --bg:#faf8f2; --card:#fff; --muted:#f0ece2; --muted-fg:#6d7686;
+    --accent:#f5efe2; --accent-fg:#6b4f2a; --border:#e3ddcf;
+    --bronze:#a1743a; --bronze-lt:#c99b5f; --ring:#a1743a;
+    --sidebar:#16293f; --sidebar-fg:#e8e4d8; --sidebar-accent:#1e3a5f; --sidebar-border:#2c4d78;
+    --success:#4a7c59; --success-bg:#e6efe7; --warning:#a1743a; --warning-bg:#f5efe2;
+    --error:#b3402a; --error-bg:#f6e6e0;
+    --shadow:0 1px 3px rgba(28,43,58,.06);
+    --shadow-lg:0 8px 28px rgba(28,43,58,.12);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:"Alibaba PuHuiTi 3","PingFang SC","Microsoft YaHei","DM Sans",system-ui,sans-serif;
+    background:var(--bg); color:var(--fg); height:100vh; overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  .app{display:flex;height:100vh}
+
+  /* ═══ 左侧导航 200px ═══ */
+  .side{
+    width:200px;flex:0 0 200px;background:var(--sidebar);color:var(--sidebar-fg);
+    display:flex;flex-direction:column;
+  }
+  .brand{display:flex;align-items:center;gap:8px;padding:16px 12px 8px}
+  .brand-mark{
+    width:32px;height:32px;border-radius:8px;flex:0 0 32px;
+    background:linear-gradient(135deg,var(--bronze-lt),var(--bronze));
+    display:flex;align-items:center;justify-content:center;
+    font-weight:700;font-size:15px;color:#16293f;
+  }
+  .brand-txt{display:flex;flex-direction:column;line-height:1.2;min-width:0}
+  .brand-txt b{font-size:13px;font-weight:600;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .brand-txt span{font-size:10px;opacity:.55}
+
+  .nav{flex:1;overflow-y:auto;padding:6px 8px}
+  .nav-item{
+    display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:6px;
+    font-size:13.5px;font-weight:600;color:rgba(232,228,216,.72);
+    cursor:pointer;margin-bottom:2px;position:relative;transition:.15s;
+  }
+  .nav-item:hover{background:var(--sidebar-accent);color:var(--sidebar-fg)}
+  .nav-item.on{background:var(--bronze-lt);color:#16293f;font-weight:700}
+  .nav-item .ic{width:16px;height:16px;flex:0 0 16px;opacity:.9}
+  .nav-item .badge{
+    margin-left:auto;min-width:18px;height:16px;border-radius:9px;background:#c0392b;
+    color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;
+    justify-content:center;padding:0 5px;
+  }
+  .nav-item.on .badge{background:#16293f;color:var(--bronze-lt)}
+
+  .side-foot{padding:10px;border-top:1px solid var(--sidebar-border)}
+  .me{display:flex;align-items:center;gap:8px}
+  .me-av{width:26px;height:26px;border-radius:50%;background:var(--bronze-lt);color:#16293f;
+    display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700}
+  .me-t{font-size:12px;line-height:1.3}
+  .me-t span{display:block;font-size:10px;opacity:.5}
+
+  /* ═══ 中间对话 ═══ */
+  .main{flex:1;display:flex;flex-direction:column;min-width:0}
+  .top{
+    height:48px;flex:0 0 48px;display:flex;align-items:center;gap:10px;
+    padding:0 20px;border-bottom:1px solid var(--border);background:rgba(255,255,255,.7);
+    backdrop-filter:blur(8px);
+  }
+  .top h1{font-size:14px;font-weight:600}
+  .top .sub{font-size:11px;color:var(--muted-fg)}
+  .top-right{margin-left:auto;display:flex;gap:8px;align-items:center}
+  .pill{
+    font-size:11px;padding:4px 9px;border-radius:99px;border:1px solid var(--border);
+    background:#fff;color:var(--muted-fg);cursor:pointer;transition:.15s;
+  }
+  .pill:hover{border-color:var(--ring);color:var(--accent-fg)}
+  .pill b{color:var(--fg);font-weight:600}
+
+  .feed{flex:1;overflow-y:auto;padding:20px 20px 8px;display:flex;flex-direction:column;gap:16px}
+
+  .row{display:flex;gap:9px;max-width:100%}
+  .row.me{flex-direction:row-reverse}
+  .ava{
+    width:26px;height:26px;border-radius:50%;flex:0 0 26px;display:flex;
+    align-items:center;justify-content:center;font-size:11px;font-weight:700;
+  }
+  .ava.pa{background:var(--primary);color:var(--primary-fg)}
+  .ava.human{background:var(--muted);color:var(--muted-fg)}
+  .ava.role{background:var(--accent);color:var(--accent-fg);border:1px solid var(--border)}
+
+  .body{min-width:0;max-width:min(620px,78%)}
+  .who{display:flex;align-items:center;gap:7px;margin-bottom:5px;flex-wrap:wrap}
+  .who .n{font-size:12px;font-weight:700}
+  .who .tag{
+    font-size:9.5px;font-weight:600;padding:2px 6px;border-radius:4px;
+    letter-spacing:.02em;white-space:nowrap;
+  }
+  .tag.self{background:var(--primary);color:#fff}
+  .tag.dispatch{background:var(--accent);color:var(--accent-fg);border:1px solid #dcc9a8}
+  .tag.room{background:#e8eef6;color:#2c4d78;border:1px solid #c3cfe0}
+  .who .time{font-size:10px;color:var(--muted-fg)}
+
+  .bub{
+    background:var(--card);border:1px solid var(--border);border-radius:10px;
+    padding:11px 13px;font-size:13.5px;line-height:1.65;box-shadow:var(--shadow);
+    word-break:break-word;
+  }
+  .row.me .bub{background:var(--primary);color:var(--primary-fg);border-color:var(--primary)}
+  .bub p+p{margin-top:8px}
+  .bub .hl{color:var(--bronze);font-weight:600}
+
+  /* ★ 路由回执 —— 原型核心 */
+  .receipt{
+    margin-top:7px;border:1px dashed #d9c49b;background:linear-gradient(180deg,#fdfaf3,#faf5e8);
+    border-radius:8px;padding:9px 11px;cursor:pointer;transition:.15s;
+  }
+  .receipt:hover{border-color:var(--bronze);box-shadow:var(--shadow)}
+  .rc-line{display:flex;align-items:center;gap:7px;font-size:12px;flex-wrap:wrap}
+  .rc-arrow{color:var(--bronze);font-weight:700;font-size:14px;line-height:1}
+  .rc-to{font-weight:700;color:var(--primary)}
+  .rc-meta{color:var(--muted-fg);font-size:11px}
+  .rc-why{
+    margin-top:5px;padding-top:5px;border-top:1px dotted #e2d4ba;
+    font-size:11px;color:#7a6a4e;line-height:1.5;
+  }
+  .rc-more{color:var(--bronze);font-size:10.5px;margin-top:4px;display:inline-block}
+  .rc-detail{display:none;margin-top:8px;padding-top:8px;border-top:1px dotted #e2d4ba;font-size:11px;line-height:1.7;color:#6b5c42}
+  .receipt.open .rc-detail{display:block}
+  .receipt.open .rc-more{display:none}
+  .rc-detail code{background:rgba(161,116,58,.12);color:#6b4f2a;padding:1px 5px;border-radius:3px;font-size:10.5px}
+
+  /* 交付物卡片 */
+  .deliver{
+    margin-top:8px;display:flex;align-items:center;gap:9px;padding:9px 11px;
+    background:#fff;border:1px solid var(--border);border-radius:8px;
+  }
+  .deliver .ico{
+    width:28px;height:28px;border-radius:6px;background:var(--success-bg);color:var(--success);
+    display:flex;align-items:center;justify-content:center;font-size:13px;flex:0 0 28px;
+  }
+  .deliver .dt{font-size:12px;font-weight:600;line-height:1.35}
+  .deliver .dp{font-size:10.5px;color:var(--muted-fg);margin-top:1px}
+  .deliver .go{margin-left:auto;font-size:11px;color:var(--bronze);font-weight:600;white-space:nowrap}
+
+  /* 插话卡片 */
+  .interject{
+    margin-top:8px;border-left:3px solid var(--warning);background:var(--warning-bg);
+    border-radius:0 8px 8px 0;padding:9px 12px;
+  }
+  .ij-head{display:flex;align-items:center;gap:7px;margin-bottom:4px;flex-wrap:wrap}
+  .ij-lv{font-size:9.5px;font-weight:700;padding:2px 6px;border-radius:4px;background:var(--warning);color:#fff;letter-spacing:.03em}
+  .ij-quota{font-size:10px;color:#8a6d3b;margin-left:auto;font-variant-numeric:tabular-nums}
+  .ij-t{font-size:12.5px;font-weight:600;color:#6b4f2a;line-height:1.5}
+  .ij-b{font-size:11.5px;color:#7a6a4e;margin-top:3px;line-height:1.6}
+
+  /* ★ 身份徽标（回答者） */
+  .bub-foot{
+    display:flex;align-items:center;gap:8px;margin-top:7px;padding-top:6px;
+    border-top:1px solid rgba(227,221,207,.7);font-size:10.5px;color:var(--muted-fg);flex-wrap:wrap;
+  }
+  .bub-foot .sep{opacity:.4}
+  .bub-foot .src{display:flex;align-items:center;gap:4px}
+  .dot{width:5px;height:5px;border-radius:50%;background:var(--success);flex:0 0 5px}
+
+  /* 输入区 */
+  .composer{padding:10px 20px 16px;flex:0 0 auto}
+  .cbox{
+    background:#fff;border:1px solid var(--input,#d8d1bf);border-radius:11px;
+    padding:11px 13px;display:flex;align-items:flex-end;gap:9px;box-shadow:var(--shadow);
+    transition:.15s;
+  }
+  .cbox:focus-within{border-color:var(--ring);box-shadow:0 0 0 3px rgba(161,116,58,.1)}
+  .cbox .inp{flex:1;font-size:13px;color:var(--muted-fg);line-height:1.5;padding:2px 0}
+  .cbtns{display:flex;gap:5px;align-items:center}
+  .cbtn{
+    width:28px;height:28px;border-radius:6px;border:1px solid var(--border);background:#fff;
+    display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:12px;
+    color:var(--muted-fg);transition:.15s;
+  }
+  .cbtn:hover{border-color:var(--ring);color:var(--accent-fg)}
+  .cbtn.send{background:var(--primary);border-color:var(--primary);color:#fff;width:auto;padding:0 12px;font-size:12px;font-weight:600}
+  .hint{
+    display:flex;gap:10px;margin-top:6px;padding:0 2px;font-size:10.5px;color:var(--muted-fg);
+    flex-wrap:wrap;
+  }
+  .hint kbd{
+    background:var(--muted);border:1px solid var(--border);border-bottom-width:2px;
+    border-radius:3px;padding:0 4px;font-size:9.5px;font-family:inherit;
+  }
+
+  /* ═══ 右侧：房间 + 晨报 ═══ */
+  .right{
+    width:330px;flex:0 0 330px;border-left:1px solid var(--border);background:rgba(255,255,255,.6);
+    display:flex;flex-direction:column;
+  }
+  .rtabs{display:flex;gap:2px;padding:10px 12px 0;border-bottom:1px solid var(--border)}
+  .rtab{
+    display:flex;align-items:center;gap:6px;padding:8px 12px;font-size:12px;font-weight:600;
+    color:var(--muted-fg);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;
+    transition:.15s;border-radius:6px 6px 0 0;
+  }
+  .rtab:hover{background:var(--accent);color:var(--accent-fg)}
+  .rtab.on{color:var(--primary);border-bottom-color:var(--bronze);background:#fff}
+  .rtab .cnt{
+    font-size:9.5px;background:var(--muted);color:var(--muted-fg);padding:1px 5px;border-radius:99px;font-weight:700;
+  }
+  .rtab.on .cnt{background:var(--accent);color:var(--accent-fg)}
+
+  .rpane{flex:1;overflow-y:auto;padding:12px}
+  .rpane[hidden]{display:none}
+
+  /* 房间卡 */
+  .room{
+    background:#fff;border:1px solid var(--border);border-radius:9px;padding:11px 12px;
+    margin-bottom:9px;cursor:pointer;transition:.15s;position:relative;
+  }
+  .room:hover{border-color:#d9c49b;box-shadow:var(--shadow)}
+  .room .rh{display:flex;align-items:flex-start;gap:7px;margin-bottom:7px}
+  .room .rname{font-size:12.5px;font-weight:700;line-height:1.35;min-width:0;flex:1}
+  .st{
+    font-size:9.5px;font-weight:700;padding:2px 6px;border-radius:4px;white-space:nowrap;flex:0 0 auto;
+  }
+  .st.run{background:#e8eef6;color:#2c4d78}
+  .st.block{background:var(--error-bg);color:var(--error)}
+  .st.done{background:var(--success-bg);color:var(--success)}
+  .st.stale{background:var(--warning-bg);color:var(--warning)}
+
+  /* 状态牌 STATUS.md 预览 */
+  .status{
+    background:#fbfaf6;border:1px solid #eae4d6;border-radius:6px;padding:8px 10px;
+    font-size:11px;line-height:1.75;color:#5a6580;font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;
+  }
+  .status .k{color:#98a1b3}
+  .status .v{color:#3c4a5e}
+  .status .warn{color:var(--error);font-weight:600}
+  .room .rfoot{
+    display:flex;align-items:center;gap:8px;margin-top:7px;font-size:10px;color:var(--muted-fg);
+  }
+  .room .rfoot .dot{background:var(--bronze)}
+
+  /* 晨报 */
+  .brief{background:#fff;border:1px solid var(--border);border-radius:9px;padding:12px}
+  .brief h3{font-size:12px;font-weight:700;margin-bottom:3px;display:flex;align-items:center;gap:6px}
+  .brief .bd{font-size:10.5px;color:var(--muted-fg);margin-bottom:10px}
+  .bline{
+    display:flex;gap:8px;padding:7px 0;border-bottom:1px dotted var(--border);font-size:11.5px;line-height:1.55;
+  }
+  .bline:last-child{border:0;padding-bottom:0}
+  .bline .bn{
+    flex:0 0 16px;height:16px;border-radius:4px;background:var(--muted);color:var(--muted-fg);
+    font-size:9.5px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:1px;
+  }
+  .bline .bt{min-width:0;flex:1}
+  .bline .bt b{font-weight:600}
+  .bline .bt span{color:var(--muted-fg)}
+  .bline.hot .bn{background:var(--error-bg);color:var(--error)}
+  .bline.yel .bn{background:var(--warning-bg);color:var(--warning)}
+
+  /* 图例 */
+  .legend{
+    margin-top:12px;background:#fff;border:1px solid var(--border);border-radius:9px;padding:11px 12px;
+  }
+  .legend h4{font-size:11px;font-weight:700;margin-bottom:7px;color:var(--muted-fg);letter-spacing:.03em}
+  .lg{display:flex;align-items:center;gap:7px;font-size:10.5px;color:var(--muted-fg);margin-bottom:6px}
+  .lg:last-child{margin:0}
+
+  ::-webkit-scrollbar{width:7px;height:7px}
+  ::-webkit-scrollbar-thumb{background:#d8d1bf;border-radius:4px}
+  ::-webkit-scrollbar-thumb:hover{background:#c6bda6}
+  ::-webkit-scrollbar-track{background:transparent}
+
+  /* 场景切换条 */
+  .scenes{
+    display:flex;gap:6px;padding:8px 20px;background:var(--accent);
+    border-bottom:1px solid var(--border);flex-wrap:wrap;align-items:center;
+  }
+  .scenes .lb{font-size:10.5px;font-weight:700;color:var(--accent-fg);margin-right:3px}
+  .sc{
+    font-size:11px;padding:4px 10px;border-radius:99px;background:#fff;border:1px solid #ddc9a8;
+    color:var(--accent-fg);cursor:pointer;transition:.15s;font-weight:600;
+  }
+  .sc:hover{background:var(--bronze-lt);color:#16293f;border-color:var(--bronze)}
+  .sc.on{background:var(--primary);color:#fff;border-color:var(--primary)}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ══════ 左侧导航 200px ══════ -->
+  <aside class="side">
+    <div class="brand">
+      <div class="brand-mark">三</div>
+      <div class="brand-txt"><b>三施智造</b><span>外贸版 · 测试</span></div>
+    </div>
+    <nav class="nav">
+      <div class="nav-item on"><span class="ic">💬</span>AI工作台</div>
+      <div class="nav-item"><span class="ic">✅</span>待办中心<span class="badge">3</span></div>
+      <div class="nav-item"><span class="ic">📊</span>经营看板</div>
+      <div class="nav-item"><span class="ic">🏢</span>CRM系统</div>
+      <div class="nav-item"><span class="ic">📦</span>订单中心</div>
+      <div class="nav-item"><span class="ic">🧾</span>ERP系统</div>
+      <div class="nav-item"><span class="ic">📑</span>单证中心</div>
+      <div class="nav-item"><span class="ic">✉️</span>邮件营销</div>
+      <div class="nav-item"><span class="ic">📣</span>社媒运营</div>
+      <div class="nav-item"><span class="ic">🌐</span>独立站增长</div>
+      <div class="nav-item"><span class="ic">💰</span>财务总览</div>
+      <div class="nav-item"><span class="ic">📚</span>知识库</div>
+      <div class="nav-item"><span class="ic">🤖</span>智能体</div>
+    </nav>
+    <div class="side-foot">
+      <div class="me">
+        <div class="me-av">Z</div>
+        <div class="me-t">张总<span>老板 · 前台 PA 已就位</span></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ══════ 中间对话 ══════ -->
+  <main class="main">
+    <div class="top">
+      <h1>前台 PA</h1>
+      <span class="sub">唯一对话框 · 所有需求从这里进</span>
+      <div class="top-right">
+        <div class="pill">今日插话 <b>1</b>/3</div>
+        <div class="pill">在跑专家 <b>1</b></div>
+      </div>
+    </div>
+
+    <div class="scenes">
+      <span class="lb">场景：</span>
+      <button class="sc on" data-scene="self">① 前台自干</button>
+      <button class="sc" data-scene="dispatch">② 派给专家</button>
+      <button class="sc" data-scene="interject">③ 插话</button>
+      <button class="sc" data-scene="room">④ 开房间</button>
+      <button class="sc" data-scene="summon">⑤ 手动@</button>
+    </div>
+
+    <div class="feed" id="feed"></div>
+
+    <div class="composer">
+      <div class="cbox">
+        <div class="inp" id="inp">随口说需求，前台自己判断该谁干…</div>
+        <div class="cbtns">
+          <button class="cbtn" title="召唤数字员工">@</button>
+          <button class="cbtn" title="附件">📎</button>
+          <button class="cbtn send">发送</button>
+        </div>
+      </div>
+      <div class="hint">
+        <span><kbd>Enter</kbd> 发送</span>
+        <span><kbd>@</kbd> 指定智能体（会覆盖前台自动路由）</span>
+        <span>预计 ≤10 分钟 → 前台自干 ｜ ≤1 天 → 专家 ｜ &gt;1 天 → 开房间</span>
+      </div>
+    </div>
+  </main>
+
+  <!-- ══════ 右侧：房间 + 晨报 ══════ -->
+  <aside class="right">
+    <div class="rtabs">
+      <div class="rtab on" data-pane="rooms"><span>🚪</span>房间 <span class="cnt">3</span></div>
+      <div class="rtab" data-pane="brief"><span>📮</span>晨报</div>
+      <div class="rtab" data-pane="legend"><span>?</span>说明</div>
+    </div>
+
+    <div class="rpane" id="pane-rooms">
+      <div class="room">
+        <div class="rh">
+          <div class="rname">房间-俄语拓品-20261109</div>
+          <span class="st run">进行中</span>
+        </div>
+        <div class="status">
+          <div><span class="k">进度：</span><span class="v">竞品清单 60%</span></div>
+          <div><span class="k">阻塞：</span><span class="warn">缺俄语市场准入资料</span></div>
+          <div><span class="k">下一步：</span><span class="v">资料到位后出选品方案</span></div>
+          <div><span class="k">待拍板：</span><span class="v">① 预算上限 ② 是否含样品</span></div>
+        </div>
+        <div class="rfoot"><span class="dot"></span>状态牌 2 小时前更新</div>
+      </div>
+
+      <div class="room">
+        <div class="rh">
+          <div class="rname">房间-法兰管件拓品-20261105</div>
+          <span class="st block">待拍板</span>
+        </div>
+        <div class="status">
+          <div><span class="k">进度：</span><span class="v">方案初稿完成 60%</span></div>
+          <div><span class="k">阻塞：</span><span class="warn">需确认目标价位带</span></div>
+          <div><span class="k">下一步：</span><span class="v">价位确认后出完整方案</span></div>
+          <div><span class="k">待拍板：</span><span class="v">① 价位带 ② 是否含样品单</span></div>
+        </div>
+        <div class="rfoot"><span class="dot"></span>状态牌 4 天前更新</div>
+      </div>
+
+      <div class="room">
+        <div class="rh">
+          <div class="rname">房间-中东报价体系-20261028</div>
+          <span class="st stale">4 天未动</span>
+        </div>
+        <div class="status">
+          <div><span class="k">进度：</span><span class="v">报价模板 v2 已出</span></div>
+          <div><span class="k">阻塞：</span><span class="v">—</span></div>
+          <div><span class="k">下一步：</span><span class="v">等业务部试用反馈</span></div>
+          <div><span class="k">待拍板：</span><span class="v">—</span></div>
+        </div>
+        <div class="rfoot"><span class="dot" style="background:var(--warning)"></span>晨报已亮黄灯</div>
+      </div>
+    </div>
+
+    <div class="rpane" id="pane-brief" hidden>
+      <div class="brief">
+        <h3>🌅 今日晨报 · 08:30</h3>
+        <div class="bd">后台岗位供料 → 前台合成 · 全文 6 行</div>
+        <div class="bline"><div class="bn">1</div><div class="bt"><b>纪要入库 2 篇</b><br><span>会议纪要官 · 昨日</span></div></div>
+        <div class="bline"><div class="bn">2</div><div class="bt"><b>3 条新询盘已分类</b><br><span>询盘官 · 2 条高意向（埃及/巴西）</span></div></div>
+        <div class="bline yel"><div class="bn">3</div><div class="bt"><b>俄语拓品房间待拍板</b><br><span>需确认预算上限与样品</span></div></div>
+        <div class="bline yel"><div class="bn">4</div><div class="bt"><b>房间-中东报价体系 4 天未动</b><br><span>黄灯提醒</span></div></div>
+        <div class="bline hot"><div class="bn">5</div><div class="bt"><b>1 项待拍板</b><br><span>法兰管件：目标价位带</span></div></div>
+        <div class="bline"><div class="bn">6</div><div class="bt"><b>昨日插话命中 2/3</b><br><span>命中率 67%，建议保留</span></div></div>
+      </div>
+    </div>
+
+    <div class="rpane" id="pane-legend" hidden>
+      <div class="legend">
+        <h4>身份徽标</h4>
+        <div class="lg"><span class="tag self" style="font-size:9.5px">前台自干</span>前台自己 10 分钟内做完</div>
+        <div class="lg"><span class="tag dispatch" style="font-size:9.5px">专家派活</span>隔离上下文，只回结论</div>
+        <div class="lg"><span class="tag room" style="font-size:9.5px">房间</span>独立工作区，硬隔离</div>
+      </div>
+      <div class="legend">
+        <h4>路由可见性（本原型新增）</h4>
+        <div class="lg">① <b>回执条</b>：每条派活都有一行「→ 谁 · 为什么 · 多久」</div>
+        <div class="lg">② <b>点击展开</b>：看完整判断依据</div>
+        <div class="lg">③ <b>消息页脚</b>：谁答的、从哪来的</div>
+        <div class="lg">④ <b>状态牌</b>：房间进度不用进去看</div>
+      </div>
+      <div class="legend">
+        <h4>插话分级</h4>
+        <div class="lg"><span class="ij-lv" style="font-size:9px">插话级</span>立即通知，每日上限 3 次</div>
+        <div class="lg"><span style="font-size:9.5px;padding:2px 6px;border-radius:4px;background:var(--muted);color:var(--muted-fg);font-weight:700">汇总级</span>进晨报，不打扰</div>
+        <div class="lg"><span style="font-size:9.5px;padding:2px 6px;border-radius:4px;background:#fff;border:1px solid var(--border);color:var(--muted-fg);font-weight:700">静默级</span>只写档案本</div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<script>
+const SCENES = {
+  self: `
+    <div class="row"><div class="ava human">张</div><div class="body">
+      <div class="who"><span class="n">张总</span><span class="time">09:00</span></div>
+      <div class="bub">帮我看下埃及客户那封邮件说了啥</div>
+    </div></div>
+    <div class="row"><div class="ava pa">前</div><div class="body">
+      <div class="who"><span class="n">前台 PA</span><span class="tag self">前台自干</span><span class="time">09:00 · 8 秒</span></div>
+      <div class="bub">
+        <p>Ahmed 这封邮件三件事：</p>
+        <p>① 想要 <span class="hl">5000 件 DN100 法兰</span>，问 FOB 价；<br>
+        ② 要求 30 天账期（我们标准是 T/T 30% 定金）；<br>
+        ③ 提到下月要来中国看厂。</p>
+        <p>账期这条建议你来定，其余我可以直接回。</p>
+        <div class="bub-foot"><span class="src"><span class="dot"></span>前台直接读取邮件 · 未派活</span></div>
+      </div>
+    </div></div>`,
+
+  dispatch: `
+    <div class="row"><div class="ava human">张</div><div class="body">
+      <div class="who"><span class="n">张总</span><span class="time">09:10</span></div>
+      <div class="bub">把这单报价算一下，客户要 5000 件 DN100，还要 30 天账期</div>
+    </div></div>
+    <div class="row"><div class="ava pa">前</div><div class="body">
+      <div class="who"><span class="n">前台 PA</span><span class="tag self">前台自干</span><span class="time">09:10 · 4 秒</span></div>
+      <div class="bub">收到，这活要核历史价、算账期成本，我转给报价官。</div>
+      <div class="receipt" onclick="this.classList.toggle('open')">
+        <div class="rc-line">
+          <span class="rc-arrow">→</span>
+          <span>已派给</span><span class="rc-to">报价官</span>
+          <span class="rc-meta">预计 40 分钟 · 隔离上下文</span>
+        </div>
+        <div class="rc-why">判断依据：涉及历史价格比对 + 账期成本核算，超出「≤10 分钟自干」范围</div>
+        <span class="rc-more">查看完整路由 ▾</span>
+        <div class="rc-detail">
+          <b>路由链路</b><br>
+          ① 识别意图：<code>报价 / 价格核算</code><br>
+          ② 估时：~40 分钟 → 落在「≤1 天」档 → 派专家<br>
+          ③ 选人：报价官（唯一具备历史价查询权限的岗位）<br>
+          ④ 传入：客户=Dovewell、规格=DN100、数量=5000、账期=30天<br>
+          ⑤ 回传约定：只要结论 + 文件路径，过程不回传
+        </div>
+      </div>
+    </div></div>
+    <div class="row"><div class="ava role">报</div><div class="body">
+      <div class="who"><span class="n">报价官</span><span class="tag dispatch">专家派活</span><span class="time">09:51 · 用 41 分钟</span></div>
+      <div class="bub">
+        <p>算好了。FOB 宁波 <span class="hl">USD 12.40/件</span>，5000 件合计 <span class="hl">USD 62,000</span>。</p>
+        <p>两个提醒：<br>
+        ① 30 天账期相当于让出 1.2% 利润，建议报价里加 0.8%；<br>
+        ② 这是该客户首次大单，建议坚持 30% 定金。</p>
+        <div class="deliver">
+          <div class="ico">📄</div>
+          <div><div class="dt">报价单-Dovewell-DN100-20261109.xlsx</div><div class="dp">含历史价对比 · 3 个价格档位</div></div>
+          <div class="go">打开 →</div>
+        </div>
+        <div class="bub-foot">
+          <span class="src"><span class="dot"></span>由前台派发</span><span class="sep">·</span>
+          <span>档案本已更新：新增 1 条客户价格偏好</span><span class="sep">·</span><span>上下文已释放</span>
+        </div>
+      </div>
+    </div></div>`,
+
+  interject: `
+    <div class="row"><div class="ava role">报</div><div class="body">
+      <div class="who"><span class="n">报价官</span><span class="tag dispatch">专家派活</span><span class="time">11:20</span></div>
+      <div class="bub">
+        <p>Dovewell 回信了，还价到 USD 10.80。</p>
+        <div class="interject">
+          <div class="ij-head">
+            <span class="ij-lv">插话级</span>
+            <span style="font-size:11.5px;font-weight:600;color:#6b4f2a">还价幅度超阈值</span>
+            <span class="ij-quota">今日 1/3</span>
+          </div>
+          <div class="ij-t">降幅 12.9%，超过授权阈值 10%</div>
+          <div class="ij-b">按岗位书面授权，此项可立即插话。已暂停跟进，等你拍板：守价 / 让 5% / 让 8% 换 60 天账期。</div>
+        </div>
+        <div class="bub-foot">
+          <span class="src"><span class="dot" style="background:var(--warning)"></span>触发条件：还价超阈值（书面授权第 2 条）</span>
+          <span class="sep">·</span><span>已记审计日志</span>
+        </div>
+      </div>
+    </div></div>
+    <div class="row me"><div class="ava human">张</div><div class="body">
+      <div class="who"><span class="n">张总</span><span class="time">11:23</span></div>
+      <div class="bub">让 5%，但账期不变</div>
+    </div></div>
+    <div class="row"><div class="ava pa">前</div><div class="body">
+      <div class="who"><span class="n">前台 PA</span><span class="tag self">前台自干</span><span class="time">11:23 · 3 秒</span></div>
+      <div class="bub">已转给报价官出新版报价单，预计 15 分钟。其余 2 次插话额度今天还留着。</div>
+    </div></div>`,
+
+  room: `
+    <div class="row"><div class="ava human">张</div><div class="body">
+      <div class="who"><span class="n">张总</span><span class="time">14:00</span></div>
+      <div class="bub">启动俄语市场的拓品战役，先摸竞品和准入要求</div>
+    </div></div>
+    <div class="row"><div class="ava pa">前</div><div class="body">
+      <div class="who"><span class="n">前台 PA</span><span class="tag self">前台自干</span><span class="time">14:00 · 6 秒</span></div>
+      <div class="bub">这是几天以上的活，开房间了。</div>
+      <div class="receipt" onclick="this.classList.toggle('open')">
+        <div class="rc-line">
+          <span class="rc-arrow">→</span><span>已开房间</span>
+          <span class="rc-to">房间-俄语拓品-20261109</span>
+        </div>
+        <div class="rc-why">判断依据：预计 &gt;1 天，需要持续积累竞品数据 → 开房间（独立工作区，硬隔离）</div>
+        <span class="rc-more">查看开房记录 ▾</span>
+        <div class="rc-detail">
+          <b>四步已完成</b><br>
+          ① 建工作区 <code>rooms/俄语拓品-20261109</code><br>
+          ② 递背景材料 <code>README.md</code>（目标/范围/交付物/截止）<br>
+          ③ 报房号与进房方式（右侧可直接进）<br>
+          ④ 挂状态牌 <code>STATUS.md</code>（≤5 行）<br>
+          <span style="color:#8a6d3b">房间内部文件我不读，只看门口状态牌。</span>
+        </div>
+      </div>
+    </div></div>
+    <div class="row"><div class="ava pa">前</div><div class="body">
+      <div class="who"><span class="n">前台 PA</span><span class="tag room">房间</span><span class="time">16:40</span></div>
+      <div class="bub">
+        <p>俄语拓品房间更新了状态牌：</p>
+        <div class="status" style="margin-top:6px">
+          <div><span class="k">进度：</span><span class="v">竞品清单 60%</span></div>
+          <div><span class="k">阻塞：</span><span class="warn">缺俄语市场准入资料</span></div>
+          <div><span class="k">下一步：</span><span class="v">资料到位后出选品方案</span></div>
+          <div><span class="k">待拍板：</span><span class="v">① 预算上限 ② 是否含样品</span></div>
+        </div>
+        <p style="margin-top:8px">需要你定预算上限，定了它就继续。</p>
+        <div class="bub-foot"><span class="src"><span class="dot" style="background:#2c4d78"></span>前台只读状态牌，未进房间</span></div>
+      </div>
+    </div></div>`,
+
+  summon: `
+    <div class="row"><div class="ava human">张</div><div class="body">
+      <div class="who"><span class="n">张总</span><span class="time">15:30</span></div>
+      <div class="bub">
+        这单你盯紧点
+        <div style="display:inline-flex;align-items:center;gap:6px;margin-left:6px;padding:2px 8px;border-radius:99px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.3);font-size:11.5px;vertical-align:middle">
+          <span style="width:14px;height:14px;border-radius:50%;background:var(--bronze-lt);color:#16293f;display:inline-flex;align-items:center;justify-content:center;font-size:8px;font-weight:700">跟</span>跟单官
+        </div>
+      </div>
+    </div></div>
+    <div class="row"><div class="ava pa">前</div><div class="body">
+      <div class="who"><span class="n">前台 PA</span><span class="tag self">前台自干</span><span class="time">15:30 · 2 秒</span></div>
+      <div class="bub">收到，你指定了跟单官，我跳过自动判断直接转给它。</div>
+      <div class="receipt" style="border-style:solid;border-color:#c3cfe0;background:linear-gradient(180deg,#f7faff,#eef4fb)" onclick="this.classList.toggle('open')">
+        <div class="rc-line">
+          <span class="rc-arrow" style="color:#2c4d78">→</span>
+          <span>已派给</span><span class="rc-to" style="color:#1e3a5f">跟单官</span>
+          <span class="rc-meta" style="color:#5f81ad">手动指定 · 覆盖自动路由</span>
+        </div>
+        <div class="rc-why" style="color:#4a6a92;border-color:#d6e2f0">
+          你的 @ 指令优先级高于前台判断。若想恢复自动路由，下次不 @ 即可。
+        </div>
+        <div class="rc-detail" style="color:#4a6a92;border-color:#d6e2f0">
+          <b>两条路并存</b><br>
+          · 默认：说需求 → 前台自动判断<br>
+          · 指定：<code>@跟单官</code> → 直接派，不判断<br>
+          <span>38 个编制 + 自建智能体都可以 @，与「数字员工团队」页人数一致。</span>
+        </div>
+      </div>
+    </div></div>`
+};
+
+const feed = document.getElementById('feed');
+function render(key){
+  feed.innerHTML = SCENES[key];
+  feed.scrollTop = feed.scrollHeight;
+}
+document.querySelectorAll('.sc').forEach(b=>{
+  b.onclick = ()=>{
+    document.querySelectorAll('.sc').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');
+    render(b.dataset.scene);
+  };
+});
+
+// 右侧 tab
+document.querySelectorAll('.rtab').forEach(t=>{
+  t.onclick = ()=>{
+    document.querySelectorAll('.rtab').forEach(x=>x.classList.remove('on'));
+    t.classList.add('on');
+    document.querySelectorAll('.rpane').forEach(p=>p.hidden=true);
+    document.getElementById('pane-'+t.dataset.pane).hidden=false;
+  };
+});
+
+render('self');
+</script>
+</body>
+</html>

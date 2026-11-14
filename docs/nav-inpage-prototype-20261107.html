@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>页面内导航整合 · 三形态原型</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; padding:26px 30px 40px; background:#f4f6f5; color:#1c2b3a;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; -webkit-font-smoothing:antialiased; }
+  .wrap { max-width:1180px; margin:0 auto; }
+  h1 { font-size:19px; margin:0 0 5px; font-weight:600; letter-spacing:-.2px; }
+  .sub { font-size:13px; color:#66747f; line-height:1.75; margin:0 0 18px; }
+  .sub b { color:#1d6b41; font-weight:600; }
+
+  .pick { display:flex; gap:9px; flex-wrap:wrap; margin-bottom:18px; }
+  .pick button { border:1px solid #d3dcd8; background:#fff; color:#33463d; padding:9px 15px;
+    border-radius:8px; font-size:13px; cursor:pointer; font-family:inherit; text-align:left; }
+  .pick button small { display:block; font-size:11px; color:#8b9891; margin-top:3px; font-weight:400; }
+  .pick button:hover { border-color:#6d9a83; }
+  .pick button.on { border:2px solid #0F6E56; background:#E1F5EE; color:#0c5944; padding:8px 14px; }
+  .pick button.on small { color:#3d7d66; }
+
+  .window { background:#fff; border:1px solid #dde3e0; border-radius:11px; overflow:hidden;
+    box-shadow:0 6px 24px rgba(28,50,40,.07); }
+  .winbar { height:36px; background:#fafbfb; border-bottom:1px solid #e8ecea; display:flex; align-items:center; gap:6px; padding:0 13px; }
+  .winbar i { width:9px; height:9px; border-radius:50%; background:#d7ded9; display:block; }
+  .winbar em { margin-left:10px; font-style:normal; font-size:11px; color:#96a29b; }
+  .winbar .mode { margin-left:auto; font-size:11px; color:#0c5944; background:#E1F5EE; padding:3px 10px; border-radius:5px; }
+
+  .pagehead { display:flex; align-items:flex-start; gap:16px; padding:20px 24px 14px; border-bottom:1px solid #edf1ee; }
+  .pagehead h2 { font-size:17px; margin:0 0 4px; font-weight:600; color:#23342c; }
+  .pagehead p { font-size:12px; color:#9aa69f; margin:0; }
+  .scope { margin-left:auto; display:flex; border:1px solid #e0e7e2; border-radius:7px; overflow:hidden; }
+  .scope span { font-size:12px; padding:6px 11px; color:#7b8b83; }
+  .scope span.on { background:#0F6E56; color:#fff; }
+
+  .navslot { padding:0 24px 0; background:#fff; min-height:74px; }
+
+  /* A 下划线 */
+  .a-underline { display:flex; gap:26px; border-bottom:1px solid #e6ece8; }
+  .a-underline button { border:0; background:transparent; font-family:inherit; font-size:13px; color:#7b8b83;
+    padding:16px 0 13px; border-bottom:2px solid transparent; cursor:pointer; white-space:nowrap; }
+  .a-underline button.on { color:#0F6E56; border-bottom-color:#0F6E56; font-weight:600; }
+  .a-underline button small { font-size:10px; margin-left:5px; background:#eef3f0; padding:1px 6px; border-radius:9px; }
+
+  /* B 两级分组 */
+  .b-groups { border:1px solid #e4ebe6; border-radius:9px; margin-top:14px; overflow:hidden; }
+  .b-top { display:grid; grid-template-columns:repeat(4,1fr); }
+  .b-top button { display:flex; align-items:center; gap:9px; padding:14px 16px; border:0; border-right:1px solid #eef2ef;
+    border-bottom:2px solid transparent; background:#fff; font-family:inherit; font-size:13px; color:#4c5b53; cursor:pointer; text-align:left; }
+  .b-top button:last-child { border-right:0; }
+  .b-top button em { width:23px; height:23px; border:1px solid #d9e2dc; border-radius:50%; display:grid; place-items:center;
+    font-style:normal; font-size:10px; color:#9aa69f; flex-shrink:0; }
+  .b-top button.on { background:#E1F5EE; color:#0c5944; border-bottom-color:#0F6E56; font-weight:600; }
+  .b-top button.on em { border-color:#0F6E56; color:#0F6E56; }
+  .b-tools { display:flex; gap:8px; padding:9px 14px; border-top:1px solid #eef2ef; background:#fcfdfc; }
+  .b-tools button { border:0; background:transparent; font-family:inherit; font-size:12px; color:#8b9891; padding:5px 11px; border-radius:5px; cursor:pointer; }
+  .b-tools button.on { background:#E1F5EE; color:#0c5944; font-weight:600; }
+
+  /* C 左侧 rail */
+  .c-layout { display:flex; margin-top:14px; border:1px solid #e4ebe6; border-radius:9px; overflow:hidden; min-height:210px; }
+  .c-rail { width:172px; min-width:172px; background:#fafcfb; border-right:1px solid #e9efeb; padding:12px 9px; }
+  .c-rail h3 { font-size:10px; color:#a0ada5; font-weight:500; margin:8px 8px 5px; letter-spacing:.06em; }
+  .c-rail button { display:block; width:100%; text-align:left; border:0; background:transparent; font-family:inherit;
+    font-size:12px; color:#5f6e66; padding:7px 9px; border-radius:5px; cursor:pointer; }
+  .c-rail button.on { background:#E1F5EE; color:#0c5944; font-weight:600; }
+  .c-body { flex:1; padding:16px 18px; }
+
+  .metric { display:grid; grid-template-columns:repeat(4,1fr); border:1px solid #e4ebe6; border-radius:9px; margin:16px 0 0; }
+  .metric > div { padding:12px 16px; border-right:1px solid #eef2ef; }
+  .metric > div:last-child { border-right:0; }
+  .metric span { font-size:11px; color:#9aa69f; }
+  .metric strong { display:block; font-size:22px; font-weight:500; margin:4px 0 2px; color:#23342c; }
+  .metric small { font-size:11px; color:#a7b2ab; }
+
+  .content { padding:18px 24px 26px; }
+  .rows { border:1px solid #e9efeb; border-radius:8px; overflow:hidden; }
+  .row { display:flex; align-items:center; gap:12px; padding:12px 14px; border-bottom:1px solid #f0f4f1; font-size:12px; color:#4c5b53; }
+  .row:last-child { border-bottom:0; }
+  .row .cb { width:14px; height:14px; border:1px solid #cfdad3; border-radius:3px; flex-shrink:0; }
+  .row .tag { margin-left:auto; font-size:10px; padding:2px 8px; border-radius:4px; background:#f0f4f1; color:#7b8b83; }
+  .row .tag.red { background:#fdecec; color:#b4443f; }
+
+  .note { margin-top:20px; background:#fff; border:1px solid #e2e8e4; border-left:3px solid #6d9a83;
+    border-radius:8px; padding:14px 18px; font-size:12px; color:#4c5b53; line-height:1.9; }
+  .note b { color:#234a35; }
+  .note code { background:#f1f5f2; padding:1px 5px; border-radius:3px; font-size:11px; }
+  .scope-list { margin-top:14px; display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:10px; }
+  .scope-list div { background:#fff; border:1px solid #e6ece8; border-radius:8px; padding:11px 13px; font-size:12px; line-height:1.75; color:#5f6e66; }
+  .scope-list b { display:block; color:#23342c; font-size:12px; margin-bottom:4px; font-weight:600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>页面内导航整合 · 三形态原型</h1>
+  <p class="sub">对象：从左侧进入业务页面后，<b>页面顶部那层分类切换</b>（待办中心 / 订单中心 / ERP / CRM…）。下面用「待办中心」同一份数据，把三种统一方向做成可点选的样子 —— 你挑一个，我再落地真代码。</p>
+
+  <div class="pick" id="pick">
+    <button data-m="a" class="on">A · 统一下划线标签<small>全部收敛成 NeoToolbar，最轻</small></button>
+    <button data-m="b">B · 统一两级分组<small>全部收敛成 NeoModuleNav，信息量最大</small></button>
+    <button data-m="c">C · 分层：简单页横条 / 复杂页左栏<small>按信息密度分两档，规则统一</small></button>
+    <button data-m="now">现状（改造前）<small>待办中心现在是 B + 指标条</small></button>
+  </div>
+
+  <div class="window">
+    <div class="winbar"><i></i><i></i><i></i><em>127.0.0.1:3100/todo-center</em><span class="mode" id="modeLabel">A · 统一下划线标签</span></div>
+    <div class="pagehead">
+      <div><h2>待办中心</h2><p>开放 12 项待办 · 3 项待审批 · 5 条通知</p></div>
+      <div class="scope"><span class="on">我的</span><span>我派出的</span><span>全员</span></div>
+    </div>
+    <div class="navslot" id="navslot"></div>
+    <div class="content" id="content"></div>
+  </div>
+
+  <div class="scope-list">
+    <div><b>已是下划线，基本不用动</b>CRM系统、邮件营销（NeoToolbar）</div>
+    <div><b>需要迁移</b>待办中心、订单中心、自动化中心、知识库、ERP系统、独立站增长、社媒运营、组织管理</div>
+    <div><b>现在没有这层导航</b>经营看板、财务总览、项目管理、智能体 —— 要不要补，单独定</div>
+    <div><b>顺带要解决</b>5 个页面 <code>uiStyle === 'neo' ? A : B</code> 两套 UI，经典版保留原样还是一起收敛</div>
+  </div>
+
+  <div class="note">
+    <b>本页是静态原型，没动任何真代码。</b>上一版（左侧主导航分组）已完整回退，3100 恢复为 <code>index-DgXuL2fh.js</code>。真代码里这层导航由 <code>PageShell</code> 的 <code>tabs</code> 槽 + <code>NeoToolbar</code> / <code>NeoModuleNav</code> / <code>TabsList</code> 拼成，样式散落在 <code>neo-business.css</code> / <code>neo-operations.css</code> / <code>neo-collaboration.css</code>。<br>
+    <b>建议先定形态，再定范围。</b>范围有三档：只统一 Neo 皮肤 / 连经典版一起收敛 / 加上给 4 个空白页补齐导航。
+  </div>
+</div>
+
+<script>
+  const P = [
+    {k:'work',   n:'待办工作', d:'当前范围内未完成', v:12},
+    {k:'approval', n:'待审批', d:'需要人工确认',     v:3},
+    {k:'notice', n:'未处理通知', d:'业务通知与提醒',  v:5},
+    {k:'rules',  n:'规则配置', d:'自动派发条件',      v:null},
+  ];
+  const ROWS = [
+    ['核对 11 月法兰订单报关单证', '今天到期'],
+    ['审批客户信用额度调整申请', '待审批'],
+    ['跟进 Van Leeuwen 询价回复', '已逾期'],
+    ['确认 ERP 商品编码映射结果', '进行中'],
+  ];
+  const el = document.getElementById('navslot');
+  const content = document.getElementById('content');
+  const label = document.getElementById('modeLabel');
+
+  function rows() {
+    return '<div class="rows">' + ROWS.map(r =>
+      '<div class="row"><span class="cb"></span>' + r[0] +
+      '<span class="tag' + (r[1]==='已逾期' ? ' red' : '') + '">' + r[1] + '</span></div>').join('') + '</div>';
+  }
+  function metric() {
+    return '<div class="metric">' + P.map(p =>
+      '<div><span>' + p.n + '</span><strong>' + (p.v===null?'—':p.v) + '</strong><small>' + p.d + '</small></div>').join('') + '</div>';
+  }
+  function a() {
+    return '<div class="a-underline">' + P.map((p,i) =>
+      '<button class="' + (i===0?'on':'') + '" data-i="' + i + '">' + p.n +
+      (p.v!==null ? '<small>' + p.v + '</small>' : '') + '</button>').join('') + '</div>';
+  }
+  function b() {
+    return '<div class="b-groups"><div class="b-top">' + P.map((p,i) =>
+      '<button class="' + (i===0?'on':'') + '" data-i="' + i + '"><em>0' + (i+1) + '</em>' + p.n + '</button>').join('') +
+      '</div><div class="b-tools"><button class="on">全部</button><button>未完成</button><button>已完成</button><button>我创建的</button></div></div>';
+  }
+  function c() {
+    return '<div class="c-layout"><div class="c-rail"><h3>业务分类</h3>' +
+      P.map((p,i) => '<button class="' + (i===0?'on':'') + '" data-i="' + i + '">' + p.n + '</button>').join('') +
+      '<h3>筛选</h3><button>全部</button><button>未完成</button><button>已完成</button></div>' +
+      '<div class="c-body">' + metric() + '<div style="margin-top:14px">' + rows() + '</div></div></div>';
+  }
+  function now() {
+    return '<div style="padding-top:14px">' + metric() + b() + '</div>';
+  }
+  const VIEWS = {
+    a:  {label:'A · 统一下划线标签', nav:a,   body:()=>metric() + '<div style="margin-top:14px">' + rows() + '</div>'},
+    b:  {label:'B · 统一两级分组',   nav:b,   body:()=>metric() + '<div style="margin-top:14px">' + rows() + '</div>'},
+    c:  {label:'C · 分层：简单页横条 / 复杂页左栏', nav:()=>'', body:()=>c()},
+    now:{label:'现状（改造前）',      nav:now, body:()=>'<div style="margin-top:14px">' + rows() + '</div>'},
+  };
+
+  function render(m) {
+    const v = VIEWS[m];
+    label.textContent = v.label;
+    el.innerHTML = v.nav();
+    content.innerHTML = v.body();
+    document.querySelectorAll('#pick button').forEach(x => x.classList.toggle('on', x.dataset.m === m));
+    el.querySelectorAll('button[data-i], .b-tools button, .c-rail button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const sibs = btn.parentElement.querySelectorAll('button');
+        sibs.forEach(s => s.classList.remove('on'));
+        btn.classList.add('on');
+      });
+    });
+  }
+  document.querySelectorAll('#pick button').forEach(btn => btn.addEventListener('click', () => render(btn.dataset.m)));
+  render('a');
+</script>
+</body>
+</html>

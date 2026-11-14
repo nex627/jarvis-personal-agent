@@ -1,0 +1,65 @@
+{
+  "_comment": "本地 DEV 实例配置。生产连接串一律留 null，见 INSTANCE.md 四条红线。",
+  "instance": "DEV",
+  "mode": "local",
+  "brand_label": "DEV · sanshi-base · 智能底座",
+  "project": {
+    "name": "sanshi-base",
+    "cn_name": "三施智能底座",
+    "service": "sanshi-base-server",
+    "image": "sanshi-base-server:dev",
+    "contract": "/base-sdk/v1",
+    "sdk": "BaseSDK",
+    "note": "命名四层见 决策记录-ADR.md ADR-025。契约层冻结，不随项目名变化；sanshi-ai 与 engine 已被外贸主站 / happyclaw 运行时占用，禁止复用。"
+  },
+
+  "db": {
+    "driver": "sqlite",
+    "path": "data/mock/mock-saas.db",
+    "production_path": null,
+    "readonly": false
+  },
+
+  "odoo": {
+    "base_url": null,
+    "db": null,
+    "user": null,
+    "note": "本地不连生产 Odoo；P3 销售/采购智能体留到上线阶段验收"
+  },
+
+  "model": {
+    "provider": "mock",
+    "note": "实例启动时由 base-server/secrets.mjs 自动加载 config/secrets.local.env 并覆盖同名环境变量；文件不存在或 SECRETS_FILE=off 时保持 mock。不要依赖 --env-file（不覆盖系统已有变量）。",
+    "real_provider": "deepseek",
+    "real_model": "deepseek-flash",
+    "key_source": "环境变量 DEEPSEEK_API_KEY（--env-file 加载 secrets.local.env，该文件不入库；源码与前端均不出现）",
+    "metering_table": "model_calls（M1 迁移，append-only 遥测，不改变 ledger 余额口径）",
+    "mock_modes": ["normal", "insufficient_credits", "base_down"]
+  },
+
+  "gateway": {
+    "port": 8787,
+    "host": "127.0.0.1",
+    "note": "本地 DEV 底座服务：node base-server/server.mjs（只监听本机）"
+  },
+
+  "console": {
+    "entry": "http://127.0.0.1:8787/",
+    "pages": ["概览", "组织（公司）", "账号与分权", "智能体与产品", "待办与任务", "积分流水", "契约自检"],
+    "note": "管理平台由底座自身提供；产品侧只用 /base-sdk/v1/base.js"
+  },
+
+  "safety": {
+    "allow_backflow_to_production": false,
+    "allow_production_db": false,
+    "require_dev_badge": true,
+    "deploy_target": "local-only"
+  },
+
+  "baseline": {
+    "source": "D:/dev/waimao",
+    "reference_gateway": "D:/dev/hc-base/gateway/saas_gateway.py",
+    "created_at": "2026-11-13",
+    "files": 1115
+  }
+}

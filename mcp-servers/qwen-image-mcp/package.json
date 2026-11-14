@@ -1,0 +1,8 @@
+{
+  "name": "qwen-image-mcp",
+  "version": "1.0.0",
+  "description": "Sanshi-Claw qwen-image-3.0-pro avatar generation MCP server (DashScope native API)",
+  "type": "module",
+  "main": "index.mjs",
+  "scripts": { "start": "node index.mjs" }
+}

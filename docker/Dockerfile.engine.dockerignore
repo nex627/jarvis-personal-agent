@@ -1,0 +1,38 @@
+# docker/Dockerfile.engine 专属的构建上下文过滤（BuildKit 按 <dockerfile>.dockerignore 取名生效）。
+#
+# 根 .dockerignore 是给底座镜像写的，里面排除了 src/ 与 web/；
+# 引擎恰恰需要 src/，所以单独这一份，只排除真正的噪音与敏感数据。
+
+# 依赖：容器内重新装（Linux 原生二进制，不能复用 Windows 的）
+node_modules/
+web/node_modules/
+
+# 运行期数据：绝不进镜像（库里有账号、账本、消息）
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# 密钥
+config/secrets.local.env
+config/secrets*.env
+!config/secrets.example.env
+.env
+.env.local
+.env.*.local
+
+# 前端产物与会话/截图（引擎用不到）
+web/dist/
+web/.shots/
+web/test-results/
+web/playwright-report/
+
+# VCS 与日志
+.git/
+*.log
+_build/
+_*/
+*.tgz

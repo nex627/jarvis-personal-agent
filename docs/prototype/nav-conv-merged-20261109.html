@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>原型 · 导航与对话列表合并</title>
+<style>
+  :root{
+    --bg:#f7f4ee; --panel:#fff; --panel2:#fbfaf6; --line:#e7e0d4;
+    --ink:#2d2923; --ink2:#6b6357; --ink3:#9a9284;
+    --brand:#8b6333; --brand2:#c99b5f; --brandbg:#fdfaf3;
+    --warn:#a8412a;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:var(--bg);color:var(--ink);
+    font:400 13px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;overflow:hidden}
+  .stage{display:flex;height:100vh}
+
+  /* ══════ 方案A：独立深色导航（现状） ══════ */
+  .nav-a{width:200px;flex:0 0 200px;background:#2f2b26;color:#cfc8bd;display:flex;flex-direction:column;padding:14px 0}
+  .nav-a .brand{display:flex;align-items:center;gap:8px;padding:0 16px 14px;font-weight:500;color:#f3ece0;font-size:13px}
+  .nav-a .mark{width:20px;height:20px;border-radius:5px;background:linear-gradient(135deg,#c99b5f,#8b6333)}
+  .nav-a a{display:block;padding:6px 16px;color:#b8b0a4;text-decoration:none;font-size:12.5px;border-left:2px solid transparent}
+  .nav-a a:hover{background:rgba(255,255,255,.05);color:#f3ece0}
+  .nav-a a.on{background:rgba(255,255,255,.09);color:#fff;border-left-color:var(--brand2)}
+  .nav-a .sp{flex:1}
+  .nav-a .me{display:flex;align-items:center;gap:8px;padding:10px 16px 0;border-top:1px solid rgba(255,255,255,.08);font-size:12px}
+  .nav-a .av{width:22px;height:22px;border-radius:50%;background:#4a443c;display:grid;place-items:center;color:#e8dfd0;font-size:10px}
+
+  /* 独立对话列表（现状） */
+  .conv-solo{width:272px;flex:0 0 272px;border-right:1px solid var(--line);background:rgba(255,255,255,.45);display:flex;flex-direction:column}
+
+  /* ══════ 方案B：单栏合并 ══════ */
+  .side{width:284px;flex:0 0 284px;border-right:1px solid var(--line);background:#faf7f1;display:flex;flex-direction:column;min-width:0}
+  .sb-brand{display:flex;align-items:center;gap:8px;padding:13px 14px 11px;border-bottom:1px solid var(--line);flex:0 0 auto}
+  .sb-brand .mark{width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,#c99b5f,#8b6333)}
+  .sb-brand .nm{font-size:13px;font-weight:500;letter-spacing:.01em}
+  .sb-brand .cfg{margin-left:auto;color:var(--ink3);font-size:13px;border:0;background:none;cursor:pointer}
+
+  /* 导航区（可折叠分组） */
+  .navb{flex:0 0 auto;padding:7px 6px 4px;border-bottom:1px solid var(--line)}
+  .navb .it{display:flex;align-items:center;gap:8px;height:29px;padding:0 9px;border-radius:6px;color:#4f483d;text-decoration:none;font-size:12.5px}
+  .navb .it:hover{background:#f0eade}
+  .navb .it.on{background:#fff;color:var(--ink);font-weight:500;box-shadow:inset 0 0 0 1px var(--brand2)}
+  .navb .ic{width:15px;height:15px;flex:0 0 15px;color:#8d8477;display:grid;place-items:center;font-size:11px}
+  .navb .it.on .ic{color:var(--brand)}
+  .navb .bdg{margin-left:auto;font-size:9.5px;background:#d9534f;color:#fff;border-radius:9px;padding:0 5px;line-height:15px}
+  .navb .grp{display:flex;align-items:center;gap:6px;height:27px;padding:0 9px;margin-top:2px;border-radius:6px;cursor:pointer;color:#8d8477;font-size:11.5px}
+  .navb .grp:hover{background:#f0eade;color:#4f483d}
+  .navb .grp .ar{font-size:9px;transition:transform .15s;width:9px;text-align:center}
+  .navb .grp.open .ar{transform:rotate(90deg)}
+  .navb .grp .ct{margin-left:auto;font-size:10px;color:#b6ada0}
+  .navb .sub{display:none;padding:1px 0 3px}
+  .navb .sub.open{display:block}
+  .navb .sub .it{height:27px;padding-left:26px;font-size:12px;color:#5c554a}
+
+  /* 对话列表区 */
+  .convb{flex:1;min-height:0;display:flex;flex-direction:column;padding-top:6px}
+  .convb .hd{display:flex;align-items:center;gap:7px;padding:4px 13px 6px;flex:0 0 auto}
+  .convb .hd .t{font-size:11px;font-weight:500;color:#8d8477;letter-spacing:.04em}
+  .convb .hd .ct{font-size:10px;color:#b6ada0}
+  .convb .hd .plus{margin-left:auto;width:22px;height:22px;border:0;border-radius:5px;background:transparent;color:var(--ink2);cursor:pointer;font-size:15px;line-height:1}
+  .convb .hd .plus:hover{background:#ece4d6}
+  .convb .list{flex:1;overflow-y:auto;padding:0 6px 6px}
+
+  /* 对话行（两方案共用） */
+  .conv{display:flex;gap:8px;padding:7px 8px;border-radius:7px;cursor:pointer;border:1px solid transparent;align-items:center}
+  .conv:hover{background:#fff;border-color:var(--line)}
+  .conv.on{background:#fff;border-color:var(--brand2)}
+  .conv .cic{width:24px;height:24px;flex:0 0 24px;border-radius:6px;background:#efe9dd;display:grid;place-items:center;font-size:10px;color:#8a7a63}
+  .conv .bd{min-width:0;flex:1}
+  .conv .cnm{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .conv.on .cnm{font-weight:500}
+  .conv .pv{font-size:10.5px;color:#b0a89b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  /* 中：对话区（共用） */
+  .chat{flex:1;min-width:0;display:flex;flex-direction:column;background:#fdfcf9}
+  .chd{height:46px;display:flex;align-items:center;gap:8px;padding:0 18px;border-bottom:1px solid var(--line);background:#fff;flex:0 0 auto}
+  .chd .nm{font-weight:500;font-size:13px}
+  .tag{font-size:10px;padding:1px 6px;border-radius:4px;background:#f1efe8;color:#6b6357}
+  .cbody{flex:1;overflow-y:auto;padding:20px 26px;display:flex;flex-direction:column;gap:15px}
+  .msg{max-width:76%;display:flex;flex-direction:column;gap:3px}
+  .msg.me{align-self:flex-end;align-items:flex-end}
+  .bub{padding:9px 13px;border-radius:10px;font-size:13px;line-height:1.62}
+  .msg.me .bub{background:#2d2923;color:#f6f1e8;border-bottom-right-radius:3px}
+  .msg.ai .bub{background:#fff;border:1px solid var(--line);border-bottom-left-radius:3px}
+  .who{font-size:10.5px;color:#b0a89b;padding:0 3px}
+  .hint{color:#b0a89b;font-size:11px;text-align:center}
+  .comp{flex:0 0 auto;border-top:1px solid var(--line);padding:10px 18px 12px;background:#fff}
+  .box{border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:#fdfcf9}
+  .box textarea{width:100%;border:0;background:transparent;resize:none;outline:none;font:inherit;color:var(--ink);height:36px}
+  .box .row{display:flex;align-items:center;gap:7px;margin-top:5px}
+  .chip{font-size:11px;padding:2px 8px;border-radius:20px;background:#f1efe8;color:#6b6357}
+  .send{margin-left:auto;padding:4px 12px;border-radius:6px;border:0;background:#2d2923;color:#f6f1e8;font-size:12px;cursor:pointer}
+
+  /* 右：房间（共用） */
+  .rooms{width:300px;flex:0 0 300px;border-left:1px solid var(--line);background:rgba(255,255,255,.45);display:flex;flex-direction:column}
+  .rhd{height:46px;display:flex;align-items:center;gap:7px;padding:0 14px;border-bottom:1px solid var(--line);flex:0 0 auto}
+  .rhd .t{font-size:13px;font-weight:500}
+  .rhd .n{font-size:11px;color:var(--ink3)}
+  .rlist{flex:1;overflow-y:auto;padding:9px}
+  .room{background:#fff;border:1px solid var(--line);border-radius:8px;padding:9px 10px;margin-bottom:7px;cursor:pointer}
+  .room:hover{border-color:var(--brand2);background:var(--brandbg)}
+  .room .rn{font-size:12px;font-weight:500}
+  .board{margin-top:6px;background:var(--panel2);border:1px solid #eae4d6;border-radius:5px;padding:5px 7px}
+  .board div{font-size:10.5px;line-height:1.7;color:#3c4a5e}
+  .board .k{color:#98a1b3}
+  .board .w{color:var(--warn)}
+  .board .w .k{color:var(--warn)}
+  .rfoot{flex:0 0 auto;border-top:1px solid var(--line);padding:8px 14px;font-size:10px;color:var(--ink3)}
+
+  /* 底部工具条 */
+  .bar{position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:30;display:flex;align-items:center;gap:10px;
+    background:#fff;border:1px solid var(--line);border-radius:11px;padding:7px 10px;box-shadow:0 4px 16px rgba(45,41,35,.13)}
+  .bar .lb{font-size:11px;color:var(--ink3);padding-left:2px}
+  .bar button{border:0;background:#f1efe8;color:var(--ink2);font:inherit;font-size:12px;padding:5px 13px;border-radius:7px;cursor:pointer}
+  .bar button.on{background:#2d2923;color:#f6f1e8}
+  .bar .m{font-size:11px;color:var(--ink2);font-variant-numeric:tabular-nums;padding-right:4px}
+  .bar .m b{font-weight:500;color:var(--ink)}
+  .hide{display:none!important}
+</style>
+</head>
+<body>
+<div class="stage">
+
+  <!-- ══ 方案A 的左侧两栏 ══ -->
+  <nav class="nav-a" id="navA">
+    <div class="brand"><span class="mark"></span>三施智造</div>
+    <a href="#" class="on">AI工作台</a>
+    <a href="#">待办中心</a>
+    <a href="#">经营看板</a>
+    <a href="#">CRM系统</a>
+    <a href="#">订单中心</a>
+    <a href="#">ERP系统</a>
+    <a href="#">单证中心</a>
+    <a href="#">邮件营销</a>
+    <a href="#">社媒运营</a>
+    <a href="#">独立站增长</a>
+    <a href="#">财务总览</a>
+    <a href="#">自动化</a>
+    <a href="#">知识库</a>
+    <a href="#">项目管理</a>
+    <a href="#">智能体</a>
+    <a href="#">系统设置</a>
+    <div class="sp"></div>
+    <div class="me"><span class="av">A</span>admin</div>
+  </nav>
+
+  <section class="conv-solo hide" id="convA" style="display:flex">
+    <div style="height:46px;display:flex;align-items:center;gap:7px;padding:0 14px;border-bottom:1px solid var(--line)">
+      <span style="font-size:13px;font-weight:500">对话</span>
+      <span style="font-size:11px;color:#9a9284">3</span>
+      <button style="margin-left:auto;width:24px;height:24px;border:0;border-radius:6px;background:transparent;color:#6b6357;cursor:pointer;font-size:16px">＋</button>
+    </div>
+    <div style="flex:1;overflow-y:auto;padding:8px">
+      <div class="conv on"><span class="cic">直</span><span class="bd"><div class="cnm">直接对话</div><div class="pv">把埃及客户那封邮件回掉吧</div></span></div>
+      <div class="conv"><span class="cic">询</span><span class="bd"><div class="cnm">询盘分类</div><div class="pv">本月 23 条新询盘已分好</div></span></div>
+      <div class="conv"><span class="cic">报</span><span class="bd"><div class="cnm">报价单核对</div><div class="pv">SUS304 弯头价格按最新汇率调整</div></span></div>
+    </div>
+    <div style="border-top:1px solid var(--line);padding:8px 14px;font-size:10px;color:#9a9284">只有随口聊的对话，长期项目在右侧</div>
+  </section>
+
+  <!-- ══ 方案B 的单栏 ══ -->
+  <aside class="side hide" id="sideB">
+    <div class="sb-brand">
+      <span class="mark"></span>
+      <span class="nm">三施智造</span>
+      <button class="cfg" title="系统设置">⚙</button>
+    </div>
+
+    <div class="navb">
+      <a href="#" class="it on"><span class="ic">◉</span>AI 工作台</a>
+      <a href="#" class="it"><span class="ic">☑</span>待办中心<span class="bdg">3</span></a>
+      <a href="#" class="it"><span class="ic">▤</span>经营看板</a>
+
+      <div class="grp open" data-g="biz"><span class="ar">▶</span>业务<span class="ct">5</span></div>
+      <div class="sub open" data-s="biz">
+        <a href="#" class="it"><span class="ic">▪</span>CRM 系统</a>
+        <a href="#" class="it"><span class="ic">▪</span>订单中心</a>
+        <a href="#" class="it"><span class="ic">▪</span>ERP 系统</a>
+        <a href="#" class="it"><span class="ic">▪</span>单证中心</a>
+        <a href="#" class="it"><span class="ic">▪</span>财务总览</a>
+      </div>
+
+      <div class="grp" data-g="mkt"><span class="ar">▶</span>增长<span class="ct">3</span></div>
+      <div class="sub" data-s="mkt">
+        <a href="#" class="it"><span class="ic">▪</span>邮件营销</a>
+        <a href="#" class="it"><span class="ic">▪</span>社媒运营</a>
+        <a href="#" class="it"><span class="ic">▪</span>独立站增长</a>
+      </div>
+
+      <div class="grp" data-g="more"><span class="ar">▶</span>更多<span class="ct">4</span></div>
+      <div class="sub" data-s="more">
+        <a href="#" class="it"><span class="ic">▪</span>自动化</a>
+        <a href="#" class="it"><span class="ic">▪</span>知识库</a>
+        <a href="#" class="it"><span class="ic">▪</span>项目管理</a>
+        <a href="#" class="it"><span class="ic">▪</span>数字员工</a>
+      </div>
+    </div>
+
+    <!-- 对话列表紧接在导航下方 -->
+    <div class="convb">
+      <div class="hd">
+        <span class="t">对话</span><span class="ct">3</span>
+        <button class="plus" title="新建对话">＋</button>
+      </div>
+      <div class="list">
+        <div class="conv on"><span class="cic">直</span><span class="bd"><div class="cnm">直接对话</div><div class="pv">把埃及客户那封邮件回掉吧</div></span></div>
+        <div class="conv"><span class="cic">询</span><span class="bd"><div class="cnm">询盘分类</div><div class="pv">本月 23 条新询盘已分好</div></span></div>
+        <div class="conv"><span class="cic">报</span><span class="bd"><div class="cnm">报价单核对</div><div class="pv">SUS304 弯头价格按最新汇率调整</div></span></div>
+        <div class="conv"><span class="cic">跟</span><span class="bd"><div class="cnm">跟单提醒</div><div class="pv">3 个订单下周到港</div></span></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 中间对话区（两方案共用） -->
+  <section class="chat">
+    <div class="chd">
+      <span class="nm">直接对话</span>
+      <span class="tag">工作任务</span><span class="tag">严格确认</span>
+    </div>
+    <div class="cbody">
+      <div class="hint">今天</div>
+      <div class="msg me"><div class="bub">帮我看下埃及客户那封邮件说了啥</div><div class="who">14:18</div></div>
+      <div class="msg ai"><div class="who">三施智造 · 14:18</div><div class="bub">对方是 Cairo Steel 的采购 Ahmed，问 SUS304 法兰的 FOB 价，月需求 2000 件，希望 30 天账期。</div></div>
+      <div class="msg me"><div class="bub">把这份邮件回掉，语气客气点</div><div class="who">14:20</div></div>
+      <div class="msg ai"><div class="who">三施智造 · 14:20</div><div class="bub">草稿已拟好：确认收到询价，报价 FOB 宁波 4.85 美元/件，账期首单 30% 预付，后续可谈。要发出去吗？</div></div>
+    </div>
+    <div class="comp">
+      <div class="box">
+        <textarea placeholder="随便说点什么…"></textarea>
+        <div class="row"><span class="chip">工作任务</span><span class="chip">严格确认</span><button class="send">发送</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 右侧房间（两方案共用） -->
+  <section class="rooms">
+    <div class="rhd"><span class="t">房间</span><span class="n">2</span></div>
+    <div class="rlist">
+      <div class="room">
+        <div class="rn">俄语市场拓品</div>
+        <div class="board">
+          <div><span class="k">进度：</span>选品清单 30%</div>
+          <div class="w"><span class="k">阻塞：</span>待确认目标价位带</div>
+          <div><span class="k">下一步：</span>价位确认后出方案</div>
+          <div class="w"><span class="k">待拍板：</span>① 价位带 ② 是否含样品单</div>
+        </div>
+      </div>
+      <div class="room">
+        <div class="rn">客户跟进区</div>
+        <div class="board">
+          <div><span class="k">任务：</span>客户资料补邮箱</div>
+          <div><span class="k">进度：</span>阶段 1 验收通过</div>
+          <div><span class="k">卡点：</span>无</div>
+          <div><span class="k">下次同步：</span>待排</div>
+        </div>
+      </div>
+    </div>
+    <div class="rfoot">只看门口状态牌，点开才进房间</div>
+  </section>
+
+</div>
+
+<div class="bar">
+  <span class="lb">左侧宽度</span>
+  <button id="bA">方案A 分栏</button>
+  <button id="bB" class="on">方案B 合并</button>
+  <span class="m">对话区 <b id="mw">—</b></span>
+</div>
+
+<script>
+  const navA = document.getElementById('navA');
+  const convA = document.getElementById('convA');
+  const sideB = document.getElementById('sideB');
+  const mw = document.getElementById('mw');
+
+  function measure(){
+    const chat = document.querySelector('.chat');
+    mw.textContent = Math.round(chat.getBoundingClientRect().width) + 'px';
+  }
+
+  function showA(){
+    navA.classList.remove('hide');
+    convA.classList.remove('hide');
+    sideB.classList.add('hide');
+    document.getElementById('bA').classList.add('on');
+    document.getElementById('bB').classList.remove('on');
+    measure();
+  }
+  function showB(){
+    navA.classList.add('hide');
+    convA.classList.add('hide');
+    sideB.classList.remove('hide');
+    document.getElementById('bB').classList.add('on');
+    document.getElementById('bA').classList.remove('on');
+    measure();
+  }
+
+  document.getElementById('bA').onclick = showA;
+  document.getElementById('bB').onclick = showB;
+
+  // 折叠分组
+  document.querySelectorAll('.navb .grp').forEach((g) => {
+    g.addEventListener('click', () => {
+      const key = g.dataset.g;
+      const sub = document.querySelector('.navb .sub[data-s="' + key + '"]');
+      g.classList.toggle('open');
+      sub.classList.toggle('open');
+    });
+  });
+
+  measure();
+  window.addEventListener('resize', measure);
+</script>
+</body>
+</html>

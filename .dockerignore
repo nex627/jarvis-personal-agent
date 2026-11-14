@@ -1,0 +1,33 @@
+# 给 docker/Dockerfile 用。根目录那份 Dockerfile 属外贸主站，已废弃。
+# 目标：密钥、数据库、生产数据、复制来的旧代码一律不进镜像上下文。
+
+data/
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+config/secrets.local.env
+config/secrets*.env
+!config/secrets.example.env
+
+.git/
+node_modules/
+docs/
+src/
+# 前端源码要进构建上下文 —— 底座镜像用多阶段构建在容器内编译 web（见 docker/Dockerfile）。
+# 只排除它的依赖与产物，避免把几百 MB 的 node_modules 塞进上下文。
+web/node_modules/
+web/dist/
+web/.shots/
+web/test-results/
+web/playwright-report/
+container/
+gateway/
+mcp-servers/
+shared/
+dist/
+_build/
+_*/
+*.tgz
+*.log
