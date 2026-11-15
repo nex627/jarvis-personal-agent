@@ -30,6 +30,9 @@ import {
   Users,
   ArrowRightLeft,
   ExternalLink,
+  ClipboardCheck,
+  Database,
+  SlidersHorizontal,
 } from 'lucide-react';
 
 import { useConsoleAuth } from '@/stores/consoleAuth';
@@ -47,6 +50,10 @@ const NAV: ConsoleNavItem[] = [
   { path: '/console', label: '平台概览', icon: BarChart3, section: '平台' },
   { path: '/console/orgs', label: '客户组织', icon: Building2, section: '平台', platformOnly: true },
   { path: '/console/operators', label: '后台账号', icon: Users, section: '平台', platformOnly: true },
+  // 注册表（31 号 B 节）：平台级全量视图，与「巡检」的组织视角分开。
+  { path: '/console/capabilities', label: '能力注册表', icon: SlidersHorizontal, section: '注册表' },
+  { path: '/console/services', label: '服务注册表', icon: Database, section: '注册表' },
+  { path: '/console/reviews', label: '应用审核', icon: ClipboardCheck, section: '注册表' },
   // 巡检：先在上方切换「视角组织」，再看该组织的明细。只读为主。
   { path: '/console/accounts', label: '成员账号', icon: UserCog, section: '巡检' },
   { path: '/console/agents', label: '智能体', icon: Package, section: '巡检' },

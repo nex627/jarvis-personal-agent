@@ -1734,6 +1734,26 @@ async function sdkRoutes(req, res, pathname, user) {
     return true;
   }
 
+  // 31 号 C 节：平台目录（跨组织检索，只读）。
+  // 刻意不动下面的 /resources —— 那是「本组织资源列表」，放宽 org 过滤会把
+  // 跨组织数据混进所有既有页面，破坏语义与越权边界。这里另开一个入口。
+  // 口径 C2：资源本身 active 且 visibility=platform；若该 product 行被 apps
+  // 引用，还要求关联 app 也是 active（审核通过），review/draft/rejected 不对外。
+  // 口径 C3：只返回摘要白名单，不含 endpoint / credential_ref / shared_with / owner_id。
+  if (pathname === API + '/platform/resources' && m === 'GET') {
+    const items = all(
+      `SELECT r.id, r.org_id, r.type, r.name, r.summary, r.price, r.status, r.created_at
+         FROM resources r
+        WHERE r.visibility = 'platform' AND r.status = 'active'
+          AND NOT EXISTS (
+            SELECT 1 FROM apps a WHERE a.product_id = r.id AND a.status <> 'active'
+          )
+        ORDER BY r.created_at, r.id`,
+    );
+    ok(res, { ok: true, items });
+    return true;
+  }
+
   if (pathname === API + '/resources' && m === 'GET') {
     const sp = new URL(req.url, 'http://localhost').searchParams;
     const type = sp.get('type');

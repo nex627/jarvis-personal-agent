@@ -144,6 +144,16 @@ const ConsoleHomePage = lazy(() => import('./pages/console/ConsoleHomePage'));
 const ConsoleOperatorsPage = lazy(
   () => import('./pages/console/ConsoleOperatorsPage'),
 );
+// 平台注册表（31 号 B 节）：能力 / 服务 / 应用审核，端点已齐，这里补 UI 入口。
+const ConsoleCapabilitiesPage = lazy(
+  () => import('./pages/console/ConsoleCapabilitiesPage'),
+);
+const ConsoleServicesPage = lazy(
+  () => import('./pages/console/ConsoleServicesPage'),
+);
+const ConsoleAppReviewsPage = lazy(
+  () => import('./pages/console/ConsoleAppReviewsPage'),
+);
 const ConsoleLayout = lazy(() =>
   import('./components/console/ConsoleLayout').then((m) => ({
     default: m.ConsoleLayout,
@@ -338,6 +348,9 @@ const appRoutes = createRoutesFromElements(
       <Route index element={lazyShell(<ConsoleHomePage />)} />
       <Route path="orgs" element={lazyShell(<AdminOrgsPage />)} />
       <Route path="operators" element={lazyShell(<ConsoleOperatorsPage />)} />
+      <Route path="capabilities" element={lazyShell(<ConsoleCapabilitiesPage />)} />
+      <Route path="services" element={lazyShell(<ConsoleServicesPage />)} />
+      <Route path="reviews" element={lazyShell(<ConsoleAppReviewsPage />)} />
       <Route path="accounts" element={lazyShell(<AdminAccountsPage />)} />
       <Route path="credits" element={lazyShell(<AdminCreditsPage />)} />
       <Route path="agents" element={lazyShell(<AdminAgentsPage />)} />

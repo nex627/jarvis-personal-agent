@@ -366,3 +366,80 @@ export const consoleAdmin = {
 
 /** 兼容旧页面的命名（pages/admin/* 原样复用，只换 import 来源）。 */
 export const baseAdmin = consoleAdmin;
+
+// ─── 平台注册表（31 号 B 节）─────────────────────────────────────────────
+//
+// 端点在 28 §二 已定稿，本批只补消费方。三个视图都是「平台视角」：
+//   · capabilities / services 走 /console/v1，用 full=true 的全平台视图
+//   · apps/reviews 带 schema 标记（迁移是否已 apply）
+// 后台账号不能代客户登记能力/服务（服务端 console_readonly 403），
+// 所以这里**只有只读列表 + 两个治理动作**，没有任何 create/upsert 方法。
+
+export interface ConsoleCapabilityRow {
+  subject_id: string;
+  kind: string;
+  tags: string[];
+  does: string | null;
+  does_not: string | null;
+  scope: string;
+  available: number | boolean;
+  cost_hint: string | null;
+  /** 仅后台 full 视图返回 */
+  input_schema: Record<string, unknown> | null;
+  org_id: string | null;
+  owner_id: string | null;
+}
+
+export interface ConsoleServiceRow {
+  id: string;
+  name: string;
+  org_id: string | null;
+  status: string | null;
+  visibility: string | null;
+  endpoint: string | null;
+  credential_ref: string | null;
+  tenant_key: string | null;
+  [key: string]: unknown;
+}
+
+export interface ConsoleAppReviewRow {
+  id: string;
+  org_id: string;
+  name: string;
+  slug: string;
+  status: string;
+  visibility: string | null;
+  created_at: string;
+}
+
+export interface ConsoleReviewSchema {
+  visibility_platform: boolean;
+  app_status_machine: boolean;
+}
+
+export const consoleRegistry = {
+  capabilities: () =>
+    consoleFetch<{ ok: boolean; items: ConsoleCapabilityRow[] }>(
+      '/console/v1/capabilities',
+    ),
+  disableCapability: (id: string, kind = 'agent') =>
+    consoleFetch<{ ok: boolean } & Record<string, unknown>>(
+      `/console/v1/capabilities/${encodeURIComponent(id)}/disable?kind=${encodeURIComponent(kind)}`,
+      { method: 'POST', body: '{}' },
+    ),
+  services: () =>
+    consoleFetch<{ ok: boolean; items: ConsoleServiceRow[] }>(
+      '/console/v1/services',
+    ),
+  reviews: () =>
+    consoleFetch<{
+      ok: boolean;
+      items: ConsoleAppReviewRow[];
+      schema: ConsoleReviewSchema;
+    }>('/console/v1/apps/reviews'),
+  reviewApp: (id: string, decision: 'approve' | 'reject', note: string) =>
+    consoleFetch<{ ok: boolean; app_id: string; status: string }>(
+      `/console/v1/apps/${encodeURIComponent(id)}/review`,
+      { method: 'POST', body: JSON.stringify({ decision, note }) },
+    ),
+};
