@@ -44,7 +44,8 @@ const STEPS = [
   { name: '8. 验收：M8 HTTP 层', cmd: 'node', args: ['scripts/verify-weave-http.mjs'] },
   { name: '9. 验收：既有 SDK 回归', cmd: 'node', args: ['scripts/verify-embed.mjs'] },
   { name: '10. 验收：既有群主转让', cmd: 'node', args: ['scripts/verify-transfer.mjs'] },
-  { name: '11. 打印 schema 状态（应为两个 true）', cmd: 'node', args: ['-e', [
+  { name: '11. 验收：场景缺口 G1~G4（迁移后用例 10/11 不再跳过）', cmd: 'node', args: ['scripts/verify-scenario-gaps.mjs'] },
+  { name: '12. 打印 schema 状态（应为两个 true）', cmd: 'node', args: ['-e', [
     "const {DatabaseSync}=require('node:sqlite');",
     "const d=new DatabaseSync('data/mock/mock-saas.db',{readonly:true});",
     "const r=d.prepare(\"SELECT sql FROM sqlite_master WHERE name='resources'\").get().sql;",
@@ -54,7 +55,8 @@ const STEPS = [
 ];
 
 console.log('M8 启用流程（docs/weave/29-开发验收单.md §二）');
-console.log('回滚点：git 4e82a35 / data/mock/mock-saas.db.bak-20261115-0126\n');
+console.log('回滚点：git 4e82a35 / data/mock/mock-saas.db.bak-20261115-0126；');
+console.log('        apply 后另自动生成 data/mock/mock-saas.db.bak-m8-<时间戳>（见 29 §八）\n');
 STEPS.forEach((s, i) => console.log(`  ${String(i + 1).padStart(2)}. ${s.name.replace(/^\d+\.\s*/, '')}\n     $ ${s.cmd} ${s.args.join(' ')}`));
 
 if (!RUN) {

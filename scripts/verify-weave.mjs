@@ -168,15 +168,20 @@ const expectCode = (name, fn, code) => {
 
     console.log('\n[9] 分级审核（P3）与破坏性迁移检测');
     const st = w.schemaStatus();
-    check('当前库尚未执行 M8 破坏性迁移', !st.visibility_platform && !st.app_status_machine);
+    // 迁移态无关：副本可能是迁移前，也可能是迁移后（真库 apply 后副本跟着变）。
+    // 这里只验「两处 CHECK 状态一致」—— 半迁移态才是真正的故障。
+    console.log(`    当前副本迁移态：${st.visibility_platform ? '已 apply' : '未 apply'}`);
+    check('schema 两处迁移标记一致（不允许半迁移）',
+      st.visibility_platform === st.app_status_machine, JSON.stringify(st));
+    check('schemaStatus 两个字段都是布尔', typeof st.visibility_platform === 'boolean' &&
+      typeof st.app_status_machine === 'boolean');
     const s1 = w.submitApp({ appId: 'app_weave_test', orgId: ORG, actor: U });
     check('visibility=team（组织内）免审直接 active', s1.status === 'active' && !s1.needs_review);
     check('免审也留痕 auto_approved', !!one("SELECT id FROM app_reviews WHERE app_id=? AND decision='auto_approved'", 'app_weave_test'));
-    // 造一个 platform 档：迁移未做时 resources 的 CHECK 会先挡住，所以直接测 submitApp 的守卫
-    // —— 用一条虚拟 app 让 product 的 visibility 变成 platform 是不可能的（CHECK 未升级），
-    // 因此这里验证的是「守卫本身能识别未迁移状态」。
-    check('submitApp 对未迁移状态返回明确标记',
-      typeof w.schemaStatus().visibility_platform === 'boolean');
+    // platform 档的完整路径（submit → review → 后台批准）由 verify-m8-migrated.mjs
+    // 与 verify-scenario-gaps.mjs 按迁移态分支覆盖；此处只保证守卫能读到迁移态。
+    check('submitApp 守卫可读到迁移态（schemaStatus 幂等）',
+      w.schemaStatus().visibility_platform === st.visibility_platform);
     expectCode('非 review 状态调审核被拒',
       () => w.reviewApp({ appId: 'app_weave_test', actor: 'console', decision: 'approve' }),
       'review_not_required');

@@ -78,6 +78,12 @@ const sqlo = (sql, ...args) => {
       return;
     }
 
+    // 迁移态无关：真库 apply 后副本跟着变成新 CHECK，脚本要同时验前后两种状态。
+    // 未迁移 → 验守卫（409 + 不落库）；已迁移 → 验放行（200 + platform 真落库）。
+    const MIGRATED = !!sqlo("SELECT sql FROM sqlite_master WHERE type='table' AND name='resources'")[0]
+      ?.sql.includes("'platform'");
+    console.log(`\n[0] 副本迁移态：${MIGRATED ? '已 apply' : '未 apply'}`);
+
     console.log('\n[1] 三套身份（前台 A / 前台 B / 后台）');
     const la = await req('/dev/login', { method: 'POST', body: { username: 'dev_admin', org_id: 'sanshi' } });
     const lb = await req('/dev/login', { method: 'POST', body: { username: 'dev_admin', org_id: OTHER_ORG } });
@@ -132,10 +138,19 @@ const sqlo = (sql, ...args) => {
     const plat = await req('/base-sdk/v1/register', {
       method: 'POST', cookie: A, body: { type: 'agent', name: 'platform档探针', visibility: 'platform' },
     });
-    check('迁移未 apply 时返回 409 schema_migration_required（用例 3）',
-      plat.status === 409 && plat.data.code === 'schema_migration_required',
-      `${plat.status} ${JSON.stringify(plat.data).slice(0, 160)}`);
-    check('409 时未发生 INSERT', sqlo('SELECT COUNT(*) AS n FROM resources')[0].n === before);
+    if (MIGRATED) {
+      check('迁移后 visibility=platform 可登记（用例 3）',
+        plat.status === 200 && !!plat.data.id,
+        `${plat.status} ${JSON.stringify(plat.data).slice(0, 160)}`);
+      check('platform 档真的落库',
+        sqlo('SELECT visibility FROM resources WHERE id=?', plat.data.id || '')[0]?.visibility === 'platform');
+      check('放行后确实发生 INSERT', sqlo('SELECT COUNT(*) AS n FROM resources')[0].n === before + 1);
+    } else {
+      check('迁移未 apply 时返回 409 schema_migration_required（用例 3）',
+        plat.status === 409 && plat.data.code === 'schema_migration_required',
+        `${plat.status} ${JSON.stringify(plat.data).slice(0, 160)}`);
+      check('409 时未发生 INSERT', sqlo('SELECT COUNT(*) AS n FROM resources')[0].n === before);
+    }
     for (const v of ['private', 'shared', 'team', 'org']) {
       const r = await req('/base-sdk/v1/register', {
         method: 'POST', cookie: A, body: { type: 'agent', name: `档位回归-${v}`, visibility: v },
@@ -193,9 +208,15 @@ const sqlo = (sql, ...args) => {
       const platPatch = await req(`/admin/v1/apps/${app.id}/visibility`, {
         method: 'PATCH', cookie: A, body: { visibility: 'platform' },
       });
-      check('PATCH platform（迁移未 apply）→ 409（用例 9）',
-        platPatch.status === 409 && platPatch.data.code === 'schema_migration_required',
-        `${platPatch.status} ${JSON.stringify(platPatch.data).slice(0, 160)}`);
+      if (MIGRATED) {
+        check('PATCH platform（迁移后）→ 200（用例 9）',
+          platPatch.status === 200 && platPatch.data.visibility === 'platform',
+          `${platPatch.status} ${JSON.stringify(platPatch.data).slice(0, 160)}`);
+      } else {
+        check('PATCH platform（迁移未 apply）→ 409（用例 9）',
+          platPatch.status === 409 && platPatch.data.code === 'schema_migration_required',
+          `${platPatch.status} ${JSON.stringify(platPatch.data).slice(0, 160)}`);
+      }
       const shared = await req(`/admin/v1/apps/${app.id}/visibility`, {
         method: 'PATCH', cookie: A, body: { visibility: 'shared' },
       });
@@ -208,8 +229,10 @@ const sqlo = (sql, ...args) => {
       const reviews = await req('/console/v1/apps/reviews', { cookie: C });
       check('后台待审端点可用', reviews.status === 200 && Array.isArray(reviews.data.items));
 
-      const migrated = !!(reviews.data.schema?.visibility_platform && reviews.data.schema?.app_status_machine);
-      if (migrated) {
+      const apiMigrated = !!(reviews.data.schema?.visibility_platform && reviews.data.schema?.app_status_machine);
+      check('接口 schema 与库迁移态一致', apiMigrated === MIGRATED,
+        `api=${apiMigrated} db=${MIGRATED}`);
+      if (MIGRATED) {
         const up = await req(`/admin/v1/apps/${app.id}/visibility`, {
           method: 'PATCH', cookie: A, body: { visibility: 'platform' },
         });

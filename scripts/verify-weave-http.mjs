@@ -108,7 +108,13 @@ async function req(p, { method = 'GET', cookie = '', body, headers = {} } = {}) 
       (svcs.data.items || []).every((s) => !('endpoint' in s) && !('credential_ref' in s)));
     const apps = await req('/base-sdk/v1/apps', { cookie: FG });
     check('GET /apps → 200 且带 schema 标记', apps.status === 200 && !!apps.data.schema);
-    check('schema 显示破坏性迁移未执行', apps.data.schema.visibility_platform === false);
+    // 迁移态无关：迁移前两个 false、迁移后两个 true 都算通过；两者不一致才是半迁移故障。
+    const sch = apps.data.schema || {};
+    check('schema 两处迁移标记一致（不允许半迁移）',
+      sch.visibility_platform === sch.app_status_machine, JSON.stringify(sch));
+    check('schema 两个标记都是布尔',
+      typeof sch.visibility_platform === 'boolean' && typeof sch.app_status_machine === 'boolean');
+    console.log(`    当前副本迁移态：${sch.visibility_platform ? '已 apply' : '未 apply'}`);
 
     console.log('\n[3] 主动式 observe（P20）');
     const prop = await req('/base-sdk/v1/action-proposals', {
