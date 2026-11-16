@@ -52,6 +52,10 @@ function tag(text, tone) {
   const map = { private: '', shared: 'tag--info', team: 'tag--warn', org: 'tag--ok' };
   return `<span class="tag ${map[text] || tone || ''}">${esc(text)}</span>`;
 }
+// 任务五档的视觉权重：waiting_human 是唯一「卡住等人」的档，用 warn；done 才算完成；
+// rejected 用 danger。open/doing 用中性色，避免满屏彩色。
+const STATUS_TONE = { open: '', doing: 'tag--info', waiting_human: 'tag--warn', done: 'tag--ok', rejected: 'tag--danger' };
+const statusTag = (s) => tag(s, STATUS_TONE[s] || '');
 
 // ---------------------------------------------------------------- 各页
 async function renderOverview() {
@@ -196,6 +200,84 @@ async function renderTasks() {
          <button class="btn" type="submit" data-needs-base>派活</button>
        </form>
        <p class="muted">任务本身不消耗积分；真正调智能体去干活时才产生流水。涉钱任务只存 order_ref 指向 Odoo 采购单。</p>
+     </div>`;
+}
+
+// ───────────────── 协作：一条任务的两端（54 号 MVP 的演示面） ─────────────────
+// ⚠️ 本文件是**兜底壳**：只有当 web/dist 不存在时，server.mjs 才把 console/ 当主站。
+// 正常情况下 8787 服务的是 web/ 构建出来的 React 应用，**这一页在那里看不到**。
+// 真正给用户用的是 web/src/pages/HandoffPage.tsx（/handoff）。这里保留一份，
+// 是为了在没有前端产物时仍能直连底座自证接口可用。
+//
+// 左 = /tasks/mine（派给我的，按分身 + user_id 汇聚）；右 = /tasks/sent（我发出去的，按 user_id 认）。
+// 两端口径不同：自己派出、又落在自己分身上的任务会两栏同时出现，那不是重复计数。
+// 只读 + 改状态，不建表、不碰编排规则（那属 56 号 §4，尚未落地）。
+async function renderCollab() {
+  const [mine, sent] = await Promise.all([
+    api('/base-sdk/v1/tasks/mine'),
+    api('/base-sdk/v1/tasks/sent'),
+  ]);
+  const statuses = ['open', 'doing', 'waiting_human', 'done', 'rejected'];
+  const mineItems = mine.items || [];
+  const sentItems = sent.items || [];
+  const u = S.user || {};
+
+  const mineRows = mineItems.map((t) => `<tr>
+    <td><strong>${fmt(t.title)}</strong><br><span class="muted">${fmt(t.id)}</span></td>
+    <td>${fmt(t.requester)}</td>
+    <td>${statusTag(t.status)}</td>
+    <td><div class="row-actions">
+      <select data-status-for="${esc(t.id)}">
+        ${statuses.map((x) => `<option value="${x}" ${x === t.status ? 'selected' : ''}>${x}</option>`).join('')}
+      </select>
+      <button class="btn btn--ghost" data-action="set-status" data-id="${esc(t.id)}" data-needs-base>更新</button>
+    </div></td></tr>`).join('');
+
+  const sentRows = sentItems.map((t) => `<tr>
+    <td><strong>${fmt(t.title)}</strong><br><span class="muted">${fmt(t.id)}</span></td>
+    <td>${fmt(t.assignee)}</td>
+    <td>${statusTag(t.status)}</td>
+    <td>${t.status === 'done'
+      ? `<code>${fmt(t.result_ref)}</code><br><span class="muted">${fmt(t.finished_at)}</span>`
+      : '<span class="muted">等待接活方</span>'}</td></tr>`).join('');
+
+  return head('协作', '一条任务的两端：派出去的等结果，收到的动手做。') +
+    `<div class="card">
+       <h3>当前身份</h3>
+       <p style="font-size:var(--text-sm);margin-bottom:0">
+         <strong>${fmt(u.username)}</strong> · ${fmt(u.role)} · 组织 <strong>${fmt(u.org_id)}</strong> ·
+         分身 <code>${fmt(u.avatar_id)}</code> · user_id <code>${fmt(u.user_id)}</code>
+       </p>
+       <p class="muted">待办按「分身 + user_id」汇聚；发出的活按 user_id 认。所以换账号登录，两端各看各的。</p>
+     </div>
+     <div class="grid grid--2" style="margin-top:var(--space-4)">
+       <div class="card"><h3>我收到的 · ${mineItems.length} 条</h3>
+         ${mineItems.length
+           ? table(['任务', '派活人', '状态', '操作'], [mineRows])
+           : '<div class="empty">没有派给你的活。换 <code>dev_admin</code> 登录，或让另一个账号派一条过来。</div>'}
+       </div>
+       <div class="card"><h3>我发出的 · ${sentItems.length} 条</h3>
+         ${sentItems.length
+           ? table(['任务', '接活方', '状态', '结果'], [sentRows])
+           : '<div class="empty">还没派出过活。用下面的表单派一条，这里会立刻出现。</div>'}
+       </div>
+     </div>
+     <div class="card" style="margin-top:var(--space-4)"><h3>派一条</h3>
+       <form data-form="task" class="form-row">
+         <div class="field" style="min-width:260px"><label>任务标题</label><input name="title" placeholder="把新品介绍剪成 60 秒竖屏" required></div>
+         <div class="field"><label>接活方（账号或智能体）</label><input name="assignee" placeholder="agent_video" required></div>
+         <div class="field"><label>类型</label><input name="type" value="generic"></div>
+         <button class="btn" type="submit" data-needs-base>派活</button>
+       </form>
+       <p class="muted">派完留在本页：右侧「我发出的」多一条 open；换接活方账号在左侧改状态，回来就能看到 done 与结果引用。</p>
+     </div>
+     <div class="card"><h3>这一页说明了什么</h3>
+       <p style="font-size:var(--text-sm);margin-bottom:0">
+         底座只做 <strong>pull（可查）</strong>：<code>/tasks/mine</code> 与 <code>/tasks/sent</code>
+         一个按分身、一个按发起人。两者口径不同 —— 同一条任务若既是自己派出的、又落在自己分身上，
+         两栏都会出现，那反映的是「我既发起又承接」，不是重复计数。<strong>push（自动通知发起方）</strong>属事件驱动，
+         随编排的 P-e 一起做，本页不做——所以现在要「刷新才看到结果」，这是已知边界，不是缺陷。
+       </p>
      </div>`;
 }
 
@@ -460,6 +542,7 @@ const PAGES = {
   workbench: renderWorkbench, automation: renderAutomation, agent: renderAgent,
   orgs: renderOrgs, accounts: renderAccounts, permissions: renderPermissions,
   credits: renderCredits, agents: renderAgents,
+  collab: renderCollab,
   tasks: renderTasks, dispatch: renderDispatch, models: renderModels, contract: renderContract,
 };
 
