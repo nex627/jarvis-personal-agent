@@ -165,6 +165,44 @@ const sqlo = (sql, ...args) => {
     // 48 号「完成通知回给发起方」的数据面要落在别处，编排契约阶段需补这个视图或通知端点。
     console.log('  ⚠️  缺口：派活方无「我发出的任务结果」回读端点（/tasks/mine 仅接活方）；48 完成通知回发起方待补');
 
+    // ── V7~V10 发起方回读 /tasks/sent（56 号 §五，缺口 N1 的落点）──────────
+    console.log('\n[V7] 销售 /tasks/sent 回读到结果');
+    const sent = await req('/base-sdk/v1/tasks/sent', { cookie: sales.cookie });
+    const sentRow = (sent.data.items || []).find((t) => t.id === taskId);
+    check('/tasks/sent 含该任务', sent.status === 200 && !!sentRow,
+      `status=${sent.status} n=${(sent.data.items || []).length}`);
+    check('回读到 status=done + result_ref + finished_at',
+      sentRow?.status === 'done' && sentRow?.result_ref === 'res_video_output_55' && !!sentRow?.finished_at,
+      JSON.stringify(sentRow));
+    check('mode 恒 null（未声明不推断）', sentRow?.mode === null, String(sentRow?.mode));
+    check('/tasks/mine 与 /tasks/sent 互补不重叠',
+      !(salesView.data.items || []).some((t) => t.id === taskId) && !!sentRow);
+
+    console.log('\n[V8] 接活方 /tasks/sent 不含这条（只收我发出的）');
+    const vSent = await req('/base-sdk/v1/tasks/sent', { cookie: video.cookie });
+    check('视频 /tasks/sent 不含该任务',
+      vSent.status === 200 && !(vSent.data.items || []).some((t) => t.id === taskId),
+      `n=${(vSent.data.items || []).length}`);
+
+    console.log('\n[V9] status 过滤 / 非法值');
+    const fDone = await req('/base-sdk/v1/tasks/sent?status=done', { cookie: sales.cookie });
+    const fOpen = await req('/base-sdk/v1/tasks/sent?status=open', { cookie: sales.cookie });
+    check('?status=done 含、?status=open 不含',
+      (fDone.data.items || []).some((t) => t.id === taskId)
+      && !(fOpen.data.items || []).some((t) => t.id === taskId),
+      `done=${(fDone.data.items || []).length} open=${(fOpen.data.items || []).length}`);
+    const fBad = await req('/base-sdk/v1/tasks/sent?status=nonsense', { cookie: sales.cookie });
+    check('非法 status → 400 bad_status',
+      fBad.status === 400 && fBad.data.code === 'bad_status',
+      `${fBad.status} ${JSON.stringify(fBad.data).slice(0, 120)}`);
+
+    console.log('\n[V10] 越权查别人的 sent → 403 task_not_requester');
+    const cross = await req(
+      `/base-sdk/v1/tasks/sent?requester=${encodeURIComponent(video.uid)}`, { cookie: sales.cookie });
+    check('?requester=别人 → 403 task_not_requester',
+      cross.status === 403 && cross.data.code === 'task_not_requester',
+      `${cross.status} ${JSON.stringify(cross.data).slice(0, 120)}`);
+
     // ── 不退化 ──────────────────────────────────────────────────────────
     console.log('\n[不退化] 库行数变化符合预期');
     check('任务只新增 1 行（副本内）',

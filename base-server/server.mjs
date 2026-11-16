@@ -1969,6 +1969,58 @@ async function sdkRoutes(req, res, pathname, user) {
         ORDER BY updated_at DESC`, orgId, user.avatar_id, user.user_id) });
     return true;
   }
+
+  // ── 发起方回读（56 号 §五 / 缺口 N1）────────────────────────────────────
+  // 与 /tasks/mine 严格互补：mine = 派给我的，sent = 我发出的。
+  // 不依赖分身：requester 是 user_id，跨平台唯一，所以只用 org_id + requester。
+  if (pathname === API + '/tasks/sent' && m === 'GET') {
+    const q = new URL(req.url, 'http://localhost').searchParams;
+    const wantRequester = q.get('requester');
+    if (wantRequester && wantRequester !== user.user_id) {
+      fail(res, 403, 'task_not_requester', '只能查自己发出的任务');
+      return true;
+    }
+    const status = q.get('status');
+    if (status && !['open', 'doing', 'waiting_human', 'done', 'rejected'].includes(status)) {
+      fail(res, 400, 'bad_status', '状态只允许五档');
+      return true;
+    }
+    const limit = Math.min(Math.max(Number(q.get('limit')) || 50, 1), 200);
+    const cursor = q.get('cursor') || null;   // 上一页最后一条的 updated_at
+    const rows = all(
+      `SELECT id, title, type, requester, assignee, avatar_id, status, result_ref,
+              flow_ref, created_at, updated_at
+         FROM tasks
+        WHERE org_id = ? AND requester = ?
+        ${status ? 'AND status = ?' : ''}
+        ${cursor ? 'AND updated_at < ?' : ''}
+        ORDER BY updated_at DESC
+        LIMIT ?`,
+      orgId, user.user_id,
+      ...(status ? [status] : []),
+      ...(cursor ? [cursor] : []),
+      limit);
+    ok(res, {
+      ok: true,
+      items: rows.map((r) => ({
+        id: r.id,
+        title: r.title,
+        type: r.type,
+        assignee: r.assignee,
+        avatar_id: r.avatar_id,
+        status: r.status,
+        // 只给引用不展开正文 —— 正文受 52 号 L2 脱敏约束（52 已挂起）
+        result_ref: r.result_ref,
+        // 服务形态声明列未落地（M 阶段），首版恒 null：null = 未声明，不是"全自动"
+        mode: null,
+        origin_flow_id: r.flow_ref,
+        created_at: r.created_at,
+        finished_at: r.status === 'done' ? r.updated_at : null,
+      })),
+      next_cursor: rows.length === limit ? rows[rows.length - 1].updated_at : null,
+    });
+    return true;
+  }
   return false;
 }
 
