@@ -305,3 +305,61 @@ export const baseAdmin = {
       { input, ref_id: refId },
     ),
 };
+
+// ─── 人级派活（54 号 MVP · 56 号 §5）────────────────────────────────────────
+//
+// 与上面的 baseAdmin 是**两个口径**，别混用：
+//   · baseAdmin.listTasks     = /admin/v1/tasks，管理员视角的全组织任务（M4 跨组织）
+//   · baseTasks.mine / .sent  = /base-sdk/v1/tasks/*，**人**视角：
+//                               mine 按「分身 + user_id」汇聚派给我的，
+//                               sent 按 requester 认我派出去的。两端严格互补。
+//
+// 为什么不复用 baseAdmin：那套要求 admin，普通成员 403；而派活接活是人人可用的动作。
+
+export interface PersonTaskRow {
+  id: string;
+  title: string;
+  type: string;
+  requester?: string;
+  assignee: string;
+  avatar_id?: string | null;
+  status: string;
+  /** 结果引用（指针，不展开正文——正文受 52 号 L2 脱敏约束，52 已挂起） */
+  result_ref?: string | null;
+  /** 服务形态档位。首版恒 null = 未声明，**不是**「全自动」 */
+  mode?: string | null;
+  origin_flow_id?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  /** 仅 status=done 时有值（服务端由 updated_at 映射） */
+  finished_at?: string | null;
+}
+
+export const baseTasks = {
+  /** 派给我的（按分身汇聚） */
+  mine: () =>
+    api.get<{ ok: boolean; items: PersonTaskRow[] }>('/base-sdk/v1/tasks/mine'),
+
+  /** 我发出的（按 requester 认）。两端互补，别合并成一个列表 */
+  sent: (opts?: { status?: string; limit?: number }) => {
+    const q = new URLSearchParams();
+    if (opts?.status) q.set('status', opts.status);
+    if (opts?.limit) q.set('limit', String(opts.limit));
+    const qs = q.toString();
+    return api.get<{ ok: boolean; items: PersonTaskRow[]; next_cursor?: string | null }>(
+      `/base-sdk/v1/tasks/sent${qs ? `?${qs}` : ''}`,
+    );
+  },
+
+  create: (input: { title: string; assignee: string; type?: string }) =>
+    api.post<{ ok: boolean; id: string; status: string }>(
+      '/base-sdk/v1/tasks',
+      input,
+    ),
+
+  update: (id: string, change: { status: string }) =>
+    api.patch<{ ok: boolean; id: string; status: string }>(
+      `/base-sdk/v1/tasks/${encodeURIComponent(id)}`,
+      change,
+    ),
+};

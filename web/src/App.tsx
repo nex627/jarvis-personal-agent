@@ -131,6 +131,11 @@ const AdminCreditsPage = lazy(() => import('./pages/admin/AdminCreditsPage'));
 const AdminAgentsPage = lazy(() => import('./pages/admin/AdminAgentsPage'));
 const AdminDispatchPage = lazy(() => import('./pages/admin/AdminDispatchPage'));
 const AdminCollabPage = lazy(() => import('./pages/admin/AdminCollabPage'));
+// 派活：一条任务的两端（底座 tasks 表的唯一可视面）。与 /collab（智能体群聊记录）
+// 和 /todo-center（本地 business store）是三个不同数据源，别互相替代。
+const HandoffPage = lazy(() =>
+  import('./pages/HandoffPage').then((m) => ({ default: m.HandoffPage })),
+);
 // 组织管理（前台 · 组织管理员视角）。页面复用 admin/*，但挂在用户端壳里，
 // 用前台会话调 /admin/v1 —— 组织管理员不需要第二个账号。
 const OrgHomePage = lazy(() => import('./pages/org/OrgHomePage'));
@@ -497,6 +502,10 @@ const appRoutes = createRoutesFromElements(
       {/* 智能体协作记录：这是**用户端**的东西（我自己那几个智能体怎么互相派活），
           不是平台管理数据，所以留在前台。原路径 /admin/collab 由 AdminLegacyRedirect 兜。 */}
       <Route path="/collab" element={lazyShell(<AdminCollabPage />)} />
+      {/* 派活：直连底座 tasks 表的两端（收到的 / 发出的）。这是「派活→接活→回读」
+          那条链唯一的可视面 —— /collab 看的是智能体群聊讨论，/todo-center 看的是
+          本地 store，两者都不读 tasks 表。 */}
+      <Route path="/handoff" element={lazyShell(<HandoffPage />)} />
 
       {/* 我的组织（前台 · 所有人）────────────────────────────────────────
           2026-11-14 第三轮：组织像群组。建组、加入、切组、看成员，谁都能用，

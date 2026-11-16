@@ -10,6 +10,7 @@ import {
   Coins,
   Package,
   ShieldCheck,
+  Send,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -84,6 +85,9 @@ export const flatItems: NavItem[] = [
   // ── 置顶直达（无分区标题）─────────────────────────────────────────────
   { path: '/chat', icon: MessageCircle, label: 'AI工作台' },
   { path: '/todo-center', icon: CheckSquare, label: '待办中心' },
+  // 派活与待办是同一件事的两端：待办中心看「派给我的（本地 store）」，
+  // 派活看底座 tasks 表里的「收到的 / 发出的」。紧挨着放，别让人找不到。
+  { path: '/handoff', icon: Send, label: '派活' },
 
   // ── 智能层（原版能力，不动）──────────────────────────────────────────
   { path: '/automation', icon: Workflow, label: '自动化', section: '智能层' },
