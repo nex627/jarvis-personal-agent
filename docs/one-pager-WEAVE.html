@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>三施智能组织 WEAVE — 一页纸</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #e9e9e6; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    color: #1a1a1a; -webkit-font-smoothing: antialiased;
+  }
+  .page {
+    width: 210mm; min-height: 297mm; margin: 20px auto; background: #fff;
+    padding: 14mm 15mm 11mm; border: 1px solid #d8d8d4;
+    display: flex; flex-direction: column;
+  }
+  @page { size: A4; margin: 0; }
+  @media print {
+    html, body { background: #fff; }
+    .page { margin: 0; border: 0; width: auto; min-height: auto; padding: 14mm 15mm 11mm; }
+  }
+
+  .eyebrow { font-size: 9.5px; letter-spacing: .18em; color: #8a8a84; }
+  h1 { font-size: 25px; font-weight: 600; letter-spacing: -.3px; margin-top: 5px; }
+  h1 span { font-size: 12px; font-weight: 400; color: #8a8a84; letter-spacing: .06em; margin-left: 9px; }
+  .lede { font-size: 13px; line-height: 1.8; color: #3a3a36; margin-top: 8px; max-width: 154mm; }
+  .lede b { font-weight: 600; color: #1d3557; }
+
+  .rule { height: 1px; background: #1d3557; opacity: .85; margin: 9mm 0 6.5mm; }
+
+  .grid { display: grid; grid-template-columns: 1fr 63mm; gap: 9mm; }
+
+  h2 {
+    font-size: 9.5px; font-weight: 600; letter-spacing: .16em; color: #1d3557;
+    padding-bottom: 4px; border-bottom: 1px solid #e2e2dd; margin-bottom: 8px;
+  }
+  h2:not(:first-child) { margin-top: 7mm; }
+
+  p, li { font-size: 11.4px; line-height: 1.75; color: #2e2e2a; }
+  .muted { color: #6b6b64; }
+
+  ul.plain { list-style: none; }
+  ul.plain li { position: relative; padding-left: 12px; margin-bottom: 4px; }
+  ul.plain li::before {
+    content: ""; position: absolute; left: 0; top: 8px;
+    width: 4px; height: 4px; background: #b3b3ab; border-radius: 50%;
+  }
+
+  ol.judge { list-style: none; counter-reset: j; }
+  ol.judge li { position: relative; padding-left: 21px; margin-bottom: 9px; }
+  ol.judge li::before {
+    counter-increment: j; content: counter(j);
+    position: absolute; left: 0; top: 2px;
+    width: 15px; height: 15px; line-height: 15px; text-align: center;
+    font-size: 9px; font-weight: 600; color: #fff; background: #1d3557;
+    border-radius: 3px;
+  }
+  ol.judge b { font-weight: 600; }
+  ol.judge .why { display: block; color: #6b6b64; font-size: 10.4px; margin-top: 2px; line-height: 1.7; }
+
+  .card { border: 1px solid #e2e2dd; border-radius: 4px; padding: 9px 9px 7px; background: #fbfbf9; }
+  .card .cap { font-size: 8.5px; letter-spacing: .12em; color: #8a8a84; margin-bottom: 6px; }
+
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: #e2e2dd; border: 1px solid #e2e2dd; margin-top: 6mm; }
+  .stat { background: #fff; padding: 8px 7px; }
+  .stat .n { font-size: 18px; font-weight: 600; letter-spacing: -.3px; color: #1d3557; line-height: 1.1; }
+  .stat .n small { font-size: 9.5px; font-weight: 400; color: #6b6b64; margin-left: 2px; }
+  .stat .k { font-size: 9.2px; color: #6b6b64; margin-top: 3px; }
+
+  .no li { font-size: 10.8px; }
+  .no li::before { background: #c8c8c0; }
+
+  .flow { margin-top: 8mm; }
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6mm; }
+  .step { border-top: 2px solid #1d3557; padding-top: 6px; }
+  .step .sn { font-size: 8.5px; color: #8a8a84; letter-spacing: .14em; }
+  .step b { display: block; font-size: 12px; font-weight: 600; margin: 2px 0 3px; }
+  .step p { font-size: 10.4px; line-height: 1.7; color: #55554f; }
+
+  footer { margin-top: auto; padding-top: 6mm; border-top: 1px solid #e2e2dd; }
+  .quote { font-size: 11.5px; color: #1d3557; font-weight: 600; }
+  .meta { font-size: 9px; color: #8a8a84; margin-top: 4px; letter-spacing: .03em; line-height: 1.7; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <p class="eyebrow">项目说明 · 2026.11</p>
+  <h1>三施智能组织<span>WEAVE（织）</span></h1>
+  <p class="lede">给「一个人 + 一支智能体队伍」用的办公操作系统。<b>组织，是这些人的群组</b>——不是企业级 AI 平台，不是智能体市场。用户进来第一眼看到的是自己的工作台，不是平台的仪表盘。</p>
+
+  <div class="rule"></div>
+
+  <div class="grid">
+    <div>
+      <h2>问题</h2>
+      <p>SaaS 的默认假设是「一个公司开一个工作台，成员按权限分屏」。但真实干活的是人：</p>
+      <ul class="plain" style="margin-top:5px">
+        <li>一个人手下已经有五个智能体，<b>谁在等我拍板，说不清</b>。</li>
+        <li>同一个背景，要跟五个智能体重复交代五遍。</li>
+        <li>智能体之间不能把活传下去，得人自己搬运。</li>
+      </ul>
+      <p class="muted" style="margin-top:6px">他缺的不是更多智能，是一个替他把队伍调度起来的入口。</p>
+
+      <h2>我们反过来做</h2>
+      <p>能力下放到人，工作台归人，团队在个人之上再组织。三条判断立住，其余都是推论。</p>
+      <ol class="judge" style="margin-top:6px">
+        <li><b>一人一工作台。</b><span class="why">不是一家公司一工作台。资产随人走：退出或解散，东西跟着人走。</span></li>
+        <li><b>平台即主体，单元只定范围。</b><span class="why">公司与个人经营者两种场景共用一套底座，差的是树的形状，不是结构。</span></li>
+        <li><b>「部门」与「群」是同一个原语。</b><span class="why">只差一个治理模式字段。硬揉会丢管控，拆开会分裂——正交才是解。</span></li>
+      </ol>
+
+      <h2>已经做到</h2>
+      <ul class="plain">
+        <li><b>协作链路已通</b>：派活、待办、状态五档流转、结果回写，14 项验收全绿。</li>
+        <li><b>外部产品可嵌入</b>：一次性 code 换短票据，不透传 cookie，Web Component 一行引入。</li>
+        <li><b>管理平台自带</b>：组织、账号与分权、智能体与产品、待办、积分流水、契约自检。</li>
+      </ul>
+    </div>
+
+    <div>
+      <div class="card">
+        <p class="cap">架构</p>
+        <svg viewBox="0 0 240 128" width="100%" role="img" aria-label="四层架构：平台是唯一主体，其下是部门树与团队网，再下是人与工作台、智能体队伍，最底层是任务单">
+          <rect x="3" y="2" width="234" height="21" rx="3" fill="#1d3557"/>
+          <text x="120" y="16" font-size="9.6" fill="#ffffff" text-anchor="middle">平台 · 主体 · org_id</text>
+
+          <path d="M120 23 L120 33" stroke="#b3b3ab" stroke-width="1" fill="none"/>
+          <rect x="3" y="33" width="111" height="21" rx="3" fill="#f2f4f7" stroke="#d6dae0" stroke-width="1"/>
+          <text x="58" y="47" font-size="9.4" fill="#2e2e2a" text-anchor="middle">部门 org</text>
+          <rect x="126" y="33" width="111" height="21" rx="3" fill="#f2f4f7" stroke="#d6dae0" stroke-width="1"/>
+          <text x="181" y="47" font-size="9.4" fill="#2e2e2a" text-anchor="middle">团队 team</text>
+
+          <path d="M58 54 L58 62 L181 62 L181 54" stroke="#b3b3ab" stroke-width="1" fill="none"/>
+          <path d="M120 62 L120 72" stroke="#b3b3ab" stroke-width="1" fill="none"/>
+
+          <rect x="3" y="72" width="234" height="21" rx="3" fill="#ffffff" stroke="#1d3557" stroke-width="1"/>
+          <text x="120" y="86" font-size="9.6" fill="#1d3557" text-anchor="middle">人 · 工作台 · 智能体</text>
+
+          <path d="M120 93 L120 103" stroke="#b3b3ab" stroke-width="1" fill="none"/>
+          <rect x="3" y="103" width="234" height="21" rx="3" fill="#eef1f5" stroke="#a8b4c2" stroke-width="1"/>
+          <text x="120" y="117" font-size="9.4" fill="#1d3557" text-anchor="middle">任务单 · 可追溯</text>
+        </svg>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><div class="n">26<small>张</small></div><div class="k">数据表 · 11 个迁移</div></div>
+        <div class="stat"><div class="n">4,634<small>行</small></div><div class="k">后端 · 11 个模块</div></div>
+        <div class="stat"><div class="n">37<small>个</small></div><div class="k">可执行验收脚本</div></div>
+        <div class="stat"><div class="n">33<small>条</small></div><div class="k">架构决策记录</div></div>
+      </div>
+
+      <h2 style="margin-top:7mm">明确不做</h2>
+      <ul class="plain no">
+        <li>不做可视化长流程图（流程引擎）。</li>
+        <li>不做跨主体直接委托（首版）。</li>
+        <li>智能体不互相直连，跨人一律走任务单。</li>
+      </ul>
+      <p class="muted" style="margin-top:6px;font-size:10.4px">知道不做什么，比列功能清单更能说明这套东西想清楚了。</p>
+    </div>
+  </div>
+
+  <section class="flow">
+    <h2>一个场景，四步走完</h2>
+    <div class="steps">
+      <div class="step"><span class="sn">01</span><b>派活</b><p>销售说一句，或让自己的助理把活交给下一个环节。</p></div>
+      <div class="step"><span class="sn">02</span><b>定档</b><p>接活方声明这活怎么接：全自动 / 要我审 / 我自己做。</p></div>
+      <div class="step"><span class="sn">03</span><b>处理</b><p>智能体出结果，或人接手。责任始终在人的身上。</p></div>
+      <div class="step"><span class="sn">04</span><b>回读</b><p>发起方看到结果与状态，每一次交接都可追溯。</p></div>
+    </div>
+    <p class="muted" style="margin-top:4mm;font-size:9.6px">进度：派活、待办、结果回写已实现并验收；「定档」与「发起方回读」已定契约、实现中。</p>
+  </section>
+
+  <footer>
+    <p class="quote">先想清楚，再写。30 万字需求文档，对 4,600 行代码。</p>
+    <p class="meta">资料：docs/weave/ 57 份（现行唯一真源）　｜　决策记录 33 条 ADR　｜　验收脚本 37 个　｜　仓库三代代码分层，底座 base-server 为活跃开发层</p>
+  </footer>
+
+</div>
+</body>
+</html>
