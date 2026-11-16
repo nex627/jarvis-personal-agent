@@ -108,7 +108,11 @@ export async function callModel({ system, input, agentName }) {
         answer: '本地 mock 输出：未调用真实模型',
         echo: payload,
       }),
-      usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
+      // 形状与真实分支一致，下游写库/计价不必分叉（43 §三 G2）
+      usage: {
+        prompt_tokens: 0, completion_tokens: 0, total_tokens: 0,
+        cached_input_tokens: 0, cache_miss_tokens: 0, reasoning_tokens: 0,
+      },
       latency_ms: 0,
     };
   }
@@ -173,6 +177,13 @@ export async function callModel({ system, input, agentName }) {
   const u = data?.usage || {};
   const promptTokens = Number(u.prompt_tokens || 0);
   const completionTokens = Number(u.completion_tokens || 0);
+  // 43 §三 G2：上游的 prompt_tokens 是「总输入」，其中命中的部分单列在
+  // prompt_cache_hit_tokens。以前只取三列，缓存价（峰 $0.006 vs 未命中 $0.3）
+  // 全被丢掉，命中缓存的调用会被高估 50 倍。这里补回来。
+  const cachedTokens = Math.min(promptTokens, Math.max(0, Number(u.prompt_cache_hit_tokens || 0)));
+  const missTokens = Math.max(0, promptTokens - cachedTokens);
+  // 推理 token 只记录不单独计价：官方未单列 reasoning 价，且已含在 completion 里。
+  const reasoningTokens = Math.max(0, Number(u.completion_tokens_details?.reasoning_tokens || 0));
   consecutiveFailures = 0;
   openUntil = 0;
   return {
@@ -183,6 +194,9 @@ export async function callModel({ system, input, agentName }) {
       prompt_tokens: promptTokens,
       completion_tokens: completionTokens,
       total_tokens: Number(u.total_tokens || promptTokens + completionTokens),
+      cached_input_tokens: cachedTokens,
+      cache_miss_tokens: missTokens,
+      reasoning_tokens: reasoningTokens,
     },
     latency_ms: Date.now() - started,
   };
