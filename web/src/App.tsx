@@ -13,6 +13,7 @@ import { AuthGuard } from './components/auth/AuthGuard';
 import { MobileHomePage } from './pages/MobileHomePage';
 import { MobileMePage } from './pages/MobileMePage';
 import { useMediaQuery } from './hooks/useMediaQuery';
+import { useChatLayout } from './hooks/useChatLayout';
 import { APP_BASE, shouldUseHashRouter } from './utils/url';
 import { shouldPreloadChatRoute } from './utils/chat-route-preload';
 import { Toaster } from '@/components/ui/sonner';
@@ -68,6 +69,48 @@ function ChatRouteFallback() {
     </div>
   );
 }
+/**
+ * `/chat` 的版本选择器（docs/109）：
+ *   - rooms（默认）：`WorkbenchPage` → `AiWorkbench`，扁平列表 + 房间看板；
+ *   - classic：`ChatPage`，经典工作区栏 + 对话列表。
+ *
+ * 只切换页面组装方式，路由参数（groupFolder）原样交给对应页面，
+ * 同一份 URL 在两个版本之间切换不会丢选中项。
+ */
+function ChatHomeRoute() {
+  const { layout } = useChatLayout();
+  const { groupFolder } = useParams<{ groupFolder?: string }>();
+
+  if (layout === 'classic') {
+    // 经典版没有「未创建的草稿对话」这个概念：新建对话由当前工作区的
+    // 对话列表「+」完成。深链落到 /chat/new 时回工作区列表，不落到空页。
+    if (groupFolder === 'new') return <Navigate to="/chat" replace />;
+    return <ChatPage />;
+  }
+
+  return <WorkbenchPage />;
+}
+
+/**
+ * `/room/:folder` 同样受版本约束：经典版下房间实验关闭，
+ * 直接把收藏的房间直链落回对应工作区的普通对话页，不停在没有入口的实验页。
+ */
+function RoomHomeRoute() {
+  const { layout } = useChatLayout();
+  const { folder } = useParams<{ folder?: string }>();
+
+  if (layout === 'classic') {
+    return (
+      <Navigate
+        to={folder ? `/chat/${encodeURIComponent(folder)}` : '/chat'}
+        replace
+      />
+    );
+  }
+
+  return <RoomPage />;
+}
+
 const LoginPage = lazy(() =>
   import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })),
 );
@@ -400,20 +443,20 @@ const appRoutes = createRoutesFromElements(
 
     {/* Protected Routes with Layout */}
     <Route element={<AuthGuard>{lazyShell(<AppLayout />)}</AuthGuard>}>
-      {/* 工作台（v5 式扁平列表）：工作区与聊天记录融合成一个列表。
+      {/* 工作台：形态由「工作台版本」偏好决定（docs/109）。
           🔴 `/chat/new` 必须走这条动态路由，让 `groupFolder === 'new'`，
           WorkbenchPage 据此只在右侧详情区渲染 NewConversationPage、左侧列表常驻。
           不要再加 `/chat/new` 静态路由：静态段不带参数 ⇒ useParams() 拿不到
-          groupFolder ⇒ isNewConversation 恒 false ⇒ 新建页根本不挂载。
-          老页面仍在 /chat-classic，出问题一条 URL 切回。 */}
+          groupFolder ⇒ isNewConversation 恒 false ⇒ 新建页根本不挂载。 */}
       <Route
         path="/chat/:groupFolder?"
         element={
           <Suspense fallback={<ChatRouteFallback />}>
-            <WorkbenchPage />
+            <ChatHomeRoute />
           </Suspense>
         }
       />
+      {/* 固定直链：始终经典版，切形态出问题时一条 URL 就能回。 */}
       <Route
         path="/chat-classic/:groupFolder?"
         element={
@@ -422,12 +465,13 @@ const appRoutes = createRoutesFromElements(
           </Suspense>
         }
       />
-      {/* 房间页：整页进房，不含对话列表与右侧看板（docs/85 §3.2） */}
+      {/* 房间页：整页进房，不含对话列表与右侧看板（docs/85 §3.2）。
+          经典版下这里重定向回工作区的普通对话页，收藏的直链不会落到空页。 */}
       <Route
         path="/room/:folder"
         element={
           <Suspense fallback={<ChatRouteFallback />}>
-            <RoomPage />
+            <RoomHomeRoute />
           </Suspense>
         }
       />

@@ -43,3 +43,4 @@ Thumbs.db
 # 测试服构建产物（子路径，按 docs/95 三变量单独构建，不入库）
 dist-base-test/
 dist-base-test-next/
+dist-bt-*/

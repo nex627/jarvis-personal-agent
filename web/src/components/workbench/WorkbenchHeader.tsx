@@ -15,6 +15,7 @@
 import { Moon, Sun, Monitor, PanelRightClose, PanelRightOpen, ArrowLeft } from 'lucide-react';
 import { useResourcePanelStore } from '../../stores/resource-panel';
 import { useThemeToggle } from '../../hooks/useThemeToggle';
+import { ChatLayoutToggle } from '../chat/ChatLayoutToggle';
 
 /** 智能体身份：名字必填，头像三者择一 */
 export interface WorkbenchAgent {
@@ -117,6 +118,14 @@ export function WorkbenchHeader({
       </div>
 
       <div className="flex shrink-0 items-center gap-1">
+        {/* 版本切换常驻顶栏：宽屏给完整分段控件，窄屏收成目标按钮，
+            避免挤掉标题和右侧操作。 */}
+        <span className="mr-1 hidden lg:inline-flex">
+          <ChatLayoutToggle />
+        </span>
+        <span className="mr-1 lg:hidden">
+          <ChatLayoutToggle variant="compact" />
+        </span>
         <button
           type="button"
           onClick={toggleTheme}
