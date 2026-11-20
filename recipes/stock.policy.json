@@ -1,0 +1,37 @@
+{
+  "app": "stock",
+  "version": 1,
+  "objects": {
+    "biz": {
+      "label": "库存业务",
+      "actions": ["read", "write", "advance", "export"]
+    }
+  },
+  "roles": [
+    {
+      "key": "viewer",
+      "label": "查看者",
+      "caps": ["biz.read", "biz.export"],
+      "scope": "all"
+    },
+    {
+      "key": "operator",
+      "label": "操作员",
+      "caps": ["biz.read", "biz.write", "biz.advance", "biz.export"],
+      "scope": "all"
+    },
+    {
+      "key": "owner",
+      "label": "负责人",
+      "caps": ["biz.*"],
+      "scope": "all"
+    }
+  ],
+  "defaultRole": "viewer",
+  "scopeRules": {
+    "all": {
+      "grantableBy": ["org_admin"],
+      "reason": "库存按组织业务域（company）隔离；台账视图只读由 connector 不声明 write 保证（二期做视图级权限差异化）"
+    }
+  }
+}

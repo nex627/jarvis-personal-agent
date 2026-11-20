@@ -1,0 +1,318 @@
+/* ============================================================
+   「静灰」皮肤层 · Silent Gray → Silent Blue  v2.1 (2026-09-15)
+   ============================================================
+   加载顺序：必须在 tokens.css / components.css / demo.css / v2.css 之后。
+   只做覆盖，不改任何 HTML 结构、类名与信息层级。
+
+   v2.1 改了什么：主色由 green(#16A34A) 换成智谱 BigModel 的蓝(#134cff)，
+   同时启用其标志性的"蓝 → 紫"品牌渐变与更大的圆角阶梯（来源见 tokens.css 文件头）。
+   名字里的 "Gray" 保留，是因为这一层真正的主张没变 —— 减少颜色**数量**、
+   提高留白与层级对比；换的只是保留下来的那个颜色是什么。
+   ⚠️ 本层的中性灰阶（Attio 实测原值 + L* 量化）**未随换色改动** ——
+      智谱官网自己用的是 Element UI 默认灰，精度低于本层现有体系，照搬是退步。
+      本层只换"强调色"与"强调色配额"，灰阶与留白继续沿用。
+   主导航的选中态从 v1.3 的中性灰底改回带色浅底，是用户明确要求的
+   （「主导航需要加绿色，不然看着太像原型」）。
+
+   来源可查，非自拟：
+     · 文字阶 / 表面阶色值 = Attio Design System 实测原值
+       （attio.com 的 8 个 CSS chunk 里 --color-black-50…900 / --color-white-100…900）
+     · 配额规则（强调色只准出现在哪）= Attio + Dub 实测
+       Attio --color-accent-foreground = #6F7988（灰）；蓝色只在 link / focus-ring
+       Dub   bg-emphasis              = #E5E5E5（灰）
+       → 两家的"克制"不是选色，是「蓝只出现在少数几处」
+     · 阴影转冷调 = Attio 的 rgba(0,22,62,…) 冷蓝黑，非纯黑投影
+
+   诊断依据（为什么改这些）——用 CIE L* 量化，不是目测：
+     现有灰阶 9 档、跨度 97.3、最大跳变 24.78（出现在 text-2 → text-3）
+     Attio 灰阶 18 档、文字内部最大跳变 12.96
+     → "一块一块"的技术定义 = 同样区间里档位太少，不是颜色选错
+   ============================================================ */
+
+/* ============================================================
+   第一层 · 令牌重定义（纯换值，全站立即生效）
+   ============================================================ */
+:root{
+  /* —— 文字阶 6 档（Attio black-* 原值）——
+     现有 5 档的问题不在"太黑"，而在 text-2 与 text-3 之间**缺了一档**：
+       2.74 ──9.9── 12.67 ──24.8── 37.45 ──21.9── 59.36 ──22.9── 82.29
+                          ↑ 唯一的断崖
+     按 Attio 补档后：
+       10.74 ─15.2─ 25.98 ─11.6─ 37.53 ─13.0─ 50.49 ─12.4─ 62.89 ─7.5─ 70.40
+     最大跳变 24.78 → 15.24，且每一档差都落在 7–16 的可读区间。
+     正文 12.67 → 25.98 是观感变化最大的一处：汉字笔画密度高，
+     正文近黑会让整页在视网膜上糊成"一坨"，这是"沉重"的直接来源。 */
+  --text-1:#1C1D1F;   /* L* 10.74  标题（不再用近纯黑 #0A0A0A） */
+  --text-2:#383E47;   /* L* 25.98  正文（原 12.67） */
+  --text-3:#505967;   /* L* 37.53  次要（原 #4E5969 = 37.45，本就正确，仅中性化） */
+  --text-4:#6F7988;   /* L* 50.49  辅助（原 59.36） */
+  --text-5:#8F99A8;   /* L* 62.89  占位（原 82.29） */
+  --text-6:#A4ADBA;   /* L* 70.40  禁用【新增档】 */
+
+  /* —— 表面阶（Attio white-* 原值）——
+     第一版曾把页底提到 L*98.30（照抄 Attio 的 white-200），实测**卡片和页底分不开**：
+     去边框之后，"底色差"就是唯一的分层手段，不能再把它压薄。
+     Attio 那条 1.7 的差能用，是因为它的卡片还有冷调阴影 + 大留白兜着；
+     我们的信息密度比它高，必须留够差。回到 white-300 起步，每级 2.2–2.8。 */
+  --bg:#F3F4F6;        /* L* 96.17  页底（原 #F7F8FA = 97.56，改深一档让卡片浮起） */
+  --surface:#FFFFFF;   /* L*100.00  卡片 */
+  --surface-2:#EDEFF3; /* L* 94.40  次表面 / 输入框底 */
+  --surface-3:#E4E7EC; /* L* 91.55  三级面 / 侧栏选中 / 行 hover */
+  --surface-4:#CAD0D9; /* L* 83.27  四级面 / 禁用底（原 82.29，保持禁用感） */
+
+  /* —— 边框（Attio white-*，全部中性偏冷 1–5 个通道差）—— */
+  --border-1:#E4E7EC;  /* L* 91.55  细线（原 95.82） */
+  --border-2:#DEE2E7;  /* L* 89.72  常规（原 91.35） */
+  --border-3:#CAD0D9;  /* L* 83.27  强调（原 82.29） */
+  --border-4:#8F99A8;  /* L* 62.89  强（原 59.36） */
+
+  /* —— 阴影：转冷调 ——
+     Attio 用冷蓝黑而不是纯黑。纯黑投影在中性底上会发灰发脏，
+     这是"廉价感"的一个隐蔽来源，很难一眼指出但确实存在。 */
+  --shadow-1:0 1px 2px rgba(0,22,62,.05),0 1px 1px rgba(0,22,62,.04);
+  --shadow-2:0 2px 6px rgba(0,22,62,.06),0 1px 2px rgba(0,22,62,.04);
+  --shadow-3:0 8px 24px rgba(0,22,62,.08),0 2px 4px rgba(0,22,62,.04);
+  --shadow-4:0 12px 32px rgba(0,22,62,.10),0 4px 8px rgba(0,22,62,.05);
+
+  /* 卡片投影：极淡、两层。去掉边框后它就是唯一的分层手段，
+     所以给了两层（贴地的实边 + 外扩的柔影），比单层更有"浮起"感。 */
+  --shadow-card:0 1px 2px rgba(0,22,62,.06),0 4px 12px rgba(0,22,62,.04);
+  --shadow-card-hover:0 2px 4px rgba(0,22,62,.06),0 12px 28px rgba(0,22,62,.10);
+
+  /* —— 强调色配额 ——
+     2026-09-15：主色定稿智谱蓝 #134cff（见 tokens.css 文件头）后重新定：
+       · 浅底要用品牌色的浅调 #EAF2FF（Zhipu 原值 #eaf2ff），否则选中态只能靠明度差，
+         太像线框图 —— 用户反馈「主导航需要加色，不然看着太像原型」正是这个
+       · 本版比绿版省事的一点：文字可以直接用 --accent(#134cff) ——
+         它在 #EAF2FF 上 5.32:1、在白底上 5.99:1，**都达标**；
+         绿版必须绕道 --accent-ink(#0F766E) 才够看，本版这个绕行不再必要。
+       · 但"哪里允许出现强调色"的白名单**不变**，仍由下面第二层第 4 节逐条管着
+         （徽标/标签/图标芯片/信息条/表格 hover 一律中性）
+     浅底取值：#EAF2FF 落在白色侧栏上差约 4.7 个 L* —— 偏轻，
+     但配合 #134cff + 600 字重仍一眼可辨（即用户确认过的那一版的表现）。
+     若日后觉得选中位置不够跳，把这一档压到 #DCE8FF（差约 6.5）即可。 */
+  --accent-soft:#EAF2FF;
+  /* 导航选中态专用别名。单独起名不是为了换色，是为了让"侧栏选中"这一处
+     在被审计时能一眼定位 —— 它是本次唯一被主动加回颜色的地方。 */
+  --nav-active-bg:#EAF2FF;
+}
+
+/* ============================================================
+   第二层 · 结构覆盖
+   ============================================================ */
+
+/* ---------- 1. 卡片去边框 ----------
+   "卡片海洋"的来源就在这里：同一个配方（白底 + 1px #E5E6EB + 同一阴影）
+   复制在 .v2-dec / .v2-ph / .v2-att / .v2-panel / .v2-wo 五处。
+   边框是**没有层级时的代偿** —— 全都框起来，眼睛就失去主次线索。
+   去掉边框、只留极淡冷影，卡片立刻安静下来。 */
+.v2-dec,.v2-ph,.v2-att,.v2-panel,.v2-wo,.wb-card,.wb-app-tile{
+  border-color:transparent;
+}
+.v2-dec:hover,.v2-att:hover,.v2-wo:hover,.wb-app-tile:hover{
+  border-color:transparent;
+  box-shadow:var(--shadow-card-hover);
+}
+/* 输入类控件仍需可见边界（否则用户找不到输入区），但改中性、不染蓝 */
+.wb-input,.wb-select,.wb-textarea{
+  border-color:var(--border-2);
+  background:var(--surface);
+}
+.wb-input:focus,.wb-select:focus,.wb-textarea:focus{
+  border-color:var(--text-4);
+  box-shadow:0 0 0 3px rgba(0,22,62,.06);
+}
+
+/* ---------- 2. 表格：斑马纹替代通体边框 ----------
+   表格是信息密度最高的地方，通体 1px 网格线会让行与行"碎"掉。 */
+.wb-table th{
+  background:transparent;
+  border-bottom:1px solid var(--border-2);
+  color:var(--text-4);
+  font-weight:var(--fw-medium);
+}
+.wb-table td{border-bottom-color:transparent}
+.wb-table tbody tr:nth-child(even) td{background:var(--surface-2)}
+.wb-table tbody tr:hover td{background:var(--surface-3)}   /* 不再用 accent-soft */
+
+/* ---------- 3. 主按钮：去渐变、去蓝光晕 ----------
+   渐变 + 彩色投影是 2020 年"现代感"的标配，现在读作"营销页"。
+   实心色块本身已经足够。 */
+.wb-btn-primary{
+  background:var(--accent);
+  box-shadow:none;
+}
+.wb-btn-primary:hover{
+  background:var(--accent-hover);
+  box-shadow:none;
+}
+.wb-btn-primary:active{background:var(--accent-active)}
+
+/* 次要动作钮：去蓝。
+   原 .wb-btn-outline 是"蓝字 + 淡蓝边"，与主按钮同色 → 一屏里两个蓝色，
+   等于没有主按钮。现在页头上的动作全部中性，**蓝色只剩决策卡里那一个**。
+   这不是把次要动作变弱，而是把它和主按钮拉开差距。 */
+.wb-btn-outline{
+  background:transparent;
+  color:var(--text-2);
+  border-color:var(--border-2);
+}
+.wb-btn-outline:hover{
+  background:var(--surface-2);
+  color:var(--text-1);
+  border-color:var(--border-3);
+}
+.wb-btn-text{color:var(--accent-ink)}
+.wb-btn-text:hover{background:var(--surface-2)}
+.wb-btn-secondary{border-color:var(--border-2);color:var(--text-2)}
+.wb-btn-secondary:hover{background:var(--surface-2);border-color:var(--border-3)}
+
+/* ---------- 4. 强调色配额收敛 ---------- */
+/* 应用中心的 6 档灰度芯片保留（按分组递进，承载"这是第几组"的信息）；
+   底改得更淡一档，让图标本身成为视觉主体。 */
+.v2-app-ic{background:var(--tone-5);color:var(--text-2)}
+.v2-app-ic.tone-1{background:var(--tone-1)}
+.v2-app-ic.tone-2{background:var(--tone-2)}
+.v2-app-ic.tone-3{background:var(--tone-3)}
+.v2-app-ic.tone-4{background:var(--tone-4)}
+.v2-app-ic.tone-5{background:var(--tone-5)}
+.v2-app-ic.tone-6{background:var(--tone-6)}
+
+/* 计数徽标：去蓝底，改中性 */
+.v2-app-badge{
+  color:var(--text-3);
+  background:var(--surface-3);
+  font-weight:var(--fw-medium);
+}
+/* 段标题前的序号：不再是"染色的圆角芯片"。
+   注意必须连 background 一起置空 —— 2026-09-14 换绿后曾只改了字色，
+   结果留下一个"浅绿底 + 灰字"的空壳（浅底由 v2.css 的 --accent-soft 给）。 */
+.v2-sec .n{color:var(--text-4);background:transparent;padding:0}
+/* 归因条的 info 态：蓝色底改中性（danger/warning 保留 —— 它们是状态色，不是装饰色） */
+.v2-att-ic.t-info{background:var(--surface-3);color:var(--text-3)}
+/* 决策建议块 */
+.v2-advice{background:var(--surface-2)}
+.v2-advice .sp{color:var(--text-4)}
+/* 归因条底部的「建议动作」块：一页 3 条，原先是浅蓝底 + 蓝字。
+   2026-09-14 换绿后它自动变成了浅绿底 + 绿字 —— 加上主导航、面包屑、主按钮，
+   一屏就有 8 处同色，正好回到"强调色承载七八种语义"的老病。
+   这里改成中性：强调色只留给「当前位置」和「唯一那个实心按钮」这两类语义。
+   改动依据是数量不是色值 —— 3 处相同的色，读起来就不再是"强调"而是"底色"。 */
+.v2-att-b .act{color:var(--text-3);background:var(--surface-2)}
+/* 表格/列表 hover 一律中性 */
+.v2-wo:hover{border-color:var(--border-3)}
+
+/* ---------- 5. 去掉页头右上角的蓝色光斑 ----------
+   装饰性渐变光斑属于"每个元素都要有装饰"的语法。 */
+.v2-ph::after{display:none}
+
+/* ---------- 6. 指标带：数字不再一律染蓝 ----------
+   一屏里全是蓝色数字 = 没有一个数字重要。只给"带括号/下划线语义"的强调。 */
+.v2-metric b{font-weight:var(--fw-semibold)}
+.v2-ph-line em{color:var(--text-1);font-weight:var(--fw-semibold)}
+
+/* ---------- 7. 标签：中性化（状态色除外） ---------- */
+.wb-tag-primary{
+  color:var(--text-3);
+  background:var(--surface-3);
+  border-color:transparent;
+}
+.wb-tag{font-weight:var(--fw-medium)}
+
+/* ---------- 8. 分段控件 / 标签页 ---------- */
+.wb-seg{background:var(--surface-2);border-color:transparent}
+.wb-seg-i.active{background:var(--surface);color:var(--text-1);box-shadow:var(--shadow-1)}
+.wb-tab.active{color:var(--text-1);border-bottom-color:var(--text-1);font-weight:var(--fw-semibold)}
+
+/* ---------- 9. 侧栏导航：选中态 = 浅蓝底 + 品牌蓝字 + 600 ----------
+   UI-SPEC §4 要求一级与二级导航选中态**同色同形**，所以下面两段必须成对。
+   演进过程（四版，每版都有实测依据）：
+     v1  --accent-soft 蓝底(94.40)   → 落在白色侧栏上只差 5.6 个 L*，几乎看不出选中位置
+     v2  --surface-3 灰底(91.55)     → 差 8.45，看得见了，但整条侧栏无彩色，
+                                       用户判为「太像原型」（线框感）
+     v3  浅绿底 #C9EBE6(90.57)      → 差 9.43，可见性继续提升，且把颜色带回主导航
+     v4  浅蓝底 #EAF2FF(≈95.3)      → 差约 4.7，比 v3 轻；但本版字色是 #134cff
+                                       且加 600，识别靠"色相 + 字重"而非纯明度差 ——
+                                       这正是用户点头的智谱风样板的表现。
+   字色直接用 --accent-ink(#134cff)：在 #EAF2FF 上 5.32:1 达标。
+   绿版必须用更深的 #0F766E 才够看，本版不需要。 */
+.g-item.active{background:var(--nav-active-bg);color:var(--accent-ink);font-weight:var(--fw-semibold)}
+.g-item:hover{background:var(--surface-2);color:var(--text-1)}
+.g-item.active .preview{background:var(--surface);color:var(--accent-ink)}
+/* 品牌 logo 是主导航里第二个"有颜色"的点，走 tokens 的 --brand-grad
+   （智谱的"蓝 → 紫"跨色相渐变，品牌识别的一部分） */
+.g-brand .logo{color:var(--on-accent)}
+
+/* 二级子项的选中态 = 一级同款（同底 / 同字色 / 同字重）。
+   UI-SPEC §4.3 要求一级与二级选中态一致 —— 第 43 轮把二级导航内联折叠后，
+   换的是选择器（.mod-nav → .g-sub-i），**配色一行没动**。
+   旧实现的 .mod-nav / .mod-brand 选择器随第二列侧栏一起删除。 */
+.g-sub-i.active{background:var(--nav-active-bg);color:var(--accent-ink);font-weight:var(--fw-semibold)}
+/* 面包屑里的分组名：这是"当前位置"信息，可以带颜色，
+   但一律走 --accent-ink 保证 AA（原始 --accent 只有 3.74:1）。 */
+/* 面包屑随顶栏移除（2026-09-15）；当前位置信息改由内容区页头 h2 承担 */
+
+/* ---------- 10. 应用中心的模块卡：hover 只加深阴影 ---------- */
+.v2-app:hover{border-color:transparent;box-shadow:var(--shadow-card-hover)}
+
+
+/* ============================================================
+   第三层 · 留白与排版（"安静"的另一半）
+   ============================================================
+   第一版只做了「颜色减量」，出图后两版差异不够 —— 因为去边框只是让它不乱，
+   **留白才是让它不挤**。Attio / Dub 的共同点不只是"颜色少"，还有"每个元素周围都松"：
+   卡片内边距、卡片之间、区块之间，三级的空气都比常规后台大一档。
+   这一层不改任何结构，只放大同一套层级令牌 —— 所以信息一条不少，页面却明显透气。 */
+:root{
+  --gap-page:32px;    /* 24 → 32  区块之间 */
+  --gap-block:20px;   /* 16 → 20  区块内部 */
+  --gap-card:16px;    /* 12 → 16  卡片之间 */
+  --gap-sec:14px;     /* 12 → 14  小标题 → 内容 */
+  --pad-card-y:20px;  /* 16 → 20  卡片内上下 */
+  --pad-card-x:24px;  /* 20 → 24  卡片内左右 */
+  --lh-base:1.65;     /* 1.571 → 1.65  中文正文行高 */
+
+  /* 内容区四边留白 24 → 32。
+     这一条同时修的是一个**结构性缺口**（见 v2.html 里 .mod-main 的注释）：
+     原来只有 MES 与研发中心自己拼了 .mod-main，老板驾驶舱 / 财务中心 /
+     全部单视图模块都没有，"内容直接压在左侧主导航上"。
+     v2.html 已把四个分支统一包上 .mod-main；这里再把这一档空气放大到 32，
+     与 --gap-page:32 同值 —— 于是"页边距 = 区块间距"，页面外围和内部分隔同呼吸。 */
+  --pad-page:32px;
+
+  /* 卡片圆角：这里**故意不再覆盖**，保持 tokens.css 的 12px。
+     2026-09-14 复盘：本层曾把它改成 14px，理由是"12 与 8 在大卡片上读不出差别"。
+     但这是个自相矛盾的改法 ——
+       ① 14 是 UI-SPEC §3 明令禁止的阶梯外取值（规范原文就把 14px 当反例写的）；
+       ② tokens.css:194 早就为这个值纠正过一次，注释白纸黑字"不再用 14px"，
+          本层等于把已修好的缺陷又改了回去（回归）；
+       ③ 最关键的是**它没解决问题** —— 14 与 12 只差 2px，同样读不出来。
+          用一个违规值去换一个无效效果，是三种选择里最差的。
+     现在回到 12（合规）。
+     如果确实想让大卡片更柔，正确做法是动**阶梯本身**（12 → 16，差 4px 才可辨），
+     而不是在皮肤层偷偷越档 —— 那会让"规范"和"实现"对不上，
+     下一个人读代码时无从判断 14 是笔误还是有意为之。 */
+}
+
+/* —— 排版：拉开层级对比 ——
+   原来页头 20px / 指标数字 20px / 段标题 14px 挤在 6px 里，看不出主次。
+   现在把"该大的放大、该小的缩小"，层级靠**对比**而不是靠加粗。 */
+.v2-ph h2{font-size:22px;letter-spacing:-.025em}
+.v2-ph-line{font-size:13px;line-height:1.75;color:var(--text-3)}
+.v2-ph-line b{color:var(--text-1)}
+.v2-metric b{font-size:24px;letter-spacing:-.02em}
+.v2-metric i{font-size:11px;font-weight:var(--fw-medium);letter-spacing:.02em;color:var(--text-4)}
+.v2-metric{padding:0 var(--space-5)}
+.v2-sec h3{font-size:13px;font-weight:var(--fw-semibold);letter-spacing:.01em;color:var(--text-2)}
+.v2-sec{padding-bottom:var(--space-2);border-bottom:1px solid var(--border-1)}
+.v2-sub{letter-spacing:.06em}
+
+/* —— 内容区四边留白：24 → 32 ——
+   线上基准是 .view{padding:24px}（demo.css 抄的就是这个值）。
+   静灰这一层把整页的呼吸都放大一档（--gap-page 24→32、卡片内 16/20→20/24），
+   页边距如果还停在 24，内容区就成了唯一没跟上的那一级 —— 视觉上会读成
+   "内容贴着导航"。用户反馈的「财务中心左右得加间隔，不能跟主导航贴着」
+   有两层原因：① 缺 .mod-main 包裹（结构问题，已在 v2.html 修）
+   ② 24 与放大后的内部间距不同级（节奏问题，这里修）。
+   max-width 保留 min(1440px,92%) 与线上一致：超宽屏下内容不会摊成一条。 */
+.mod-main{padding:var(--pad-page);max-width:min(1440px,92%);margin-inline:auto}

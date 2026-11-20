@@ -1,0 +1,156 @@
+{
+  "id": "crm",
+  "meta": {
+    "title": "客户管理",
+    "icon": "users",
+    "origin": "odoo",
+    "description": "商机与客户阶段",
+    "productId": "prod_sszz_crm"
+  },
+  "caps": [
+    "biz.crm.read"
+  ],
+  "nav": [
+    {
+      "group": "智能层",
+      "items": [
+        {
+          "key": "chat",
+          "label": "AI工作台",
+          "view": "chat"
+        },
+        {
+          "key": "staff",
+          "label": "智能体",
+          "view": "staff"
+        },
+        {
+          "key": "collab",
+          "label": "协作记录",
+          "view": "collab"
+        }
+      ]
+    },
+    {
+      "group": "业务层",
+      "includeStages": true,
+      "items": [
+        {
+          "key": "list",
+          "label": "商机列表",
+          "view": "list"
+        },
+        {
+          "key": "funnel",
+          "label": "销售漏斗",
+          "view": "funnel"
+        }
+      ]
+    }
+  ],
+  "fields": [
+    {
+      "key": "name",
+      "label": "商机名称",
+      "type": "text",
+      "primary": true,
+      "writable": true,
+      "searchable": true,
+      "creatable": true,
+      "required": true
+    },
+    {
+      "key": "customer",
+      "label": "客户",
+      "type": "text",
+      "searchable": true
+    },
+    {
+      "key": "stage",
+      "label": "阶段",
+      "type": "stage",
+      "writable": true
+    },
+    {
+      "key": "amount",
+      "label": "预计金额",
+      "type": "money",
+      "writable": true,
+      "creatable": true
+    },
+    {
+      "key": "owner",
+      "label": "负责人",
+      "type": "person"
+    },
+    {
+      "key": "deadline",
+      "label": "跟进日期",
+      "type": "date",
+      "writable": true,
+      "creatable": true
+    },
+    {
+      "key": "probability",
+      "label": "赢单率",
+      "type": "percent"
+    }
+  ],
+  "views": {
+    "list": {
+      "type": "list",
+      "fields": [
+        "name",
+        "customer",
+        "stage",
+        "amount",
+        "owner"
+      ]
+    },
+    "funnel": {
+      "type": "funnel",
+      "groupBy": "stage",
+      "measure": "amount"
+    },
+    "detail": {
+      "type": "detail",
+      "fields": [
+        "name",
+        "customer",
+        "stage",
+        "amount",
+        "owner",
+        "deadline",
+        "probability"
+      ]
+    },
+    "chat": {
+      "type": "chat"
+    },
+    "staff": {
+      "type": "staff"
+    },
+    "collab": {
+      "type": "collab"
+    }
+  },
+  "stages": [
+    {
+      "key": "new",
+      "label": "新建"
+    },
+    {
+      "key": "qualified",
+      "label": "已评估"
+    },
+    {
+      "key": "proposal",
+      "label": "提案"
+    },
+    {
+      "key": "won",
+      "label": "赢得"
+    }
+  ],
+  "navStages": true
+}

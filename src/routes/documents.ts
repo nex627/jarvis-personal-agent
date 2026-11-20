@@ -21,6 +21,8 @@ import { resolveUserOrg } from '../orgs/org-context.js';
 // 【2026-11-07】数据范围：业务岗按负责人隔离，职能岗（单证/采购等）看全部
 import { hasGlobalDataAccess } from '../orgs/data-scope.js';
 import { nowIso } from '../services/business/shared.js';
+import { odooCallKw } from '../services/odoo-client.js';
+import { listOrders } from '../services/erp-odoo-orders.js';
 import {
   assertTransitionAllowed,
   computeCompleteness,
@@ -46,6 +48,15 @@ documents.use('*', authMiddleware);
 
 const now = nowIso;
 
+// ── 订单源（docs/104 §10.3）─────────────────────────────────────────────────
+//
+//   local（默认）  旧外贸站本地表 trade_sales_orders —— 行为一字不变
+//   odoo           Odoo sale.order —— 底座工厂那套真源（测试服 318 单）
+//
+// 用环境变量切，不动表结构、不动状态机；两台机器的同一份镜像靠它区分行为。
+const DOC_ORDER_SOURCE = (process.env.DOC_ORDER_SOURCE || 'local').trim().toLowerCase();
+const ODOO_SOURCE = DOC_ORDER_SOURCE === 'odoo';
+
 // ── 可见性（继承订单域） ────────────────────────────────────────────────────
 
 interface OrderLite {
@@ -58,6 +69,18 @@ interface OrderLite {
   delivery_term: string | null;
   ship_date: string | null;
   items: string | null;
+  /** 以下三项只有 Odoo 源会填：客户名/目的国/订单状态 */
+  customer_name?: string | null;
+  destination?: string | null;
+  order_status?: string | null;
+}
+
+/** Odoo 的 incoterm 可能是 "FOB" 也可能带描述，统一取前三位代码。 */
+function incotermCode(raw: unknown): string | null {
+  const s = String(raw ?? '').trim().toUpperCase();
+  if (!s) return null;
+  const m = s.match(/^([A-Z]{3})\b/);
+  return m ? m[1] : s.slice(0, 3);
 }
 
 function loadOrder(id: string): OrderLite | null {
@@ -71,8 +94,83 @@ function loadOrder(id: string): OrderLite | null {
   return row ?? null;
 }
 
+/**
+ * 从 Odoo 读一张订单，装配成单证域认识的形状。
+ * id 允许带 `odoo:` 前缀（看板回传的 id 就是纯数字，两种都认）。
+ */
+async function loadOdooOrder(rawId: string): Promise<OrderLite | null> {
+  const numeric = Number(String(rawId).replace(/^odoo:/i, ''));
+  if (!Number.isFinite(numeric) || numeric <= 0) return null;
+  try {
+    const rows = await odooCallKw<Array<Record<string, unknown>>>('sale.order', 'read', [[numeric]], {
+      fields: [
+        'name', 'partner_id', 'incoterm', 'commitment_date', 'date_order',
+        'currency_id', 'amount_total', 'order_line', 'state',
+      ],
+    });
+    const so = rows?.[0];
+    if (!so) return null;
+
+    const partnerId = Array.isArray(so.partner_id) ? Number(so.partner_id[0]) : 0;
+    const customerName = Array.isArray(so.partner_id) ? String(so.partner_id[1] ?? '') : '';
+    let country: string | null = null;
+    if (partnerId) {
+      const p = (
+        await odooCallKw<Array<Record<string, unknown>>>('res.partner', 'read', [[partnerId]], {
+          fields: ['country_id'],
+        })
+      )?.[0];
+      country = p && Array.isArray(p.country_id) ? String(p.country_id[1]) : null;
+    }
+
+    const lineIds = Array.isArray(so.order_line) ? so.order_line.map(Number).filter((n) => n > 0) : [];
+    const lines = lineIds.length
+      ? await odooCallKw<Array<Record<string, unknown>>>('sale.order.line', 'read', [lineIds], {
+          fields: ['name', 'product_uom_qty', 'price_unit', 'price_subtotal', 'product_uom_id'],
+        })
+      : [];
+    const items = lines.map((l) => ({
+      name: String(l.name ?? '').trim(),
+      qty: Number(l.product_uom_qty ?? 0),
+      unit: Array.isArray(l.product_uom_id) ? String(l.product_uom_id[1]) : '',
+      unit_price: Number(l.price_unit ?? 0),
+      amount: Number(l.price_subtotal ?? 0),
+    }));
+
+    return {
+      id: String(numeric),
+      owner_user_id: '',
+      order_no: String(so.name ?? '') || null,
+      customer_id: null,
+      customer_name: customerName || null,
+      currency: Array.isArray(so.currency_id) ? String(so.currency_id[1]) : null,
+      total_amount: so.amount_total == null ? null : Number(so.amount_total),
+      delivery_term: incotermCode(so.incoterm),
+      ship_date: so.commitment_date ? String(so.commitment_date).slice(0, 10) : null,
+      items: JSON.stringify(items),
+      destination: country,
+      order_status: so.state ? String(so.state) : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** 订单源统一入口：odoo 优先，取不到再回落本地表（两个源 id 不冲突）。 */
+async function resolveOrder(id: string): Promise<OrderLite | null> {
+  if (ODOO_SOURCE) {
+    const hit = await loadOdooOrder(id);
+    if (hit) return hit;
+  }
+  return loadOrder(id);
+}
+
+
 /** 与 trade 域一致的读可见性：全局数据权限全见 / 本人 / org_owner·org_manager 见本组织 */
 function canViewOrder(user: AuthUser, order: OrderLite): boolean {
+  // Odoo 源：订单本身在 Odoo 侧按租户库 + 公司隔离，引擎不再按「本地订单负责人」二次判人
+  // （Odoo 订单没有本地 owner，硬套会把所有人挡在外面）。
+  if (ODOO_SOURCE && order.owner_user_id === '') return true;
   if (hasGlobalDataAccess(user)) return true;
   if (order.owner_user_id === user.id) return true;
   const ctx = resolveUserOrg(user.id);
@@ -87,11 +185,13 @@ function canViewOrder(user: AuthUser, order: OrderLite): boolean {
 
 /** 写权限：本人 / 全局数据权限（职能岗要做单证后续动作）。组织管理员不改写他人单证 */
 function canWriteOrder(user: AuthUser, order: OrderLite): boolean {
+  if (ODOO_SOURCE && order.owner_user_id === '') return true;
   return hasGlobalDataAccess(user) || order.owner_user_id === user.id;
 }
 
 /** 审核权限：admin / 职能岗，或订单所有者（组织内具备订单管理权限的成员） */
 function canReview(user: AuthUser, order: OrderLite): boolean {
+  if (ODOO_SOURCE && order.owner_user_id === '') return true;
   if (hasGlobalDataAccess(user)) return true;
   if (order.owner_user_id === user.id) return true;
   const ctx = resolveUserOrg(user.id);
@@ -132,15 +232,15 @@ function shapeDoc(row: Record<string, unknown>): Record<string, unknown> {
   };
 }
 
-function loadDoc(user: AuthUser, id: string): {
+async function loadDoc(user: AuthUser, id: string): Promise<{
   row: Record<string, unknown>;
   order: OrderLite;
-} | null {
+} | null> {
   const row = getDb()
     .prepare('SELECT * FROM trade_order_documents WHERE id = ? AND deleted_at IS NULL')
     .get(String(id)) as Record<string, unknown> | undefined;
   if (!row) return null;
-  const order = loadOrder(String(row.order_id));
+  const order = await resolveOrder(String(row.order_id));
   if (!order || !canViewOrder(user, order)) return null;
   return { row, order };
 }
@@ -341,6 +441,110 @@ documents.get('/alerts', (c) => {
   return c.json({ alerts: rows });
 });
 
+// ── 订单齐套看板（docs/104 §10.3）───────────────────────────────────────────
+//
+// 为什么需要它：`/documents` 原来的主体是「按单证分组」，而 trade_order_documents
+// 现在是 0 行 —— 换掉订单源也还是空页。真正的业务问题是「这 318 单里，哪些缺件」，
+// 所以这里以**订单**为主键，逐单跑 computeCompleteness，返回缺什么、齐套几分。
+//
+// 只读：不落 trade_document_checks，不改订单状态；写库仍走 POST /orders/:id/check。
+documents.get('/board', async (c) => {
+  const user = c.get('user') as AuthUser;
+  const q = String(c.req.query('q') ?? '').trim();
+  const limit = Math.min(500, Math.max(1, Number(c.req.query('limit') ?? 200) || 200));
+
+  let orders: OrderLite[] = [];
+  if (ODOO_SOURCE) {
+    const list = await listOrders({ q: q || undefined, limit });
+    // OrderEngine 的 id 形如 "odoo:729"（engine id 前缀），直接 Number() 会得到 NaN，
+    // 目的国就整批丢失 —— 这里必须先剥前缀再转数字。
+    const odooNum = (v: unknown): number => Number(String(v ?? '').replace(/^odoo:/i, ''));
+    const partnerIds = [
+      ...new Set(list.map((o) => odooNum(o.partner_id)).filter((n) => Number.isFinite(n) && n > 0)),
+    ];
+    const countryMap = new Map<number, string>();
+    if (partnerIds.length) {
+      const rows = await odooCallKw<Array<Record<string, unknown>>>('res.partner', 'read', [partnerIds], {
+        fields: ['country_id'],
+      });
+      for (const r of rows) {
+        const cid = Number(r.id);
+        const country = Array.isArray(r.country_id) ? String(r.country_id[1] ?? '') : '';
+        if (country) countryMap.set(cid, country);
+      }
+    }
+    orders = list.map((o) => ({
+      id: String(o.id),
+      owner_user_id: '',
+      order_no: o.order_no || null,
+      customer_id: null,
+      customer_name: o.partner_name || null,
+      currency: o.currency || null,
+      total_amount: o.total_amount ?? null,
+      delivery_term: incotermCode(o.incoterm),
+      ship_date: o.delivery_date ? String(o.delivery_date).slice(0, 10) : null,
+      items: JSON.stringify(o.lines ?? []),
+      destination: countryMap.get(odooNum(o.partner_id)) || null,
+      order_status: o.status || null,
+    }));
+  } else {
+    const scope = orderScopeSql(user);
+    const like = q ? `%${q}%` : '%';
+    orders = getDb()
+      .prepare(
+        `SELECT o.id, o.owner_user_id, o.order_no, o.customer_id, o.currency,
+                o.total_amount, o.delivery_term, o.ship_date, o.items,
+                c.name AS customer_name, c.region AS destination
+         FROM trade_sales_orders o
+         LEFT JOIN crm_customers c ON c.id = o.customer_id
+         WHERE o.deleted_at IS NULL ${scope.sql}
+           AND (o.order_no LIKE ? OR COALESCE(c.name,'') LIKE ?)
+         ORDER BY o.ship_date IS NULL, o.ship_date ASC
+         LIMIT ?`,
+      )
+      .all(...scope.params, like, like, limit) as OrderLite[];
+  }
+
+  const board = orders.map((order) => {
+    const check = computeCompleteness(order as never);
+    return {
+      order_id: String(order.id),
+      order_no: order.order_no,
+      customer_name: order.customer_name ?? null,
+      destination: resolveDestCountry(order as never),
+      delivery_term: order.delivery_term,
+      ship_date: order.ship_date,
+      currency: order.currency,
+      total_amount: order.total_amount,
+      order_status: order.order_status ?? null,
+      score: check.score,
+      required: check.required,
+      issued: check.issued,
+      missing: check.missing,
+      checklist_names: check.checklist_names,
+      issues: check.issues.slice(0, 4).map((i) => ({
+        type: i.type,
+        severity: i.severity,
+        message: i.message,
+      })),
+    };
+  });
+
+  // 缺口大的在前，同分按船期近的在前（没船期的排最后）
+  board.sort((a, b) => {
+    const byScore = a.score - b.score;
+    if (byScore !== 0) return byScore;
+    return String(a.ship_date ?? '9999-12-31').localeCompare(String(b.ship_date ?? '9999-12-31'));
+  });
+
+  return c.json({
+    source: ODOO_SOURCE ? 'odoo' : 'local',
+    total: board.length,
+    gaps: board.filter((row) => row.required.length > 0 && row.score < 100).length,
+    orders: board,
+  });
+});
+
 documents.post('/alerts/scan', (c) => {
   const user = c.get('user') as AuthUser;
   if (user.role !== 'admin') return c.json({ error: '仅管理员可手动触发扫描' }, 403);
@@ -444,7 +648,7 @@ documents.post('/', async (c) => {
   const user = c.get('user') as AuthUser;
   const body = await c.req.json().catch(() => null);
   const orderId = String(body?.order_id ?? '').trim();
-  const order = loadOrder(orderId);
+  const order = await resolveOrder(orderId);
   if (!order || !canViewOrder(user, order)) return c.json({ error: '订单不存在' }, 404);
   if (!canWriteOrder(user, order)) return c.json({ error: '无权限操作该订单' }, 403);
 
@@ -528,7 +732,7 @@ documents.post('/', async (c) => {
 
 documents.patch('/:id', async (c) => {
   const user = c.get('user') as AuthUser;
-  const found = loadDoc(user, c.req.param('id'));
+  const found = await loadDoc(user, c.req.param('id'));
   if (!found) return c.json({ error: '单证不存在' }, 404);
   if (!canWriteOrder(user, found.order)) return c.json({ error: '无权限修改该单证' }, 403);
   const status = effectiveReviewStatus(found.row as never);
@@ -601,7 +805,7 @@ documents.patch('/:id', async (c) => {
 /** 状态机流转：submit / approve / reject / archive / reopen */
 documents.post('/:id/transition', async (c) => {
   const user = c.get('user') as AuthUser;
-  const found = loadDoc(user, c.req.param('id'));
+  const found = await loadDoc(user, c.req.param('id'));
   if (!found) return c.json({ error: '单证不存在' }, 404);
   if (!canWriteOrder(user, found.order)) return c.json({ error: '无权限操作该单证' }, 403);
   const body = await c.req.json().catch(() => null);
@@ -670,7 +874,7 @@ documents.post('/:id/transition', async (c) => {
 /** 重新签发：生成新版本，旧版本转 superseded 且 superseded_by 指向新版本 */
 documents.post('/:id/reissue', async (c) => {
   const user = c.get('user') as AuthUser;
-  const found = loadDoc(user, c.req.param('id'));
+  const found = await loadDoc(user, c.req.param('id'));
   if (!found) return c.json({ error: '单证不存在' }, 404);
   if (!canWriteOrder(user, found.order)) return c.json({ error: '无权限操作该单证' }, 403);
   const body = await c.req.json().catch(() => null);
@@ -771,9 +975,9 @@ documents.post('/:id/reissue', async (c) => {
  * 软删（P0-4④）：只置 deleted_at，不物理删文件，审计可见。
  * 已签发的单证也允许软删（作废场景），但必须留痕。
  */
-documents.delete('/:id', (c) => {
+documents.delete('/:id', async (c) => {
   const user = c.get('user') as AuthUser;
-  const found = loadDoc(user, c.req.param('id'));
+  const found = await loadDoc(user, c.req.param('id'));
   if (!found) return c.json({ error: '单证不存在' }, 404);
   if (!canWriteOrder(user, found.order)) return c.json({ error: '无权限删除该单证' }, 403);
   const from = effectiveReviewStatus(found.row as never);
@@ -794,16 +998,16 @@ documents.delete('/:id', (c) => {
 
 // ── 齐套检查 ────────────────────────────────────────────────────────────────
 
-documents.get('/orders/:orderId/check', (c) => {
+documents.get('/orders/:orderId/check', async (c) => {
   const user = c.get('user') as AuthUser;
-  const order = loadOrder(c.req.param('orderId'));
+  const order = await resolveOrder(c.req.param('orderId'));
   if (!order || !canViewOrder(user, order)) return c.json({ error: '订单不存在' }, 404);
   return c.json({ check: computeCompleteness(order as never), dest_country: resolveDestCountry(order) });
 });
 
-documents.post('/orders/:orderId/check', (c) => {
+documents.post('/orders/:orderId/check', async (c) => {
   const user = c.get('user') as AuthUser;
-  const order = loadOrder(c.req.param('orderId'));
+  const order = await resolveOrder(c.req.param('orderId'));
   if (!order || !canViewOrder(user, order)) return c.json({ error: '订单不存在' }, 404);
   return c.json({ check: persistCompleteness(order as never, user.id) });
 });
@@ -1009,7 +1213,7 @@ function renderPackingListHtml(input: {
 
 documents.post('/orders/:orderId/generate', async (c) => {
   const user = c.get('user') as AuthUser;
-  const order = loadOrder(c.req.param('orderId'));
+  const order = await resolveOrder(c.req.param('orderId'));
   if (!order || !canViewOrder(user, order)) return c.json({ error: '订单不存在' }, 404);
   if (!canWriteOrder(user, order)) return c.json({ error: '无权限操作该订单' }, 403);
   const body = await c.req.json().catch(() => null);
@@ -1169,7 +1373,7 @@ documents.post('/orders/:orderId/generate', async (c) => {
 });
 
 /** 生成件下载（浏览器直接打印为 PDF） */
-documents.get('/files/:fileId', (c) => {
+documents.get('/files/:fileId', async (c) => {
   const user = c.get('user') as AuthUser;
   const fileId = String(c.req.param('fileId'));
   const file = readGeneratedFile(fileId);
@@ -1179,7 +1383,7 @@ documents.get('/files/:fileId', (c) => {
     .prepare('SELECT order_id FROM trade_order_documents WHERE file_ref = ? LIMIT 1')
     .get(`files/${fileId}`) as { order_id: string } | undefined;
   if (doc) {
-    const order = loadOrder(doc.order_id);
+    const order = await resolveOrder(doc.order_id);
     if (!order || !canViewOrder(user, order)) return c.json({ error: '文件不存在' }, 404);
   } else if (!hasGlobalDataAccess(user)) {
     return c.json({ error: '文件不存在' }, 404);

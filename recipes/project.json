@@ -1,0 +1,131 @@
+{
+  "id": "project",
+  "meta": {
+    "title": "项目管理",
+    "icon": "folder-kanban",
+    "origin": "odoo",
+    "description": "项目与任务进度",
+    "productId": "prod_sszz_odoo"
+  },
+  "caps": [
+    "biz.project.read"
+  ],
+  "nav": [
+    {
+      "group": "业务层",
+      "items": [
+        {
+          "key": "projects",
+          "label": "项目列表",
+          "view": "projects"
+        },
+        {
+          "key": "tasks",
+          "label": "任务",
+          "view": "tasks"
+        }
+      ]
+    }
+  ],
+  "fields": [
+    {
+      "key": "name",
+      "label": "项目名称",
+      "type": "text",
+      "primary": true,
+      "searchable": true
+    },
+    {
+      "key": "owner",
+      "label": "负责人",
+      "type": "person"
+    },
+    {
+      "key": "task_count",
+      "label": "任务数",
+      "type": "number"
+    },
+    {
+      "key": "start",
+      "label": "开始日期",
+      "type": "date"
+    },
+    {
+      "key": "task",
+      "label": "任务",
+      "type": "text",
+      "primary": true,
+      "searchable": true
+    },
+    {
+      "key": "project",
+      "label": "所属项目",
+      "type": "text",
+      "searchable": true
+    },
+    {
+      "key": "stage",
+      "label": "阶段",
+      "type": "stage"
+    },
+    {
+      "key": "deadline",
+      "label": "截止日期",
+      "type": "date"
+    },
+    {
+      "key": "assignee",
+      "label": "执行人",
+      "type": "person"
+    }
+  ],
+  "views": {
+    "projects": {
+      "type": "list",
+      "fields": [
+        "name",
+        "owner",
+        "task_count",
+        "start"
+      ]
+    },
+    "tasks": {
+      "type": "list",
+      "fields": [
+        "task",
+        "project",
+        "stage",
+        "deadline",
+        "assignee"
+      ]
+    },
+    "detail": {
+      "type": "detail",
+      "fields": [
+        "task",
+        "project",
+        "stage",
+        "deadline",
+        "assignee"
+      ]
+    }
+  },
+  "stages": [
+    {
+      "key": "new",
+      "label": "新建"
+    },
+    {
+      "key": "progress",
+      "label": "进行中"
+    },
+    {
+      "key": "done",
+      "label": "已完成"
+    },
+    {
+      "key": "internal",
+      "label": "内部"
+    }
+  ]
+}

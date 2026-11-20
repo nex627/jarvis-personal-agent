@@ -1,4 +1,4 @@
-import { tenantBrandName } from '@/config/tenant';
+import { sceneBrandName } from '@/config/tenant';
 import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { UnifiedSidebar } from './UnifiedSidebar';
@@ -185,9 +185,9 @@ export function AppLayout() {
   );
   const appearance = useAuthStore((s) => s.appearance);
   useEffect(() => {
-    const appName = appearance?.appName || tenantBrandName();
+    const appName = sceneBrandName(location.pathname, appearance?.appName || undefined);
     document.title = totalUnread > 0 ? `(${totalUnread}) ${appName}` : appName;
-  }, [totalUnread, appearance?.appName]);
+  }, [totalUnread, appearance?.appName, location.pathname]);
 
   // 全局监听 agent_status，确保不在 ChatView 页面时也能更新 sub-agent 状态
   useEffect(() => {

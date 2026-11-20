@@ -19,6 +19,9 @@ services:
       dockerfile: docker/Dockerfile
     image: sanshi-base-server:dev
     container_name: sanshi-base-server
+    # 模型 key 从这里注入（文件在 .gitignore 内，不入库、不挂载进容器）
+    env_file:
+      - config/secrets.local.env
     # 只映射到本机回环，不对外暴露；容器内 HOST=0.0.0.0 仅为端口转发可达
     ports:
       - "127.0.0.1:8787:8787"
@@ -26,12 +29,26 @@ services:
       HOST: "0.0.0.0"
       PORT: "8787"
       MOCK_MODE: "normal"
-      # 默认纯 mock，避免容器一启动就误烧上游额度。
-      # 开启真实模型：改成 config/secrets.local.env，并在 volumes 里加一行
-      #   - ./config/secrets.local.env:/app/config/secrets.local.env:ro
+      # 审计按天切分 / 日志时间戳用本地时区（67 号 §1.3）。容器默认 UTC，
+      # 不加这条，北京时间的白天操作会被切到前一个日期，跨时区对账会错位。
+      TZ: "Asia/Shanghai"
+      # 2026-11-18 21:0x 开启真实模型（用户确认「平台统一一把 key + 各组织用积分」是当前口径，
+      # 组织级 key 属 W6 计费，未开发）。
+      # 用 env_file 注入而不是挂载：secrets 文件不进容器文件系统，只在进程环境里存在。
+      # 回滚：注释掉下面 env_file 两行 + 把 SECRETS_FILE 改回 "off" 再 up -d。
+      # 注意 SECRETS_FILE 仍为 off —— 环境变量已由 env_file 给全，不需要再读一次文件
+      # （容器里没挂这个文件，设成路径反而会报"文件不存在"）。
       SECRETS_FILE: "off"
       # 智能层：/api 与 /ws 反代到这个地址（容器网络内用服务名）
       ENGINE_URL: "http://sanshi-engine:3001"
+      # 智能应用工厂 Connector → 宿主上的 odoo19（本地测试库 odoo，admin/admin）。
+      # 容器内 127.0.0.1 是容器自己，必须走 host.docker.internal 才能到宿主 Odoo。
+      # 这三项只是本地空测试库的弱口令；正式环境请放 config/secrets.local.env（已在
+      #   .gitignore 内），并在 volumes 加一行只读挂载，不要写进 compose。
+      ODOO_BASE_URL: "http://host.docker.internal:8069"
+      ODOO_DB: "odoo"
+      ODOO_USER: "admin"
+      ODOO_PASSWORD: "admin"
     volumes:
       # 本地 DEV：直接共享主机 data/，开发与运行同一份库，避免两套库漂移。
       # （注：Windows 主机文件经 WSL2 挂进容器，单用户低并发下 SQLite 稳定；
@@ -55,6 +72,10 @@ services:
       dockerfile: docker/Dockerfile.engine
     image: sanshi-engine:dev
     container_name: sanshi-engine
+    # 与底座共用同一份 secrets（同一信任域）：引擎需要 BRIDGE_SECRET 才能接受
+    # 底座换来的服务间会话；单证中心的 Odoo 订单源也读这里的 ODOO_*。
+    env_file:
+      - config/secrets.local.env
     ports:
       # 暴露到宿主是为了：
       #   1) vite dev（5173）的 /api 代理直连引擎；
@@ -72,6 +93,13 @@ services:
       # 放行该参数。不加这个，多智能体群组协作（宿主机执行模式）一律 failed:
       # "host decision returned no result"。普通对话走容器执行模式，不受影响。
       IS_SANDBOX: "1"
+      # 单证中心的订单源：odoo = 读 sale.order（生产口径）；不设 = local（旧外贸站本地表，行为不变）。
+      DOC_ORDER_SOURCE: "odoo"
+      # 引擎读 Odoo（与底座同一套弱口令，仅本地测试库）
+      ODOO_BASE_URL: "http://host.docker.internal:8069"
+      ODOO_DB: "odoo"
+      ODOO_USER: "admin"
+      ODOO_PASSWORD: "admin"
     volumes:
       # 引擎自己的库（data/db/messages.db）与底座库（data/mock）同在 data/ 下，互不干扰
       - ./data:/app/data

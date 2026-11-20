@@ -1,0 +1,26 @@
+{
+  "app": "finance",
+  "version": "1.0.0",
+  "locale": "zh-CN",
+  "connector": "odoo",
+  "needs": {
+    "caps": ["biz.finance.read", "biz.finance.write"],
+    "odooModels": ["account.move", "account.payment"],
+    "fields": [
+      "name",
+      "partner_id",
+      "move_type",
+      "state",
+      "payment_state",
+      "amount_total",
+      "amount_residual",
+      "invoice_date",
+      "amount",
+      "payment_type",
+      "date",
+      "write_date"
+    ]
+  },
+  "cost": { "unit": "query", "points": 1 },
+  "support": { "owner": "biz-ops", "contact": "biz-ops@sanshi.local" }
+}

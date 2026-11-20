@@ -1,0 +1,33 @@
+{
+  "appKey": "product",
+  "vendor": "odoo",
+  "model": "product.template",
+  "domain": [["active", "=", true]],
+  "limit": 200,
+  "order": "write_date desc",
+  "fields": {
+    "name": { "path": "name", "type": "text" },
+    "code": { "path": "default_code", "type": "text" },
+    "category": { "path": "categ_id", "type": "text", "m2o": true },
+    "price": { "path": "list_price", "type": "money" },
+    "cost": { "path": "standard_price", "type": "money" },
+    "uom": { "path": "uom_id", "type": "text", "m2o": true },
+    "active": { "path": "active", "type": "text" }
+  },
+  "write": {
+    "name": { "path": "name", "type": "text" },
+    "code": { "path": "default_code", "type": "text" },
+    "price": { "path": "list_price", "type": "money" }
+  },
+  "create": {
+    "fields": {
+      "name": { "path": "name", "type": "text", "required": true },
+      "code": { "path": "default_code", "type": "text" },
+      "price": { "path": "list_price", "type": "money" }
+    }
+  },
+  "scope": {
+    "object": "biz",
+    "company": { "global": true }
+  }
+}

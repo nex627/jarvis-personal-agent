@@ -1,0 +1,43 @@
+{
+  "id": "purchase",
+  "meta": {
+    "title": "采购管理",
+    "icon": "shopping-cart",
+    "origin": "odoo",
+    "description": "采购单与到货状态",
+    "productId": "prod_sszz_odoo"
+  },
+  "caps": ["biz.purchase.read"],
+  "nav": [
+    {
+      "group": "业务层",
+      "includeStages": true,
+      "items": [
+        { "key": "list", "label": "采购单列表", "view": "list" },
+        { "key": "funnel", "label": "状态分布", "view": "funnel" }
+      ]
+    }
+  ],
+  "fields": [
+    { "key": "name", "label": "采购单号", "type": "text", "primary": true, "searchable": true },
+    { "key": "vendor", "label": "供应商", "type": "text", "searchable": true },
+    { "key": "stage", "label": "状态", "type": "stage", "writable": true },
+    { "key": "amount", "label": "金额", "type": "money" },
+    { "key": "orderDate", "label": "下单日期", "type": "date" },
+    { "key": "deadline", "label": "到货日期", "type": "date", "writable": true },
+    { "key": "owner", "label": "负责人", "type": "person" }
+  ],
+  "views": {
+    "list": { "type": "list", "fields": ["name", "vendor", "stage", "amount", "deadline"] },
+    "funnel": { "type": "funnel", "groupBy": "stage", "measure": "amount" },
+    "detail": { "type": "detail", "fields": ["name", "vendor", "stage", "amount", "orderDate", "deadline", "owner"] }
+  },
+  "stages": [
+    { "key": "draft", "label": "草稿" },
+    { "key": "sent", "label": "已发送" },
+    { "key": "to_approve", "label": "待审批" },
+    { "key": "purchase", "label": "已采购" },
+    { "key": "cancel", "label": "取消" }
+  ],
+  "navStages": true
+}

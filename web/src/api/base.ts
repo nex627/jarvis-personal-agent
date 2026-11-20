@@ -335,6 +335,80 @@ export interface PersonTaskRow {
   finished_at?: string | null;
 }
 
+// ─── 标准 CRM（61 号 · 底座独立模块，只读）────────────────────────────────
+// 数据在底座自建 crm_* 表，按 org_id 行级隔离；不接 Odoo（61 号 22:15 改口）。
+// 首版只读：只有 customers / stats / detail 三个 GET，无写端点。
+
+export interface CrmCustomer {
+  id: string;
+  name: string;
+  industry: string | null;
+  region: string | null;
+  stage: 'lead' | 'opportunity' | 'quotation' | 'won';
+  amount: number;
+  currency: string;
+  owner_id: string | null;
+  next_followup: string | null;
+  note: string | null;
+  is_test: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CrmStats {
+  ok: boolean;
+  total: number;
+  by_stage: Record<string, { count: number; amount: number } | number>;
+}
+
+export interface CrmDetail {
+  ok: boolean;
+  customer: CrmCustomer;
+  contacts: { id: string; name: string; title: string | null; phone: string | null; email: string | null }[];
+  leads: { id: string; title: string; stage: string; amount: number; created_at: string }[];
+}
+
+/** 联系人（61 号 §一·补：业务导航新增入口） */
+export interface CrmContact {
+  id: string;
+  name: string;
+  title: string | null;
+  phone: string | null;
+  email: string | null;
+  customer_id: string;
+  customer_name: string;
+}
+
+/** 商机（同上） */
+export interface CrmLead {
+  id: string;
+  title: string;
+  stage: string;
+  amount: number;
+  customer_id: string;
+  customer_name: string;
+  owner_id: string | null;
+  note: string | null;
+  created_at: string;
+}
+
+export const baseCrm = {
+  /** 客户列表（可按 stage 过滤） */
+  customers: (stage?: string) =>
+    api.get<{ ok: boolean; items: CrmCustomer[] }>(
+      `/base-sdk/v1/app/crm/customers${stage ? `?stage=${encodeURIComponent(stage)}` : ''}`,
+    ),
+  /** 阶段漏斗统计 */
+  stats: () => api.get<CrmStats>('/base-sdk/v1/app/crm/stats'),
+  /** 客户详情（联系人 + 商机） */
+  detail: (id: string) =>
+    api.get<CrmDetail>(`/base-sdk/v1/app/crm/customers/${encodeURIComponent(id)}`),
+  /** 联系人列表（带所属客户名） */
+  contacts: () => api.get<{ ok: boolean; items: CrmContact[] }>('/base-sdk/v1/app/crm/contacts'),
+  /** 商机列表（带阶段/金额/所属客户） */
+  leads: () => api.get<{ ok: boolean; items: CrmLead[] }>('/base-sdk/v1/app/crm/leads'),
+};
+
 export const baseTasks = {
   /** 派给我的（按分身汇聚） */
   mine: () =>

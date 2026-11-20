@@ -1,0 +1,37 @@
+{
+  "app": "product",
+  "version": 1,
+  "objects": {
+    "biz": {
+      "label": "产品",
+      "actions": ["read", "write", "create", "export"]
+    }
+  },
+  "roles": [
+    {
+      "key": "viewer",
+      "label": "查看者",
+      "caps": ["biz.read", "biz.export"],
+      "scope": "all"
+    },
+    {
+      "key": "operator",
+      "label": "操作员",
+      "caps": ["biz.read", "biz.write", "biz.create", "biz.export"],
+      "scope": "all"
+    },
+    {
+      "key": "owner",
+      "label": "负责人",
+      "caps": ["biz.*"],
+      "scope": "all"
+    }
+  ],
+  "defaultRole": "viewer",
+  "scopeRules": {
+    "all": {
+      "grantableBy": ["org_admin"],
+      "reason": "业务台账按组织业务域（company）隔离，全组织可读；写操作按角色 caps 收口"
+    }
+  }
+}

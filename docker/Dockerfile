@@ -33,6 +33,9 @@ COPY scripts/verify-mock.mjs ./scripts/verify-mock.mjs
 COPY scripts/seed-dev.mjs ./scripts/seed-dev.mjs
 COPY scripts/seed-console.mjs ./scripts/seed-console.mjs
 COPY base-server ./base-server
+# 智能应用工厂的视图配方（canonical，不含 Odoo 厂商字段）。
+# 缺了这条，factory.mjs 在容器里读到空配方目录，工厂端点全空 —— 别删。
+COPY recipes ./recipes
 COPY console ./console
 # 前端产物（阶段 1 的 dist）。base-server 启动时若发现 /app/web/dist 存在，
 # 就把它当主站（SPA + 路由回退），console/ 退为兜底演示壳。

@@ -1,4 +1,4 @@
-import { tenantBrandName } from '@/config/tenant';
+import { tenantBrandName, sceneBrandName } from '@/config/tenant';
 import { useState, useMemo, useEffect } from 'react';
 import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -47,6 +47,8 @@ export function UnifiedSidebar() {
 
   const user = useAuthStore((s) => s.user);
   const appearance = useAuthStore((s) => s.appearance);
+  // 智能组织场域（/chat）的品牌名覆盖为「三施智能组织」，其余场域用配置的 appName
+  const brandName = sceneBrandName(location.pathname, appearance?.appName || undefined);
   const billingEnabled = useBillingStore((s) => s.billingEnabled);
   const creditsEnabled = useCreditsStore((s) => s.status?.creditsEnabled === true);
   // 多席位：org 上下文（orgRole/orgPlan）注入导航过滤（组织管理入口/免费版海关隐藏）
@@ -323,7 +325,7 @@ export function UnifiedSidebar() {
             {appearance?.brandBannerUrl ? (
               <img
                 src={withBasePath(appearance.brandBannerUrl)}
-                alt={appearance?.appName || tenantBrandName()}
+                alt={brandName}
                 className="h-8 max-w-[5rem] object-contain object-left"
               />
             ) : (
@@ -335,14 +337,14 @@ export function UnifiedSidebar() {
                         ? withBasePath(appearance.brandIconUrl)
                         : `${import.meta.env.BASE_URL}icons/brand-mark.png`
                     }
-                    alt={appearance?.appName || tenantBrandName()}
+                    alt={brandName}
                     className="w-full h-full object-cover"
                   />
                 </div>
                 <span className="min-w-0 flex flex-col leading-tight">
                   {/* 133px 窄栏：15px 会被 ERP 按钮挤到截断，收到 12px（4 字 ≈ 48px） */}
                   <span className="truncate text-[12px] font-semibold font-[system-ui,-apple-system,'Segoe_UI',sans-serif] tracking-[0.02em] text-navy-900 select-none">
-                    {appearance?.appName || tenantBrandName()}
+                    {brandName}
                   </span>
                   <span className="mt-0.5 text-[9px] font-medium tracking-[0.04em] text-muted-foreground select-none">
                     V1.2

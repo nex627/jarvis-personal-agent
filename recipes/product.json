@@ -1,0 +1,34 @@
+{
+  "id": "product",
+  "meta": {
+    "title": "产品管理",
+    "icon": "package",
+    "origin": "odoo",
+    "description": "产品目录与价格分布",
+    "productId": "prod_sszz_odoo"
+  },
+  "caps": ["biz.product.read"],
+  "nav": [
+    {
+      "group": "业务层",
+      "items": [
+        { "key": "list", "label": "产品列表", "view": "list" },
+        { "key": "funnel", "label": "分类分布", "view": "funnel" }
+      ]
+    }
+  ],
+  "fields": [
+    { "key": "name", "label": "产品", "type": "text", "primary": true, "writable": true, "searchable": true, "creatable": true, "required": true },
+    { "key": "code", "label": "编码", "type": "text", "searchable": true, "writable": true, "creatable": true },
+    { "key": "category", "label": "分类", "type": "text", "searchable": true },
+    { "key": "price", "label": "售价", "type": "money", "writable": true, "creatable": true },
+    { "key": "cost", "label": "成本价", "type": "money" },
+    { "key": "uom", "label": "单位", "type": "text" },
+    { "key": "active", "label": "启用", "type": "text" }
+  ],
+  "views": {
+    "list": { "type": "list", "fields": ["name", "code", "category", "price", "uom"] },
+    "funnel": { "type": "funnel", "groupBy": "category", "measure": "price" },
+    "detail": { "type": "detail", "fields": ["name", "code", "category", "price", "cost", "uom", "active"] }
+  }
+}

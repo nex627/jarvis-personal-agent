@@ -6,6 +6,7 @@ import {
   createHashRouter,
   createRoutesFromElements,
   useLocation,
+  useParams,
 } from 'react-router-dom';
 import { lazy, Suspense, type ReactNode } from 'react';
 import { AuthGuard } from './components/auth/AuthGuard';
@@ -124,9 +125,6 @@ const OrgsAdminPage = lazy(() => import('./pages/OrgsAdminPage'));
 // 三施智能管理后台 · 业务层（新建，接底座 /admin/v1 + /base-sdk/v1）
 const AdminOrgsPage = lazy(() => import('./pages/admin/AdminOrgsPage'));
 const AdminAccountsPage = lazy(() => import('./pages/admin/AdminAccountsPage'));
-const AdminPermissionsPage = lazy(
-  () => import('./pages/admin/AdminPermissionsPage'),
-);
 const AdminCreditsPage = lazy(() => import('./pages/admin/AdminCreditsPage'));
 const AdminAgentsPage = lazy(() => import('./pages/admin/AdminAgentsPage'));
 const AdminDispatchPage = lazy(() => import('./pages/admin/AdminDispatchPage'));
@@ -136,9 +134,24 @@ const AdminCollabPage = lazy(() => import('./pages/admin/AdminCollabPage'));
 const HandoffPage = lazy(() =>
   import('./pages/HandoffPage').then((m) => ({ default: m.HandoffPage })),
 );
-// 组织管理（前台 · 组织管理员视角）。页面复用 admin/*，但挂在用户端壳里，
-// 用前台会话调 /admin/v1 —— 组织管理员不需要第二个账号。
-const OrgHomePage = lazy(() => import('./pages/org/OrgHomePage'));
+// 智能应用：一个公司工作台里的台里多应用（Odoo / CRM / 营销 / 视频）。
+const AppsPage = lazy(() => import('./pages/AppsPage'));
+// 智能ERP 模块导航（92 号）：origin=odoo 的配方在列表上合并成一个应用，模块在这一页里开。
+// 注意与下面的 `pages/ErpPage`（/erp，走 /api/erp/* 的另一套数据）区分，两者不是同一件事。
+const SmartErpPage = lazy(() => import('./pages/erp/SmartErpPage'));
+// 智能应用形态演示：图片工坊（应用自己的界面：工作台/智能体/自动化 + 自定义内容）。
+// 全屏接管，不套 AppLayout 全局侧栏（59 §十五）。
+const ImageAppPage = lazy(() => import('./pages/ImageAppPage'));
+// 智能应用形态演示：CRM 客户管理（从 Odoo 拆出的模块，59 §十六）。
+const CrmAppPage = lazy(() => import('./pages/CrmAppPage'));
+// 通用智能应用工厂入口：任何有配方的 Odoo 模块都能通过 /app/f/:appKey 打开，前端零改动。
+const GenericAppPage = lazy(() => import('./factory/GenericAppPage'));
+// 智能ERP 的模块页（92 号 §九′）：模块挂在 /apps/erp/:appKey 下，左栏内切模块，不跳出去。
+const ErpModulePage = lazy(() => import('./pages/erp/ErpModulePage'));
+// 智能业务 · 纯业务页（docs/101）：主导航「智能业务」里的模块走这里，不套应用外壳。
+const BusinessPage = lazy(() => import('./factory/BusinessPage'));
+// 我的组织（前台 · 所有人）；组织管理的 6 个页面已收进设置页，
+// 由 SettingsPage 自己 lazy 加载，这里不再声明。
 const MyOrgsPage = lazy(() => import('./pages/org/MyOrgsPage'));
 
 // 三施智能 · 平台管理后台（独立账号 / 独立登录口 / 独立外壳）。
@@ -158,6 +171,9 @@ const ConsoleServicesPage = lazy(
 );
 const ConsoleAppReviewsPage = lazy(
   () => import('./pages/console/ConsoleAppReviewsPage'),
+);
+const ConsoleAppMarketPage = lazy(
+  () => import('./pages/console/ConsoleAppMarketPage'),
 );
 const ConsoleLayout = lazy(() =>
   import('./components/console/ConsoleLayout').then((m) => ({
@@ -319,6 +335,12 @@ function lazyShell(element: ReactNode) {
   return <Suspense fallback={<ShellFallback />}>{element}</Suspense>;
 }
 
+// 工厂通用应用入口：appKey 来自 URL，新增模块不需要改这里（T3 零代码验证点）。
+function FactoryAppRoute() {
+  const { appKey = 'crm' } = useParams();
+  return <GenericAppPage appKey={appKey} />;
+}
+
 const appRoutes = createRoutesFromElements(
   <>
     {/* Public Routes */}
@@ -356,6 +378,7 @@ const appRoutes = createRoutesFromElements(
       <Route path="capabilities" element={lazyShell(<ConsoleCapabilitiesPage />)} />
       <Route path="services" element={lazyShell(<ConsoleServicesPage />)} />
       <Route path="reviews" element={lazyShell(<ConsoleAppReviewsPage />)} />
+      <Route path="market" element={lazyShell(<ConsoleAppMarketPage />)} />
       <Route path="accounts" element={lazyShell(<AdminAccountsPage />)} />
       <Route path="credits" element={lazyShell(<AdminCreditsPage />)} />
       <Route path="agents" element={lazyShell(<AdminAgentsPage />)} />
@@ -364,6 +387,16 @@ const appRoutes = createRoutesFromElements(
 
     {/* 旧链接兜底：以前 /admin/xxx 是前台里的管理页，现在整体搬到 /console/xxx */}
     <Route path="/admin/*" element={<AdminLegacyRedirect />} />
+
+    {/* 智能应用形态演示：应用自己的全屏界面（左边工作台/智能体/自动化 + 右边自定义内容）。
+        单独挂在 AuthGuard 下、不套 AppLayout —— 因为"左边导航"是应用自己的三项，
+        套上底座全局侧栏就变成两层导航，语义错了（59 §十五）。 */}
+    <Route path="/app/image" element={<AuthGuard>{lazyShell(<ImageAppPage />)}</AuthGuard>} />
+    <Route path="/app/crm" element={<AuthGuard>{lazyShell(<CrmAppPage />)}</AuthGuard>} />
+    <Route path="/app/f/:appKey" element={<AuthGuard>{lazyShell(<FactoryAppRoute />)}</AuthGuard>} />
+    {/* /workbench 是外壳里"返回工作台"的落点（70 号）。工作台实际由 /chat 承载，
+        这里只做语义别名：应用返回不该丢组织上下文（组织在 localStorage + X-Base-Org，不在 URL）。 */}
+    <Route path="/workbench" element={<Navigate to="/chat" replace />} />
 
     {/* Protected Routes with Layout */}
     <Route element={<AuthGuard>{lazyShell(<AppLayout />)}</AuthGuard>}>
@@ -506,6 +539,16 @@ const appRoutes = createRoutesFromElements(
           那条链唯一的可视面 —— /collab 看的是智能体群聊讨论，/todo-center 看的是
           本地 store，两者都不读 tasks 表。 */}
       <Route path="/handoff" element={lazyShell(<HandoffPage />)} />
+      {/* 智能应用：台里的 Odoo / CRM / 营销 / 视频，共用底座身份与智能层。 */}
+      <Route path="/apps" element={lazyShell(<AppsPage />)} />
+      <Route path="/apps/erp" element={lazyShell(<SmartErpPage />)} />
+      {/* 模块页留在 ERP 命名空间内：切模块只换末段，URL 与外壳都不离开这个应用。
+          /app/f/:appKey 仍保留（老链接兜底），但不再是任何入口的目标。 */}
+      <Route path="/apps/erp/:appKey" element={lazyShell(<ErpModulePage />)} />
+
+      {/* 智能业务（docs/101）：Odoo 模块的主入口，主导航「智能业务」点进来。
+          纯业务页，不套应用外壳；/apps/erp/:appKey 旧路径保留兼容不 404。 */}
+      <Route path="/biz/:appKey" element={lazyShell(<BusinessPage />)} />
 
       {/* 我的组织（前台 · 所有人）────────────────────────────────────────
           2026-11-14 第三轮：组织像群组。建组、加入、切组、看成员，谁都能用，
@@ -513,42 +556,30 @@ const appRoutes = createRoutesFromElements(
           下面是「组织管理」，只对当前所在组织的 owner/admin 出现。 */}
       <Route path="/orgs" element={lazyShell(<MyOrgsPage />)} />
 
-      {/* ── 组织管理（前台 · 当前组织的 owner/admin）──────────────────────
-          判据不是「这个人是谁」，而是「他在当前这个组里是什么角色」：
-          服务端按 X-Base-Org 重算角色，前端 AuthGuard 只做入口的粗筛。 */}
+      {/* ── 组织管理（2026-11-20 收进「设置」）────────────────────────────
+          页面组件已搬到 SettingsPage 的「组织管理」分组直接渲染。
+          这些旧路径只做跳转，保证：① 老书签不 404；② 页面内原有的
+          <Link to="/org/accounts"> 等链接会落回设置页对应 tab，不会跳出去。 */}
+      <Route path="/org" element={<Navigate to="/settings?tab=org-overview" replace />} />
       <Route
-        path="/org"
-        element={
-          <AuthGuard requireAdmin>{lazyShell(<OrgHomePage />)}</AuthGuard>
-        }
+        path="/org/connected-apps"
+        element={<Navigate to="/settings?tab=org-apps" replace />}
       />
       <Route
         path="/org/accounts"
-        element={
-          <AuthGuard requireAdmin>
-            {lazyShell(<AdminAccountsPage />)}
-          </AuthGuard>
-        }
+        element={<Navigate to="/settings?tab=org-accounts" replace />}
       />
       <Route
         path="/org/permissions"
-        element={
-          <AuthGuard requireAdmin>
-            {lazyShell(<AdminPermissionsPage />)}
-          </AuthGuard>
-        }
+        element={<Navigate to="/settings?tab=org-permissions" replace />}
       />
       <Route
         path="/org/credits"
-        element={
-          <AuthGuard requireAdmin>{lazyShell(<AdminCreditsPage />)}</AuthGuard>
-        }
+        element={<Navigate to="/settings?tab=org-credits" replace />}
       />
       <Route
         path="/org/agents"
-        element={
-          <AuthGuard requireAdmin>{lazyShell(<AdminAgentsPage />)}</AuthGuard>
-        }
+        element={<Navigate to="/settings?tab=org-agents" replace />}
       />
       <Route
         path="/org/dispatch"

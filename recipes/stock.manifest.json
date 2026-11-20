@@ -1,0 +1,25 @@
+{
+  "app": "stock",
+  "version": "1.0.0",
+  "locale": "zh-CN",
+  "connector": "odoo",
+  "needs": {
+    "caps": ["biz.stock.read", "biz.stock.write"],
+    "odooModels": ["stock.quant", "stock.picking"],
+    "fields": [
+      "product_id",
+      "location_id",
+      "quantity",
+      "reserved_quantity",
+      "name",
+      "picking_type_id",
+      "partner_id",
+      "state",
+      "scheduled_date",
+      "origin",
+      "write_date"
+    ]
+  },
+  "cost": { "unit": "query", "points": 1 },
+  "support": { "owner": "biz-ops", "contact": "biz-ops@sanshi.local" }
+}

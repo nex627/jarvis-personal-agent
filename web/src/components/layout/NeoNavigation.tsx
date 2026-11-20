@@ -1,5 +1,7 @@
 import { NavLink, useLocation } from 'react-router-dom';
 import { flatItems, groupBySection } from './nav-items';
+import { isErpOrigin, useFactoryApps } from '@/hooks/useFactoryApps';
+import { resolveAppIcon } from '@/lib/app-icon';
 
 interface NavItemLike {
   path: string;
@@ -31,10 +33,12 @@ const sections: NavItemLike[] = buildFlatSections();
 /**
  * Neo 风格左侧主导航（按分区渲染）。
  *
- * 分区（2026-11-14 重新规划）：
- *   · 置顶直达：AI工作台 / 待办中心（无标题）
- *   · 智能层：自动化 / 智能体 / 智能体管理（原版能力 + 其管理面）
- *   · 业务管理：组织管理 / 账号管理 / 权限 / 积分管理
+ * 分区顺序（docs/101，2026-11-20 定）：
+ *   · 智能工作台：对话 / 待办中心 / 自动化 / 智能体（一个人干活的入口）
+ *   · 智能业务：已上架的 odoo 模块（动态读配方，上架即出现）→ /biz/:appKey
+ *   · 智能应用：按文档对接的独立应用（apps 表）
+ * 「智能业务」夹在「智能工作台」与「智能应用」之间；组织管理 6 项已收进「设置」页；
+ * 派活标为测试功能，两者都不进主导航。
  * 「设置」不在主导航内，由侧栏底部紧邻用户卡的入口提供。
  *
  * @param props.billingEnabled 是否开启计费（未开启时隐藏 requiresBilling 条目）
@@ -67,7 +71,29 @@ export function NeoNavigation({
     pathname.startsWith(path),
   );
 
-  const visible = sections.filter(
+  /**
+   * 「智能业务」分区（docs/101）：动态读取已上架的 odoo 配方，
+   * 上架一个模块 → 主导航自动多一项，前端零改动。只在 origin=odoo +
+   * published + recipe_exists 时列出，与 ErpModulePage 的模块口径一致。
+   * 图标取配方 meta.icon（registry 里已带下来），不再统一用 Building2。
+   */
+  const { rows, origins } = useFactoryApps();
+  const bizItems: NavItemLike[] = rows
+    .filter((r) => isErpOrigin(origins[r.app_key]) && r.status === 'published' && r.recipe_exists)
+    .map((r) => ({
+      path: `/biz/${encodeURIComponent(r.app_key)}`,
+      label: r.title,
+      icon: resolveAppIcon(r.icon),
+      section: '智能业务',
+    }));
+
+  // 顺序（docs/101）：智能工作台 → 智能业务 → 智能应用。
+  // 插在「智能应用」首项之前；groupBySection 按连续 section 切块，无需重排其它项。
+  const appIndex = sections.findIndex((s) => s.section === '智能应用');
+  const all = appIndex >= 0
+    ? [...sections.slice(0, appIndex), ...bizItems, ...sections.slice(appIndex)]
+    : [...sections, ...bizItems];
+  const visible = all.filter(
     (item) =>
       (!item.adminOnly || isAdmin) &&
       (!item.requiresBilling || billingEnabled) &&
@@ -85,6 +111,7 @@ export function NeoNavigation({
             <NavLink
               key={path}
               to={path}
+              end={path.startsWith('/biz/')}
               className={({ isActive }) =>
                 `neo-nav-link${
                   isActive || (path === '/digital-staff' && digitalActive) ? ' is-active' : ''

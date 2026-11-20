@@ -184,6 +184,13 @@ export type SettingsTab =
   | 'capabilities'
   | 'credits-admin'
   | 'orgs-admin'
+  // 组织管理（2026-11-20：从主导航「组织管理」分组收进设置）
+  | 'org-overview'
+  | 'org-accounts'
+  | 'org-agents'
+  | 'org-credits'
+  | 'org-apps'
+  | 'org-permissions'
 ;
 
 export function getErrorMessage(err: unknown, fallback: string): string {

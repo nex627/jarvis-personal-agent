@@ -1,0 +1,37 @@
+{
+  "app": "sale",
+  "version": 1,
+  "objects": {
+    "order": {
+      "label": "销售订单",
+      "actions": ["read", "write", "export"]
+    }
+  },
+  "roles": [
+    {
+      "key": "sales",
+      "label": "销售",
+      "caps": ["order.read"],
+      "scope": "self"
+    },
+    {
+      "key": "manager",
+      "label": "销售经理",
+      "caps": ["order.read", "order.write"],
+      "scope": "team"
+    },
+    {
+      "key": "owner",
+      "label": "负责人",
+      "caps": ["order.*"],
+      "scope": "all"
+    }
+  ],
+  "defaultRole": "sales",
+  "scopeRules": {
+    "all": {
+      "grantableBy": ["org_admin"],
+      "reason": "可见全组织订单，必须由组织管理员显式授予"
+    }
+  }
+}

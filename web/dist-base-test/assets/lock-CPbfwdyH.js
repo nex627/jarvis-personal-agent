@@ -1,0 +1,6 @@
+import{r,j as e,I as x,X as h,U as g,m as j}from"./index-CwT9KhhM.js";import{S as y}from"./search-Bmy11Lhq.js";function k({value:s,onChange:n,placeholder:c="搜索...",ariaLabel:l,debounce:i=300,className:m,autoFocus:d}){const[u,o]=r.useState(s),t=r.useRef(void 0);r.useEffect(()=>{o(s)},[s]);const f=a=>{o(a),clearTimeout(t.current),t.current=setTimeout(()=>n(a),i)},p=()=>{o(""),clearTimeout(t.current),n("")};return r.useEffect(()=>()=>clearTimeout(t.current),[]),e.jsxs("div",{className:g("relative",m),children:[e.jsx(y,{className:"absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none"}),e.jsx(x,{value:u,onChange:a=>f(a.target.value),placeholder:c,"aria-label":l??c,className:"pl-9 pr-8",autoFocus:d}),u&&e.jsx("button",{type:"button",onClick:p,"aria-label":"清空搜索",className:"absolute right-2 top-1/2 -translate-y-1/2 p-0.5 rounded-sm text-muted-foreground hover:text-foreground transition-colors",children:e.jsx(h,{className:"size-3.5"})})]})}/**
+ * @license lucide-react v0.400.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */const L=j("Lock",[["rect",{width:"18",height:"11",x:"3",y:"11",rx:"2",ry:"2",key:"1w4ew1"}],["path",{d:"M7 11V7a5 5 0 0 1 10 0v4",key:"fwvmzm"}]]);export{L,k as S};

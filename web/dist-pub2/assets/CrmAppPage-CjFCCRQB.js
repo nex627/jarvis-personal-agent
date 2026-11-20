@@ -1,0 +1,1 @@
+import{j as r}from"./index-xLs1VIUY.js";import p from"./GenericAppPage-C1BQroW6.js";import"./clipboard-list-aXEqRb4J.js";import"./refresh-cw-DtUomtzV.js";import"./target-CmZkjV5q.js";function a(){return r.jsx(p,{appKey:"crm"})}export{a as default};

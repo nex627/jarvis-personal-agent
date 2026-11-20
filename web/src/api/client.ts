@@ -5,6 +5,10 @@ const REQUEST_TIMEOUT_MS = 8000;
 export interface ApiError {
   status: number;
   message: string;
+  /** 机器可读的错误码（后端统一 envelope 的 error.code，如 STALE_ROW / RATE_LIMITED） */
+  code?: string;
+  /** 限流时后端回的 Retry-After 秒数 */
+  retryAfter?: number;
   body?: Record<string, unknown>;
 }
 
@@ -78,11 +82,24 @@ export async function apiFetch<T>(
           replaceInApp('/settings');
         }
       }
-      throw {
-        status: res.status,
-        message: body.error || res.statusText,
-        body,
-      } as ApiError;
+      // 两种错误形状并存：
+      //   老接口 { ok:false, code, reason }（reason 是人读的）
+      //   工厂新 envelope { error:{ code, message, retryable, trace_id } }
+      // 早年这里直接把 body.error 当字符串用，遇到对象会变成 "[object Object]"，
+      // 所以集中在这里收敛一次，页面只管 e.message / e.code。
+      const raw = body as { error?: unknown; code?: unknown; reason?: unknown };
+      const errObj = raw.error && typeof raw.error === 'object' ? (raw.error as Record<string, unknown>) : null;
+      const message =
+        (typeof raw.error === 'string' && raw.error) ||
+        (errObj && typeof errObj.message === 'string' && errObj.message) ||
+        (typeof raw.reason === 'string' && raw.reason) ||
+        res.statusText;
+      const code =
+        (errObj && typeof errObj.code === 'string' && errObj.code) ||
+        (typeof raw.code === 'string' && raw.code) ||
+        undefined;
+      const retryAfter = Number(res.headers.get('retry-after')) || undefined;
+      throw { status: res.status, message, code, retryAfter, body } as ApiError;
     }
     if (res.status === 204) return undefined as T;
     // 路径写错时（如漏掉 /api 前缀）会命中 SPA 兜底返回 200 HTML，

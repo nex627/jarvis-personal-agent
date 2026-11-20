@@ -1,0 +1,67 @@
+{
+  "appKey": "stock",
+  "vendor": "odoo",
+  "model": "stock.quant",
+  "domain": [],
+  "limit": 200,
+  "order": "product_id asc",
+  "fields": {
+    "product": { "path": "product_id", "type": "text", "m2o": true },
+    "location": { "path": "location_id", "type": "text", "m2o": true },
+    "qty": { "path": "quantity", "type": "number" },
+    "reserved": { "path": "reserved_quantity", "type": "number" }
+  },
+  "scope": {
+    "object": "biz",
+    "company": { "field": "company_id" }
+  },
+  "views": {
+    "quant": {
+      "model": "stock.quant",
+      "domain": [["quantity", ">", 0]],
+      "limit": 200,
+      "order": "product_id asc",
+      "fields": {
+        "product": { "path": "product_id", "type": "text", "m2o": true },
+        "location": { "path": "location_id", "type": "text", "m2o": true },
+        "qty": { "path": "quantity", "type": "number" },
+        "reserved": { "path": "reserved_quantity", "type": "number" }
+      },
+      "scope": {
+        "object": "biz",
+        "company": { "field": "company_id" }
+      }
+    },
+    "picking": {
+      "model": "stock.picking",
+      "domain": [],
+      "limit": 200,
+      "order": "write_date desc",
+      "fields": {
+        "name": { "path": "name", "type": "text" },
+        "type": { "path": "picking_type_id", "type": "text", "m2o": true },
+        "partner": { "path": "partner_id", "type": "text", "m2o": true },
+        "stage": { "path": "state", "type": "stage", "map": { "draft": "draft", "waiting": "waiting", "confirmed": "confirmed", "assigned": "assigned", "done": "done", "cancel": "cancel" } },
+        "scheduled": { "path": "scheduled_date", "type": "date" },
+        "origin": { "path": "origin", "type": "text" }
+      },
+      "write": {
+        "stage": { "path": "state", "type": "stage", "reverse": { "draft": "draft", "waiting": "waiting", "confirmed": "confirmed", "assigned": "assigned", "done": "done", "cancel": "cancel" } },
+        "scheduled": { "path": "scheduled_date", "type": "date" }
+      },
+      "stages": [
+        { "key": "draft", "label": "草稿" },
+        { "key": "waiting", "label": "等待" },
+        { "key": "confirmed", "label": "确认" },
+        { "key": "assigned", "label": "分配" },
+        { "key": "done", "label": "完成" },
+        { "key": "cancel", "label": "取消" }
+      ],
+      "scope": {
+        "object": "biz",
+        "owner": { "path": "user_id" },
+        "company": { "field": "company_id" }
+      }
+    }
+  }
+}

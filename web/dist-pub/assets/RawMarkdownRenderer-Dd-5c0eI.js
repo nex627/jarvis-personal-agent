@@ -1,0 +1,1 @@
+import{r as e,j as o}from"./index-79xtH5Dv.js";import{M as m,r as s,a as t}from"./MarkdownRenderer-Dh-BX9m2.js";import{r as n,a as i,m as p}from"./markdownSanitizeSchema-DaIDJHgQ.js";import"./copy-aN-yTa-S.js";import"./index-DeDBUWPH.js";function c(r){const a=e.useMemo(()=>[n,[i,p]],[]);return o.jsx(m,{...r,remarkPlugins:[s,t],rehypePlugins:a})}export{c as RawMarkdownRenderer};

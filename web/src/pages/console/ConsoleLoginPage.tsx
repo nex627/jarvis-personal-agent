@@ -32,7 +32,7 @@ export default function ConsoleLoginPage() {
   }, [check]);
 
   useEffect(() => {
-    document.title = '三施智能 · 管理后台';
+    document.title = '三施智能平台';
   }, []);
 
   const submit = async (e: FormEvent) => {
@@ -86,7 +86,7 @@ export default function ConsoleLoginPage() {
 
           <h1 className="text-[32px] font-semibold leading-tight text-white sm:text-[38px]">
             三施智能
-            <span className="block text-slate-400">管理后台</span>
+            <span className="block text-slate-400">智能平台</span>
           </h1>
 
           <p className="mt-5 max-w-md text-[14px] leading-relaxed text-slate-400">
@@ -177,7 +177,7 @@ export default function ConsoleLoginPage() {
                   className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#0e7490] py-2.5 text-[13px] font-medium text-white transition hover:bg-[#0b5d73] disabled:opacity-60"
                 >
                   {loading && <Loader2 className="size-4 animate-spin" />}
-                  {loading ? '登录中…' : '进入管理后台'}
+                  {loading ? '登录中…' : '进入智能平台'}
                 </button>
               </form>
 

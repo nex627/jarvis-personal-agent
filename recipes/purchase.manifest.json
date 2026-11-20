@@ -1,0 +1,22 @@
+{
+  "app": "purchase",
+  "version": "1.0.0",
+  "locale": "zh-CN",
+  "connector": "odoo",
+  "needs": {
+    "caps": ["biz.purchase.read", "biz.purchase.write"],
+    "odooModels": ["purchase.order"],
+    "fields": [
+      "name",
+      "partner_id",
+      "state",
+      "amount_total",
+      "date_order",
+      "date_planned",
+      "user_id",
+      "write_date"
+    ]
+  },
+  "cost": { "unit": "query", "points": 1 },
+  "support": { "owner": "biz-ops", "contact": "biz-ops@sanshi.local" }
+}

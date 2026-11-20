@@ -1,0 +1,23 @@
+{
+  "app": "project",
+  "version": "1.0.0",
+  "locale": "zh-CN",
+  "connector": "odoo",
+  "needs": {
+    "caps": ["biz.project.read"],
+    "odooModels": ["project.project", "project.task"],
+    "fields": [
+      "name",
+      "user_id",
+      "task_count",
+      "date_start",
+      "project_id",
+      "stage_id",
+      "date_deadline",
+      "user_ids",
+      "write_date"
+    ]
+  },
+  "cost": { "unit": "query", "points": 1 },
+  "support": { "owner": "biz-ops", "contact": "biz-ops@sanshi.local" }
+}

@@ -1,0 +1,1 @@
+function r(e){return`${e.pathname}${e.search??""}${e.hash??""}`}function c(){let e=null,a=0;return{allowNext(n){const t=++a;return e={key:r(n),token:t},t},cancelAllowance(n){(e==null?void 0:e.token)===n&&(e=null)},shouldBlock(n,t,o){const s=r(t),u=r(o);return s===u?!1:(e==null?void 0:e.key)===u?(e=null,!1):n}}}export{c};

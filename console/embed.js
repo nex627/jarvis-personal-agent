@@ -61,6 +61,36 @@
       });
   }
 
+  // 入站调用（应用 → 智能层）用 POST。与 call() 共用错误归一化，只是方法/body 不同。
+  // 58 §4.1.1：POST /sdk/v1/embed/agent/:id/invoke，票据即身份，不依赖 cookie。
+  function callPost(path, token, body) {
+    return fetch(API + path, {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      credentials: 'omit',
+      body: JSON.stringify(body || {}),
+    })
+      .then(function (res) {
+        return res.json().catch(function () {
+          return { ok: false, code: 'bad_response' };
+        }).then(function (data) {
+          if (!res.ok || data.ok === false) {
+            var err = new Error(data.reason || data.code || ('http_' + res.status));
+            err.code = data.code || ('http_' + res.status);
+            err.status = res.status;
+            throw err;
+          }
+          return data;
+        });
+      })
+      .catch(function (e) {
+        if (e.code) throw e;
+        var err = new Error('连不上底座：' + (e && e.message ? e.message : e));
+        err.code = 'base_unavailable';
+        throw err;
+      });
+  }
+
   // ---------------------------------------------------------------- 样式
   // 全部走 :host 变量，宿主可以覆盖 --weave-accent 等换成自己的品牌色。
   // 用变量而不是主题类，是因为 Shadow DOM 里的选择器不外泄、外面的也不进来。
@@ -446,11 +476,93 @@
     };
   })();
 
+  // ---------------------------------------------------------------- <weave-invoke>
+  // 真正「应用调智能层」的组件（58 §4.1.1）。与 <weave-agent> 的区别：
+  //   · weave-agent 只是收集输入、抛 weave:ask 事件，由宿主决定怎么处理（只读壳）；
+  //   · weave-invoke 直接 POST 到 invoke 端点，真的让平台智能体干活并显示结果。
+  // 用法：<weave-invoke data-token="…" data-agent="agent_video" placeholder="说点什么"></weave-invoke>
+  var InvokeEl = (function () {
+    var Base = baseClass('weave-invoke');
+    return class extends Base {
+      static get observedAttributes() { return ['data-token', 'data-agent', 'placeholder']; }
+
+      connectedCallback() { this.ready(); }
+      attributeChangedCallback() { if (this._state) this.ready(); }
+
+      ready() {
+        var self = this, token = tokenOf(this);
+        var agent = this.getAttribute('data-agent');
+        if (!token) { this.fail({ code: 'unauthenticated', message: '缺少 data-token' }); return; }
+        if (!agent) { this.fail({ code: 'missing_agent', message: '缺少 data-agent' }); return; }
+        this._token = token; this._agent = agent;
+        this._state = 'ready';
+        this.render();
+      }
+
+      render(result) {
+        var self = this;
+        var ph = this.getAttribute('placeholder') || '说点什么，交给智能体';
+        var extra = [
+          '.iv{padding:12px 14px;border-bottom:1px solid var(--weave-line)}',
+          '.iv h4{margin:0 0 3px;font-size:13px}',
+          '.iv p{margin:0;font-size:11px;color:var(--weave-muted)}',
+          '.frm{display:flex;gap:8px;padding:12px 14px}',
+          '.frm input{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--weave-line);',
+          '  border-radius:8px;background:var(--weave-bg);color:var(--weave-fg);font-size:12px;outline:none}',
+          '.frm input:focus{border-color:var(--weave-accent)}',
+          '.frm button{padding:8px 14px;border:0;border-radius:8px;background:var(--weave-accent);',
+          '  color:#fff;font-size:12px;cursor:pointer}',
+          '.frm button:disabled{opacity:.5;cursor:default}',
+          '.out{padding:12px 14px;font-size:12px;white-space:pre-wrap;word-break:break-word}',
+          '.out pre{margin:6px 0 0;padding:10px;background:var(--weave-bg);border:1px solid var(--weave-line);',
+          '  border-radius:8px;font-size:11px;overflow:auto;max-height:220px}',
+          '.meta{font-size:11px;color:var(--weave-muted);margin-top:6px}',
+        ].join('\n');
+        var outHtml = '';
+        if (result) {
+          var txt = result.output && result.output.result
+            ? (typeof result.output.result === 'string' ? result.output.result : JSON.stringify(result.output.result, null, 2))
+            : JSON.stringify(result, null, 2);
+          var out = result.output || {};
+          var usage = result.usage || {};
+          outHtml = '<div class="out"><b>智能体返回</b><pre>' + esc(txt) + '</pre>' +
+            '<div class="meta">' + esc(out.agent || this._agent) + ' · ' +
+            esc(out.model || '') + ' · ' +
+            esc(usage.tokens == null ? '' : usage.tokens) + ' tokens' +
+            (result.duplicate ? ' · 幂等命中' : '') + '</div></div>';
+        }
+        this.paint(
+          '<div class="wrap">' +
+            '<div class="iv"><h4>调用智能层</h4><p>当前智能体：<code>' + esc(this._agent) + '</code></p></div>' +
+            '<form class="frm"><input type="text" placeholder="' + esc(ph) + '" />' +
+            '<button type="submit">调用</button></form>' + outHtml +
+          '</div>', extra);
+        var form = this._root.querySelector('.frm');
+        var btn = form.querySelector('button');
+        form.addEventListener('submit', function (ev) {
+          ev.preventDefault();
+          var input = form.querySelector('input');
+          var text = String(input.value || '').trim();
+          if (!text) return;
+          btn.disabled = true; btn.textContent = '调用中…';
+          callPost('/agent/' + encodeURIComponent(self._agent) + '/invoke', self._token, {
+            input: { text: text },
+          })
+            .then(function (d) { self.render(d); self.emit('weave:invoke', d); })
+            .catch(function (e) { self.fail(e); })
+            .finally(function () { btn.disabled = false; btn.textContent = '调用'; });
+        });
+        if (result) this.emit('weave:ready', { agent: this._agent });
+      }
+    };
+  })();
+
   // ---------------------------------------------------------------- 注册
   if (!window.customElements.get('weave-todo')) window.customElements.define('weave-todo', TodoEl);
   if (!window.customElements.get('weave-stat')) window.customElements.define('weave-stat', StatEl);
   if (!window.customElements.get('weave-workbench')) window.customElements.define('weave-workbench', WorkbenchEl);
   if (!window.customElements.get('weave-agent')) window.customElements.define('weave-agent', AgentEl);
+  if (!window.customElements.get('weave-invoke')) window.customElements.define('weave-invoke', InvokeEl);
 
   /**
    * 命令式入口。适合宿主已经有 DOM 结构、不想写自定义标签的场景：
@@ -463,10 +575,11 @@
       var host = typeof target === 'string' ? document.querySelector(target) : target;
       if (!host) return null;
       var o = opts || {};
-      var tags = ['weave-todo', 'weave-stat', 'weave-workbench', 'weave-agent'];
+      var tags = ['weave-todo', 'weave-stat', 'weave-workbench', 'weave-agent', 'weave-invoke'];
       var tag = tags.indexOf(o.component) >= 0 ? o.component : 'weave-todo';
       var el = document.createElement(tag);
       if (o.token) el.setAttribute('data-token', o.token);
+      if (o.agent) el.setAttribute('data-agent', o.agent);
       if (o.limit) el.setAttribute('limit', String(o.limit));
       if (o.title) el.setAttribute('title', o.title);
       if (o.placeholder) el.setAttribute('placeholder', o.placeholder);

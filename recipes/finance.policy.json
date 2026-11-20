@@ -1,0 +1,37 @@
+{
+  "app": "finance",
+  "version": 1,
+  "objects": {
+    "biz": {
+      "label": "财务业务",
+      "actions": ["read", "write", "advance", "export"]
+    }
+  },
+  "roles": [
+    {
+      "key": "viewer",
+      "label": "查看者",
+      "caps": ["biz.read", "biz.export"],
+      "scope": "all"
+    },
+    {
+      "key": "operator",
+      "label": "操作员",
+      "caps": ["biz.read", "biz.write", "biz.advance", "biz.export"],
+      "scope": "all"
+    },
+    {
+      "key": "owner",
+      "label": "负责人",
+      "caps": ["biz.*"],
+      "scope": "all"
+    }
+  ],
+  "defaultRole": "viewer",
+  "scopeRules": {
+    "all": {
+      "grantableBy": ["org_admin"],
+      "reason": "财务按组织业务域（company）隔离；阶段推进走 advance 单独授权（二期做视图级权限差异化）"
+    }
+  }
+}

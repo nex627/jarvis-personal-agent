@@ -1,9 +1,12 @@
 /**
- * 三施智能管理后台 · 权限（业务层）。
+ * 三施智能管理后台 · 权限。
  *
- * 静态口径页：角色分权矩阵 + 资源四档可见性。
- * 权限模型的唯一实现仍在底座（requireUser + role + visibility），
- * 这里只做「让人看得懂」的呈现，不承载授权逻辑。
+ * 第一块是**应用角色**（真能操作的）：谁在哪个应用里是什么角色、看多大范围。
+ * 身份对应（底座用户 ↔ 业务系统账号）不在这里 —— 系统按邮箱自动完成，
+ * 页面只显示"已就绪 / 缺邮箱"，不提供账号选择器（66 号 §14.0）。
+ *
+ * 后两块是**口径说明**：平台角色分权与资源四档可见性。权限模型的实现仍在底座
+ * （requireUser + role + visibility），这一页不承载那边的授权逻辑。
  */
 
 import { PageShell } from '@/components/layout/PageShell';
@@ -13,6 +16,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { AppRolePanel } from '@/components/org/AppRolePanel';
 
 const ROLES = ['admin', 'member', 'viewer'] as const;
 
@@ -39,9 +43,18 @@ export default function AdminPermissionsPage() {
   return (
     <PageShell
       title="权限"
-      subtitle="角色分权 + 资源四档可见性；两者正交，可见性在资源注册时一次性定下"
+      subtitle="给成员分配应用角色与数据范围；身份对应由系统按邮箱自动完成，不需要人工指定账号"
     >
       <div className="space-y-4">
+        <Card>
+          <CardHeader>
+            <CardTitle>应用角色</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <AppRolePanel />
+          </CardContent>
+        </Card>
+
         <Card>
           <CardHeader>
             <CardTitle>角色分权矩阵</CardTitle>

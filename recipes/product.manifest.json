@@ -1,0 +1,22 @@
+{
+  "app": "product",
+  "version": "1.0.0",
+  "locale": "zh-CN",
+  "connector": "odoo",
+  "needs": {
+    "caps": ["biz.product.read", "biz.product.write"],
+    "odooModels": ["product.template"],
+    "fields": [
+      "name",
+      "default_code",
+      "categ_id",
+      "list_price",
+      "standard_price",
+      "uom_id",
+      "active",
+      "write_date"
+    ]
+  },
+  "cost": { "unit": "query", "points": 1 },
+  "support": { "owner": "biz-ops", "contact": "biz-ops@sanshi.local" }
+}

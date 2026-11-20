@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>视频工坊 · 接入示例</title>
+<style>
+  :root{
+    --bg:#f7f8fa; --panel:#fff; --ink:#16181d; --muted:#6b7280;
+    --line:#e6e8ec; --brand:#2f6df6; --ok:#0f9d58; --bad:#d93025;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#14161a; --panel:#1b1e24; --ink:#e8eaee; --muted:#9aa3af;
+           --line:#2a2f37; --brand:#6c9bff; --ok:#4fce8f; --bad:#ff6b60; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  header{display:flex;align-items:center;justify-content:space-between;
+         padding:14px 20px;background:var(--panel);border-bottom:1px solid var(--line)}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:15px}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--ok)}
+  .tag{font-size:12px;color:var(--muted);font-weight:400}
+  main{max-width:760px;margin:0 auto;padding:24px 20px 64px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
+  .card h2{margin:0 0 4px;font-size:14px;font-weight:600}
+  .card p.hint{margin:0 0 14px;color:var(--muted);font-size:12.5px}
+  .row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line);font-size:13px}
+  .row:first-of-type{border-top:0}
+  .row span:last-child{color:var(--muted);text-align:right;max-width:62%}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+  .stat{background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:12px}
+  .stat b{display:block;font-size:20px;font-weight:600;line-height:1.2}
+  .stat i{font-style:normal;font-size:12px;color:var(--muted)}
+  textarea{width:100%;min-height:76px;padding:10px 12px;border:1px solid var(--line);
+           border-radius:9px;background:var(--bg);color:var(--ink);font:inherit;resize:vertical}
+  textarea:focus{outline:2px solid color-mix(in srgb,var(--brand) 35%,transparent);border-color:var(--brand)}
+  .actions{display:flex;align-items:center;gap:12px;margin-top:12px}
+  button{border:0;border-radius:9px;padding:9px 16px;font:inherit;font-weight:500;
+         background:var(--brand);color:#fff;cursor:pointer}
+  button:disabled{opacity:.5;cursor:default}
+  a.btn{color:var(--brand);text-decoration:none;font-weight:500}
+  pre{margin:12px 0 0;padding:12px;background:var(--bg);border:1px solid var(--line);
+      border-radius:9px;white-space:pre-wrap;word-break:break-word;font-size:12.5px;
+      max-height:260px;overflow:auto}
+  .empty{color:var(--muted);font-size:13px;padding:12px 0}
+  .err{color:var(--bad);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="dot"></span>视频工坊 <span class="tag">接入示例 · 业务代码全在你自己这边</span></div>
+  <div id="who" class="tag">检查中…</div>
+</header>
+
+<main>
+  <div class="card">
+    <h2>平台待办</h2>
+    <p class="hint">来自 <code>/sdk/v1/embed/tasks/mine</code>。票据只读，改不了平台数据。</p>
+    <div id="tasks"><div class="empty">—</div></div>
+  </div>
+
+  <div class="card">
+    <h2>账号概览</h2>
+    <p class="hint">来自 <code>/sdk/v1/embed/stats</code>。这里的数字是平台按调用者账号记的。</p>
+    <div id="stats" class="stats"></div>
+  </div>
+
+  <div class="card">
+    <h2>调平台智能体</h2>
+    <p class="hint">入站方向：你的业务用平台的智能体。消耗自动记在调用者头上，你不用算钱。</p>
+    <textarea id="input" placeholder="比如：给我写一个 15 秒产品视频的分镜脚本"></textarea>
+    <div class="actions">
+      <button id="send">提交</button>
+      <span id="msg" class="tag"></span>
+    </div>
+    <pre id="out" hidden></pre>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let logged = false;
+
+async function load() {
+  const res = await fetch('/api/summary', { credentials: 'same-origin' });
+  const data = await res.json().catch(() => ({}));
+
+  if (res.status === 401) {
+    logged = false;
+    $('who').innerHTML = '<a class="btn" href="/auth/start">从工作台登录</a>';
+    $('tasks').innerHTML = '<div class="empty">未登录。点右上角走一次平台授权。</div>';
+    $('stats').innerHTML = '';
+    return;
+  }
+  if (!data.ok) {
+    $('tasks').innerHTML = `<div class="err">${data.reason || '读取失败'}</div>`;
+    return;
+  }
+
+  logged = true;
+  $('who').textContent = `${data.user_id} · ${data.org_id}`;
+
+  const items = data.items || [];
+  $('tasks').innerHTML = items.length
+    ? items.map((t) => `<div class="row"><span>${esc(t.title || t.name || t.id)}</span>
+        <span>${esc(t.status || '')}</span></div>`).join('')
+    : '<div class="empty">没有待办。</div>';
+
+  const s = data.stats || {};
+  const cells = [
+    ['待办', s.tasks_open ?? s.open ?? '—'],
+    ['今日完成', s.tasks_done_today ?? s.done_today ?? '—'],
+    ['积分余额', s.credits ?? s.balance ?? '—'],
+  ];
+  $('stats').innerHTML = cells.map(([k, v]) =>
+    `<div class="stat"><b>${esc(String(v))}</b><i>${esc(k)}</i></div>`).join('');
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+$('send').addEventListener('click', async () => {
+  const input = $('input').value.trim();
+  if (!input) { $('msg').textContent = '写点东西再提交'; return; }
+  if (!logged) { $('msg').innerHTML = '<a class="btn" href="/auth/start">先登录</a>'; return; }
+
+  $('send').disabled = true;
+  $('msg').textContent = '调用中…';
+  $('out').hidden = true;
+  try {
+    const res = await fetch('/api/invoke', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ input }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) {
+      $('msg').textContent = data.code ? `${data.code} — ${data.reason || ''}` : `HTTP ${res.status}`;
+      $('msg').className = 'err';
+      return;
+    }
+    $('msg').textContent = '完成';
+    $('msg').className = 'tag';
+    $('out').hidden = false;
+    $('out').textContent = typeof data.output === 'string' ? data.output : JSON.stringify(data, null, 2);
+    load();
+  } catch (e) {
+    $('msg').textContent = String(e.message || e);
+    $('msg').className = 'err';
+  } finally {
+    $('send').disabled = false;
+  }
+});
+
+load();
+</script>
+</body>
+</html>

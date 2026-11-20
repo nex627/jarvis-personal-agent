@@ -1,0 +1,188 @@
+/* ============================================================
+   企业工作台 · 统一组件层 (Component Layer)  v0.2
+   全部引用 tokens.css，禁止出现硬编码色值/字号/间距。
+   一处定义，全站复用。替换原先散落在 25 个 pages/*.css 的重复规则。
+   前缀 wb- 避免与现有类名冲突，迁移期平滑替换。
+
+   v0.2（2026-09-15）—— 按组件规格页 demo/components.html 机械对齐，不掺新判断：
+     · 按钮高 32 → 36（走新增 token --btn-h；三档 28/36/44 各差 8px）
+     · 主按钮 hover / active 由 filter 改为 --accent-hover / --accent-active
+       （智谱的 hover 方向是**变亮**，与 Arco 相反）
+     · outline 按钮由品牌色改**中性**（规格：outline 不是"浅色主按钮"）
+     · 卡片去掉 1px 边框，圆角 --card-radius → --radius-lg，内边距走 --pad-card-y/x
+     · 表格：通体网格线 → 斑马纹；行 hover 由 --accent-soft 改 --surface-3（强调色配额）
+     · 标签：方角 + 描边 → 胶囊 + 无描边浅底（总高度不变）
+     · 导航 / 分段 / 标签页 / 文字按钮的**文字**色统一走 --accent-ink（填充仍走 --accent）
+   连带影响：本层是共享文件，改动同时作用于 demo/index.html（v1 对照基准）、
+   demo/v2*、demo/chat-v2*。未动（待拍板）：.wb-tag-primary 与 .wb-app-ico.c-*
+   两处遗留彩色，理由见各自注释。
+   ============================================================ */
+
+*{box-sizing:border-box}
+a{text-decoration:none;color:inherit}
+a:hover{text-decoration:none}
+body{
+  margin:0;
+  font-family:var(--font-family);
+  font-size:var(--fs-14);
+  line-height:var(--lh-base);
+  color:var(--text-2);
+  background:var(--bg);
+  -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,h4{color:var(--text-1);font-weight:var(--fw-semibold);line-height:var(--lh-tight);margin:0}
+
+/* ---------- 按钮 ----------
+   规格真值：demo/components.html#btn。种类 primary(实心唯一强调色) / secondary /
+   outline(**中性**) / text。高度走 --btn-h(36) / --btn-h-sm(28) / --btn-h-lg(44)。
+   红线：一屏只一个 primary；次要动作绝不用强调色。 */
+.wb-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);
+  height:var(--btn-h);padding:0 var(--space-4);border-radius:var(--radius);
+  font-size:var(--fs-14);font-weight:var(--fw-medium);font-family:inherit;cursor:pointer;
+  border:1px solid transparent;transition:.18s cubic-bezier(.4,0,.2,1);white-space:nowrap;
+}
+/* §9.7：focus-visible 用 outline，不用 box-shadow —— 否则会与按钮自身阴影互相覆盖。
+   2px 实线 + 2px 偏移，压在浅底上始终可见（含品牌色实心主按钮）。 */
+.wb-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px;box-shadow:none}
+/* 主按钮：--accent(#134cff) 实色，白字 5.99:1 达标。
+   渐变(--brand-grad)只留给 logo —— 智谱蓝一档就达标，不需要"鲜色底 + 深色字"的拆分。 */
+.wb-btn-primary{background:var(--accent);color:var(--on-accent);box-shadow:none}
+/* hover 用 --accent-hover(#406eff，**变亮**)而不是 filter:brightness ——
+   智谱的 hover 方向是变亮（与 Arco 相反），走 token 才能一处改全站生效。 */
+.wb-btn-primary:hover{background:var(--accent-hover)}
+.wb-btn-primary:active{background:var(--accent-active)}
+/* secondary 与 outline **都是中性件**（规格：outline 不是"浅色主按钮"）。
+   区分在有没有底：secondary 有 --surface 底，outline 完全透底。
+   hover 一律只动中性灰，绝不把边框染成强调色 —— 否则"次要动作"看起来像主操作。 */
+.wb-btn-secondary{background:var(--surface);color:var(--text-2);border-color:var(--border-3)}
+.wb-btn-secondary:hover{background:var(--surface-2);border-color:var(--text-4)}
+.wb-btn-outline{background:transparent;color:var(--text-2);border-color:var(--border-3)}
+.wb-btn-outline:hover{background:var(--surface-2);border-color:var(--text-4)}
+.wb-btn-text{background:transparent;color:var(--accent-ink);padding:0 var(--space-2)}
+.wb-btn-text:hover{background:var(--accent-soft)}
+.wb-btn-danger{background:var(--danger);color:var(--on-accent)}
+.wb-btn-danger:hover{background:var(--danger-dark)}
+.wb-btn-sm{height:var(--btn-h-sm);padding:0 var(--space-3);font-size:var(--fs-13)}
+.wb-btn-lg{height:var(--btn-h-lg);padding:0 var(--space-6);font-size:var(--fs-16)}
+.wb-btn:disabled{background:var(--surface-3);color:var(--text-4);border-color:transparent;cursor:not-allowed}
+
+/* ---------- 卡片 ----------
+   规格：demo/components.html#card —— **去边框**，只靠 --shadow-card 分层。
+   hover 只加深阴影，绝不显边框（显边框会让整页卡片读成"格子"）。 */
+.wb-card{
+  background:var(--surface);border:none;
+  border-radius:var(--radius-lg);box-shadow:var(--shadow-card);
+  transition:.2s cubic-bezier(.4,0,.2,1);
+}
+.wb-card-hoverable:hover{box-shadow:var(--shadow-card-hover);transform:translateY(-2px)}
+/* 内边距走 --pad-card-y/x(16/20)，全站所有卡片共用一套 —— 保证文字左缘成一条线。
+   旧值 --space-5 只给了 20 的四边，与标题栏的左右内边距对不齐。 */
+.wb-card-header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:var(--pad-card-y) var(--pad-card-x);border-bottom:1px solid var(--border-1);
+  font-size:var(--fs-16);font-weight:var(--fw-semibold);color:var(--text-1);
+}
+.wb-card-body{padding:var(--pad-card-y) var(--pad-card-x)}
+
+/* ---------- 表格 ----------
+   规格：demo/components.html#table —— 用**斑马纹**替代通体网格线（td 边框透明），
+   hover 用中性 --surface-3，**不再用 --accent-soft** —— 否则表格行一悬停就冒出强调色，
+   违反「强调色只用于当前位置 / 唯一主操作 / 链接」的配额。行高 ≥44px。 */
+.wb-table{width:100%;border-collapse:collapse;font-size:var(--fs-14);color:var(--text-2)}
+.wb-table th{
+  text-align:left;font-weight:var(--fw-medium);color:var(--text-3);
+  background:var(--surface-2);padding:var(--space-3) var(--space-4);
+  border-bottom:1px solid var(--border-2);white-space:nowrap;
+}
+.wb-table td{padding:var(--space-3) var(--space-4);border-bottom:1px solid transparent}
+.wb-table tbody tr:nth-child(even) td{background:var(--surface-2)}
+.wb-table tbody tr:hover td{background:var(--surface-3)}
+.wb-table tbody tr:last-child td{border-bottom:none}
+
+/* ---------- 表单 ---------- */
+.wb-field{display:flex;flex-direction:column;gap:var(--space-2);margin-bottom:var(--space-4)}
+.wb-field>label{font-size:var(--fs-13);color:var(--text-3)}
+.wb-input,.wb-select,.wb-textarea{
+  width:100%;font-family:inherit;font-size:var(--fs-14);color:var(--text-2);
+  background:var(--surface);border:1px solid var(--border-3);
+  border-radius:var(--radius);padding:0 var(--space-3);height:32px;transition:.15s ease;
+}
+.wb-textarea{padding:var(--space-2) var(--space-3);height:auto;resize:vertical;line-height:var(--lh-base)}
+.wb-input::placeholder,.wb-textarea::placeholder{color:var(--text-4)}
+.wb-input:focus,.wb-select:focus,.wb-textarea:focus{
+  outline:none;border-color:var(--accent);box-shadow:var(--focus-ring)
+}
+
+/* ---------- 左侧导航（对齐 UI-SPEC §4.1：gap 11 / padding 11 / 圆角 12 / 图标 17） ----------
+   选中态文字走 --accent-ink 而不是 --accent：两者当前同值(#134cff)，
+   但 ink 这个名字是**审计用的防线** —— 改色时按名字就能定位到所有"压在浅底上的文字"，
+   避免有人把填充色调到不达标而文字静默失效。 */
+.wb-nav{display:flex;flex-direction:column;gap:2px;padding:var(--space-5)}
+.wb-nav-item{
+  display:flex;align-items:center;gap:11px;
+  padding:11px;border-radius:var(--radius-lg);
+  color:var(--text-2);font-size:var(--fs-14);cursor:pointer;transition:.15s ease;
+  border:1px solid transparent;
+}
+.wb-nav-item:hover{background:var(--surface-2)}
+.wb-nav-item.active{background:var(--accent-soft);color:var(--accent-ink);font-weight:var(--fw-semibold)}
+.wb-nav-item .wb-nav-ico{width:17px;height:17px;flex:none;color:var(--text-4)}
+.wb-nav-item.active .wb-nav-ico{color:var(--accent-ink)}
+
+/* ---------- 标签 / 徽标 ----------
+   规格：demo/components.html#tag（智谱做法）—— **胶囊形 + 无描边 + 浅底**。
+   旧版是"方角(--radius-sm) + 1px 描边"，方角加描边读作"表格单元格"，
+   胶囊加浅底才读作"状态标记"。高度不变（旧 1px 上下 padding + 1px 边框 = 新 2px padding）。 */
+.wb-tag{
+  display:inline-flex;align-items:center;gap:4px;
+  padding:2px var(--space-2);border-radius:var(--radius-full);
+  font-size:var(--fs-12);line-height:18px;font-weight:var(--fw-medium);
+  color:var(--text-3);background:var(--surface-2);border:none;
+}
+.wb-tag-success{color:var(--success-dark);background:var(--success-light)}
+.wb-tag-warning{color:var(--warning-dark);background:var(--warning-light)}
+.wb-tag-danger{color:var(--danger-dark);background:var(--danger-light)}
+/* .wb-tag-primary —— **遗留例外，新代码不要引用**。
+   规格明写「不要给标签上品牌色」（否则一屏的"待开工 / 进行中"会持续消耗强调色配额）。
+   但 demo/index.html（v1 对照基准）的工单状态映射仍在用它，本次既不删也不改取值，
+   以保住 v1 的原样对照能力。是否中性化 → 待用户拍板。 */
+.wb-tag-primary{color:var(--accent);background:var(--accent-soft)}
+.wb-dot{width:6px;height:6px;border-radius:var(--radius-full);background:var(--text-4);display:inline-block}
+.wb-dot-success{background:var(--success)}
+.wb-dot-warning{background:var(--warning)}
+.wb-dot-danger{background:var(--danger)}
+.wb-dot-primary{background:var(--accent)}
+
+/* ---------- 分段控件 / 标签页 ----------
+   选中态同样是"文字"而非"填充"，一律走 --accent-ink（见导航那节的理由）。 */
+.wb-seg{display:inline-flex;background:var(--surface-2);border:1px solid var(--border-2);border-radius:var(--radius);padding:2px}
+.wb-seg-i{padding:4px var(--space-3);border-radius:var(--radius-sm);font-size:var(--fs-13);color:var(--text-3);cursor:pointer}
+.wb-seg-i.active{background:var(--surface);color:var(--accent-ink);box-shadow:var(--shadow-1)}
+.wb-tabs{display:flex;gap:var(--space-5);border-bottom:1px solid var(--border-2)}
+.wb-tab{padding:var(--space-2) 0;color:var(--text-3);cursor:pointer;border-bottom:2px solid transparent;font-size:var(--fs-14)}
+.wb-tab.active{color:var(--accent-ink);border-bottom-color:var(--accent);font-weight:var(--fw-medium)}
+
+/* ---------- 空态 ---------- */
+.wb-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-3);
+  padding:var(--space-8);color:var(--text-4);text-align:center}
+
+/* ---------- 应用网格 (工作台 #apps 入口用) ---------- */
+.wb-app-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:var(--space-4)}
+.wb-app-tile{
+  display:flex;flex-direction:column;gap:var(--space-3);
+  padding:var(--space-5);background:var(--surface);border:1px solid var(--border-2);
+  border-radius:var(--radius-lg);cursor:pointer;transition:.15s ease;
+}
+.wb-app-tile:hover{border-color:var(--accent);box-shadow:var(--shadow-2);transform:translateY(-2px)}
+.wb-app-ico{width:44px;height:44px;border-radius:var(--radius-lg);background:var(--accent-soft);
+  display:flex;align-items:center;justify-content:center;color:var(--accent);font-weight:var(--fw-semibold);font-size:var(--fs-16)}
+/* 应用彩色芯片 */
+.wb-app-ico.c-indigo{background:var(--accent-indigo-bg);color:var(--accent-indigo)}
+.wb-app-ico.c-violet{background:var(--accent-violet-bg);color:var(--accent-violet)}
+.wb-app-ico.c-cyan{background:var(--accent-cyan-bg);color:var(--accent-cyan)}
+.wb-app-ico.c-green{background:var(--accent-green-bg);color:var(--accent-green)}
+.wb-app-ico.c-amber{background:var(--accent-amber-bg);color:var(--accent-amber)}
+.wb-app-ico.c-rose{background:var(--accent-rose-bg);color:var(--accent-rose)}
+.wb-app-name{font-size:var(--fs-14);font-weight:var(--fw-medium);color:var(--text-1)}
+.wb-app-desc{font-size:var(--fs-12);color:var(--text-4);line-height:1.5}

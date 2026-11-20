@@ -1,26 +1,24 @@
 /**
- * 平台治理 · 组织（群组）审核与解散
+ * 平台治理 · 组织开户与治理
  *
- * ── 这一页为什么变成「治理台」而不是「开组织」────────────────────────────
- * 2026-11-14 第三轮把组织改成了群组：用户在 /orgs 自己建组、邀请、申请，
- * 平台不再替人开组织。那平台在这里做什么？只剩两件**治理**动作：
+ * ── 口径（11-17 收口）────────────────────────────────────────────────────
+ * 组织（公司 / 租户）**只能由平台管理员创建**：本页是唯一的开户入口，
+ * 前台 /orgs 的自由建组织已收口，用户只能凭邀请码 / 申请加入已建组织。
  *
- *   审核   建组即用，同时进队列。通过是确认，驳回是标记问题（不掐断使用）。
- *   解散   真要停掉一个组：组织停用、全员退出、邀请码作废，业务数据保留。
- *
- * 「自由创建」和「可治理」是一对：只给自由就是无主之地，只给审核就没人用。
- * 所以默认是**先建后用 + 事后审核**，这一页就是那个"事后"。
+ *   开户   平台管理员在这里新建组织，后端自动带一个 dev_admin 超管账号。
+ *   审核   确认组织已完成平台核验；驳回是标记问题（不掐断使用）。
+ *   解散   真要停掉一个组织：组织停用、全员退出、邀请码作废，业务数据保留。
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, RefreshCw, ShieldAlert, X } from 'lucide-react';
+import { Check, Plus, RefreshCw, ShieldAlert, X } from 'lucide-react';
 
 import { PageShell } from '@/components/layout/PageShell';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
-import { consoleOrgs, type ConsoleOrgRow } from '@/api/console';
+import { consoleOrgs, consoleAdmin, type ConsoleOrgRow } from '@/api/console';
 
 const POLICY_LABEL: Record<string, string> = {
   open: '任何人可加入',
@@ -48,6 +46,8 @@ export default function AdminOrgsPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [dissolving, setDissolving] = useState<string | null>(null);
   const [reason, setReason] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [newOrg, setNewOrg] = useState({ orgId: '', name: '' });
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -98,15 +98,43 @@ export default function AdminOrgsPage() {
     }
   };
 
+  const submitCreate = async () => {
+    const orgId = newOrg.orgId.trim();
+    if (!/^[a-z0-9_-]{2,32}$/.test(orgId)) {
+      setError('组织标识只允许小写字母 / 数字 / -_（2-32 位）');
+      return;
+    }
+    setBusy('__create__');
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await consoleAdmin.createOrg({ org_id: orgId, display_name: newOrg.name.trim() || orgId });
+      setNotice(`组织已创建：${res.org_id}，超管账号 dev_admin 已生成`);
+      setNewOrg({ orgId: '', name: '' });
+      setCreating(false);
+      await load();
+    } catch (e) {
+      setError((e as { message?: string })?.message || '创建组织失败');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <PageShell
       title="组织治理"
-      subtitle="组织由用户自己创建和加入；平台只做两件事：审核新建的组、解散该停的组。"
+      subtitle="组织由平台统一创建；平台负责开户、审核核验与解散治理。用户只能凭邀请码加入。"
       actions={
-        <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
-          <RefreshCw className={loading ? 'size-3.5 animate-spin' : 'size-3.5'} />
-          刷新
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
+            <RefreshCw className={loading ? 'size-3.5 animate-spin' : 'size-3.5'} />
+            刷新
+          </Button>
+          <Button size="sm" onClick={() => setCreating((v) => !v)}>
+            <Plus className="size-3.5" />
+            新建组织
+          </Button>
+        </div>
       }
       tabs={
         <div className="flex items-center gap-1">
@@ -145,6 +173,33 @@ export default function AdminOrgsPage() {
           >
             {error || notice}
           </div>
+        )}
+
+        {creating && (
+          <Card className="border-dashed">
+            <CardContent className="flex flex-wrap items-end gap-2 p-3">
+              <div className="min-w-[180px] flex-1">
+                <div className="mb-1 text-[11px] text-muted-foreground">组织标识（英文 / 数字）</div>
+                <Input
+                  value={newOrg.orgId}
+                  onChange={(e) => setNewOrg({ ...newOrg, orgId: e.target.value })}
+                  placeholder="例如 sszz"
+                  className="font-mono"
+                />
+              </div>
+              <div className="min-w-[180px] flex-1">
+                <div className="mb-1 text-[11px] text-muted-foreground">显示名称</div>
+                <Input
+                  value={newOrg.name}
+                  onChange={(e) => setNewOrg({ ...newOrg, name: e.target.value })}
+                  placeholder="例如 三施智造"
+                />
+              </div>
+              <Button size="sm" onClick={() => void submitCreate()} disabled={busy === '__create__'}>
+                创建
+              </Button>
+            </CardContent>
+          </Card>
         )}
 
         {dissolving && (
@@ -309,9 +364,9 @@ export default function AdminOrgsPage() {
         </Card>
 
         <p className="text-[11px] leading-relaxed text-muted-foreground">
-          建组不需要平台批准：用户在「我的组织」里建完即可用，同时进待审核队列。
-          驳回只是标记问题，不掐断使用；真要停下整个组才用解散。解散不删业务数据，
-          账本与任务仍在库里，方便追账与恢复。
+          组织由平台管理员统一开户（右上角「新建组织」），用户不能自行创建，只能凭邀请码 / 申请加入。
+          审核通过表示已完成平台核验；驳回只是标记问题，不掐断使用。
+          真要停下整个组织才用解散。解散不删业务数据，账本与任务仍在库里，方便追账与恢复。
         </p>
       </div>
     </PageShell>

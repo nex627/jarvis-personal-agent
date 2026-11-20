@@ -1,0 +1,37 @@
+{
+  "app": "project",
+  "version": 1,
+  "objects": {
+    "biz": {
+      "label": "项目业务",
+      "actions": ["read", "export"]
+    }
+  },
+  "roles": [
+    {
+      "key": "viewer",
+      "label": "查看者",
+      "caps": ["biz.read", "biz.export"],
+      "scope": "all"
+    },
+    {
+      "key": "operator",
+      "label": "成员",
+      "caps": ["biz.read", "biz.export"],
+      "scope": "all"
+    },
+    {
+      "key": "owner",
+      "label": "负责人",
+      "caps": ["biz.*"],
+      "scope": "all"
+    }
+  ],
+  "defaultRole": "viewer",
+  "scopeRules": {
+    "all": {
+      "grantableBy": ["org_admin"],
+      "reason": "项目按组织业务域（company）隔离；首版只读——任务状态流转在 Odoo 里做，底座不做写回，避免与项目模板/自动化冲突"
+    }
+  }
+}

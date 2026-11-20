@@ -134,9 +134,14 @@ export function HandoffPage() {
       <header className="sticky top-0 z-20 border-b border-border bg-background/95 px-4 py-3 backdrop-blur lg:px-6">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3">
           <div className="min-w-0 flex-1">
-            <h1 className="text-base font-semibold text-foreground">派活</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-base font-semibold text-foreground">派活</h1>
+              <Badge variant="outline" className="border-amber-500/40 text-amber-600">
+                测试功能
+              </Badge>
+            </div>
             <p className="text-xs leading-5 text-muted-foreground">
-              一条任务的两端：派出去的等结果，收到的动手做。
+              一条任务的两端：派出去的等结果，收到的动手做。需两个组织互派才有用，暂未上架。
             </p>
           </div>
           <Button

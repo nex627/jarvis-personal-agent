@@ -1,0 +1,91 @@
+{
+  "appKey": "finance",
+  "vendor": "odoo",
+  "model": "account.move",
+  "domain": [],
+  "limit": 200,
+  "order": "write_date desc",
+  "fields": {
+    "name": { "path": "name", "type": "text" },
+    "partner": { "path": "partner_id", "type": "text", "m2o": true },
+    "type": { "path": "move_type", "type": "text" },
+    "stage": { "path": "state", "type": "stage", "map": { "draft": "draft", "posted": "posted", "cancel": "cancel" } },
+    "payState": { "path": "payment_state", "type": "text" },
+    "amount": { "path": "amount_total", "type": "money" },
+    "residual": { "path": "amount_residual", "type": "money" },
+    "date": { "path": "invoice_date", "type": "date" }
+  },
+  "write": {
+    "stage": { "path": "state", "type": "stage", "reverse": { "draft": "draft", "posted": "posted", "cancel": "cancel" } },
+    "date": { "path": "invoice_date", "type": "date" }
+  },
+  "stages": [
+    { "key": "draft", "label": "草稿" },
+    { "key": "posted", "label": "已过账" },
+    { "key": "cancel", "label": "已取消" }
+  ],
+  "scope": {
+    "object": "biz",
+    "company": { "field": "company_id" }
+  },
+  "views": {
+    "invoice": {
+      "model": "account.move",
+      "domain": [],
+      "limit": 200,
+      "order": "write_date desc",
+      "fields": {
+        "name": { "path": "name", "type": "text" },
+        "partner": { "path": "partner_id", "type": "text", "m2o": true },
+        "type": { "path": "move_type", "type": "text" },
+        "stage": { "path": "state", "type": "stage", "map": { "draft": "draft", "posted": "posted", "cancel": "cancel" } },
+        "payState": { "path": "payment_state", "type": "text" },
+        "amount": { "path": "amount_total", "type": "money" },
+        "residual": { "path": "amount_residual", "type": "money" },
+        "date": { "path": "invoice_date", "type": "date" }
+      },
+      "write": {
+        "stage": { "path": "state", "type": "stage", "reverse": { "draft": "draft", "posted": "posted", "cancel": "cancel" } },
+        "date": { "path": "invoice_date", "type": "date" }
+      },
+      "stages": [
+        { "key": "draft", "label": "草稿" },
+        { "key": "posted", "label": "已过账" },
+        { "key": "cancel", "label": "已取消" }
+      ],
+      "scope": {
+        "object": "biz",
+        "company": { "field": "company_id" }
+      }
+    },
+    "payment": {
+      "model": "account.payment",
+      "domain": [],
+      "limit": 200,
+      "order": "write_date desc",
+      "fields": {
+        "name": { "path": "name", "type": "text" },
+        "partner": { "path": "partner_id", "type": "text", "m2o": true },
+        "amount": { "path": "amount", "type": "money" },
+        "payType": { "path": "payment_type", "type": "text" },
+        "stage": { "path": "state", "type": "stage", "map": { "draft": "draft", "in_process": "in_process", "paid": "paid", "canceled": "canceled", "rejected": "rejected" } },
+        "date": { "path": "date", "type": "date" }
+      },
+      "write": {
+        "stage": { "path": "state", "type": "stage", "reverse": { "draft": "draft", "in_process": "in_process", "paid": "paid", "canceled": "canceled", "rejected": "rejected" } },
+        "date": { "path": "date", "type": "date" }
+      },
+      "stages": [
+        { "key": "draft", "label": "草稿" },
+        { "key": "in_process", "label": "处理中" },
+        { "key": "paid", "label": "已支付" },
+        { "key": "canceled", "label": "已取消" },
+        { "key": "rejected", "label": "已拒绝" }
+      ],
+      "scope": {
+        "object": "biz",
+        "company": { "field": "company_id" }
+      }
+    }
+  }
+}

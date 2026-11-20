@@ -4,13 +4,9 @@ import {
   Settings,
   Workflow,
   CheckSquare,
-  ArrowRightLeft,
-  Building2,
-  UserCog,
-  Coins,
-  Package,
-  ShieldCheck,
-  Send,
+  Boxes,
+  Mail,
+  FileText,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -72,8 +68,8 @@ export interface NavFilterContext {
  *   · 置顶      工作台 / 待办 —— 跟组织无关
  *   · 智能层    自动化 / 智能体 / 协作记录 —— 原版能力，不动
  *   · 组织      「我的组织」（所有人）：建组、加入、切组、看成员
- *   · 组织管理  仅当**当前所在组织**里是 owner/admin 才出现（adminOnly 沿用
- *              user.role 的投影，服务端按 X-Base-Org 重算，见 currentUser）
+ *   · 组织管理  2026-11-20 起收进「设置」页的「组织管理」分组，不再占主导航；
+ *              仅组织管理员可见（SettingsNav 里按 isAdmin 过滤）
  *
  * ── 保留但不进侧栏 ────────────────────────────────────────────────────
  *   · happyclaw 外贸业务模块（CRM/订单/ERP/单证/邮件/社媒/独立站/财务/知识库/
@@ -82,32 +78,31 @@ export interface NavFilterContext {
  *     由 App.tsx 的 AdminLegacyRedirect 兜住。
  */
 export const flatItems: NavItem[] = [
-  // ── 置顶直达（无分区标题）─────────────────────────────────────────────
-  { path: '/chat', icon: MessageCircle, label: 'AI工作台' },
-  { path: '/todo-center', icon: CheckSquare, label: '待办中心' },
-  // 派活与待办是同一件事的两端：待办中心看「派给我的（本地 store）」，
-  // 派活看底座 tasks 表里的「收到的 / 发出的」。紧挨着放，别让人找不到。
-  { path: '/handoff', icon: Send, label: '派活' },
+  // ── 智能工作台（2026-11-20 合并）────────────────────────────────────
+  // 原「置顶直达」的 AI工作台/待办中心 + 原「智能层」的自动化/智能体，
+  // 都是一个人干活时要用的入口，合并成一个分组；原 AI工作台 最终定名「对话」。
+  // 派活（/handoff）标为测试功能撤下（需两个组织互派，当前只有 sszz），
+  // 路由保留不 404，等有第二个组织再上架。
+  { path: '/chat', icon: MessageCircle, label: '对话', section: '智能工作台' },
+  { path: '/todo-center', icon: CheckSquare, label: '待办中心', section: '智能工作台' },
+  { path: '/automation', icon: Workflow, label: '自动化', section: '智能工作台' },
+  { path: '/digital-staff', icon: Bot, label: '智能体', section: '智能工作台' },
+  // 协作记录 /org/collab、跨组织派活 /org/dispatch、我的组织 /orgs：
+  // 11-17 §十四 起「一人一组织 + 组织间重协作」叙事先隐藏 —— 路由保留旧链接不 404，
+  // 只从侧栏撤下入口。组织改由平台建（§十三），用户不再自建 / 加入 / 切组。
 
-  // ── 智能层（原版能力，不动）──────────────────────────────────────────
-  { path: '/automation', icon: Workflow, label: '自动化', section: '智能层' },
-  { path: '/digital-staff', icon: Bot, label: '智能体', section: '智能层' },
-  // 协作记录：我的几个智能体之间怎么互相派活。这是**用户视角**的流水，
-  // 不是平台管理数据，所以留在前台、不进后台。
-  { path: '/collab', icon: ArrowRightLeft, label: '协作记录', section: '智能层' },
+  // ── 智能应用（一个公司台里多个应用）──────────────────────────────────
+  { path: '/apps', icon: Boxes, label: '智能应用', section: '智能应用' },
+  // 2026-11-20：邮件营销与单证中心原来只是「路由还在、侧栏没入口」的旧页面。
+  // 引擎会话桥（docs/104 §10.1）打通后它们能真的取到数，才放进导航。
+  // mail-* / trade_document_* 都还是引擎侧真源，不属于 Odoo 配方，故归「智能应用」而非「智能业务」。
+  { path: '/email-business', icon: Mail, label: '邮件营销', section: '智能应用' },
+  { path: '/documents', icon: FileText, label: '单证中心', section: '智能应用' },
 
-  // ── 组织（所有人）───────────────────────────────────────────────────
-  // 「我的组织」不是管理页：建组、加入、切组、退出，谁都能用。
-  // 管理入口在它下面，只对当前组的管理者出现。
-  { path: '/orgs', icon: Building2, label: '我的组织', section: '组织' },
-
-  // ── 组织管理（当前组织的 owner/admin 可见）───────────────────────────
-  { path: '/org', icon: Building2, label: '组织概览', section: '组织管理', adminOnly: true },
-  { path: '/org/accounts', icon: UserCog, label: '成员账号', section: '组织管理', adminOnly: true },
-  { path: '/org/agents', icon: Package, label: '智能体管理', section: '组织管理', adminOnly: true },
-  { path: '/org/credits', icon: Coins, label: '积分账本', section: '组织管理', adminOnly: true },
-  { path: '/org/dispatch', icon: ArrowRightLeft, label: '跨组织派活', section: '组织管理', adminOnly: true },
-  { path: '/org/permissions', icon: ShieldCheck, label: '权限说明', section: '组织管理', adminOnly: true },
+  // ── 组织管理（2026-11-20 收进「设置」）──────────────────────────────
+  // 原来的 6 项（组织概览/成员账号/智能体管理/积分账本/已启用应用/权限说明）
+  // 都搬到设置页的「组织管理」分组，页面组件原样复用，不重写。
+  // /org/* 旧路由保留为跳转，旧链接和页面内 Link 不会 404。
 ];
 
 /**

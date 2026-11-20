@@ -1,14 +1,13 @@
 /**
  * 我的组织（前台 · 所有人可见）
  *
- * ── 这一页在纠正什么 ──────────────────────────────────────────────────────
- * 早先「组织」是平台给分配的：一个人在哪个租户里，登录就落在哪个组织，
- * 想多进一个组只能让平台去开账号。现在按真实形态做成**群组**：
+ * ── 这一页的口径（11-17 收口）────────────────────────────────────────────
+ * 组织（公司 / 租户）**只能由平台管理员创建**，在平台后台 /console/orgs 开户；
+ * 本页不提供「新建组织」——用户只能加入已被平台建好的组织：
  *
- *   · 谁都能建一个组，建完就是群主（owner）；
- *   · 别人拿邀请码进、或者按群设置申请、或直接加入（open）；
- *   · 同一个人在 A 组是群主、在 B 组是普通成员 —— 角色是**组内身份**；
- *   · 平台不在这里出现：平台只管审核与解散（在 /console/orgs）。
+ *   · 拿邀请码进、或者按组织设置申请加入；
+ *   · 同一个人在 A 组是管理员、在 B 组是普通成员 —— 角色是**组内身份**；
+ *   · 平台负责开户 / 审核 / 解散（在 /console/orgs）。
  *
  * ── 为什么切组要写 localStorage ──────────────────────────────────────────
  * /admin/v1 的所有查询都按 org_id 硬隔离，服务端得知道「这一屏站在哪个组」。
@@ -23,7 +22,6 @@ import {
   Clock3,
   Copy,
   LogOut,
-  Plus,
   RefreshCw,
   ShieldCheck,
   Ticket,
@@ -78,10 +76,8 @@ export default function MyOrgsPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  // 建组 / 加入 的表单
-  const [panel, setPanel] = useState<'none' | 'create' | 'join'>('none');
-  const [form, setForm] = useState({ orgId: '', name: '', desc: '', policy: 'invite' as JoinPolicy });
-  const [joinCode, setJoinCode] = useState('');
+  // 11-17 §十四：本页为旧链接兜底的只读浏览。组织由平台创建，用户不再自建 /
+  // 加入 / 切组；这些动作从页面撤下，保留成员与详情查看。
 
   const current = useMemo(
     () => items.find((o) => o.org_id === selected) || null,
@@ -111,8 +107,8 @@ export default function MyOrgsPage() {
   }, [load]);
 
   const switchTo = (orgId: string) => {
+    // 只切换「查看」选中项，不再写 activeOrg（切组叙事已收口）
     setSelected(orgId);
-    setActiveOrg(orgId);
     setNotice(null);
   };
 
@@ -132,47 +128,15 @@ export default function MyOrgsPage() {
     }
   };
 
-  const submitCreate = () =>
-    run(async () => {
-      if (!form.name.trim()) throw { message: '组织名称必填' };
-      const res = await orgsApi.create({
-        org_id: form.orgId.trim() || undefined,
-        display_name: form.name.trim(),
-        description: form.desc.trim() || undefined,
-        join_policy: form.policy,
-      });
-      setPanel('none');
-      setForm({ orgId: '', name: '', desc: '', policy: 'invite' });
-      switchTo(res.org.org_id);
-    }, '组织已创建，你是群主');
-
-  const submitJoin = () =>
-    run(async () => {
-      const res = await orgsApi.join(joinCode.trim().toUpperCase());
-      setPanel('none');
-      setJoinCode('');
-      switchTo(res.org_id);
-    }, '已加入组织');
-
   return (
     <PageShell
       title="我的组织"
-      subtitle="组织就像群组：自己建一个，或拿邀请码加入。同一个账号可以在多个组里，角色各算各的。"
+      subtitle="组织由平台统一创建。本页只作只读浏览；加入 / 切组入口已收口。"
       actions={
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
-            <RefreshCw className={loading ? 'size-3.5 animate-spin' : 'size-3.5'} />
-            刷新
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => setPanel(panel === 'join' ? 'none' : 'join')}>
-            <Ticket className="size-3.5" />
-            用邀请码加入
-          </Button>
-          <Button size="sm" onClick={() => setPanel(panel === 'create' ? 'none' : 'create')}>
-            <Plus className="size-3.5" />
-            新建组织
-          </Button>
-        </div>
+        <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
+          <RefreshCw className={loading ? 'size-3.5 animate-spin' : 'size-3.5'} />
+          刷新
+        </Button>
       }
     >
       {(error || notice) && (
@@ -187,76 +151,7 @@ export default function MyOrgsPage() {
         </div>
       )}
 
-      {panel !== 'none' && (
-        <Card className="mb-4 border-dashed">
-          <CardContent className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4">
-            {panel === 'create' ? (
-              <>
-                <div className="lg:col-span-2">
-                  <Label className="mb-1 block text-[11px] text-muted-foreground">组织名称</Label>
-                  <Input
-                    value={form.name}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
-                    placeholder="例如：三施智造 · 外贸组"
-                  />
-                </div>
-                <div>
-                  <Label className="mb-1 block text-[11px] text-muted-foreground">
-                    标识（可空，自动生成）
-                  </Label>
-                  <Input
-                    value={form.orgId}
-                    onChange={(e) => setForm({ ...form, orgId: e.target.value })}
-                    placeholder="waimao-group"
-                  />
-                </div>
-                <div>
-                  <Label className="mb-1 block text-[11px] text-muted-foreground">加入方式</Label>
-                  <select
-                    value={form.policy}
-                    onChange={(e) => setForm({ ...form, policy: e.target.value as JoinPolicy })}
-                    className="h-9 w-full rounded-md border border-input bg-background px-2 text-[13px]"
-                  >
-                    <option value="invite">仅邀请码</option>
-                    <option value="apply">申请后批准</option>
-                    <option value="open">任何人可加入</option>
-                  </select>
-                </div>
-                <div className="sm:col-span-2 lg:col-span-3">
-                  <Label className="mb-1 block text-[11px] text-muted-foreground">一句话说明</Label>
-                  <Input
-                    value={form.desc}
-                    onChange={(e) => setForm({ ...form, desc: e.target.value })}
-                    placeholder="这个组是干什么的"
-                  />
-                </div>
-                <div className="flex items-end">
-                  <Button className="w-full" onClick={() => void submitCreate()} disabled={busy}>
-                    创建并成为群主
-                  </Button>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="sm:col-span-2">
-                  <Label className="mb-1 block text-[11px] text-muted-foreground">邀请码</Label>
-                  <Input
-                    value={joinCode}
-                    onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                    placeholder="8 位邀请码"
-                    className="font-mono tracking-widest"
-                  />
-                </div>
-                <div className="flex items-end">
-                  <Button className="w-full" onClick={() => void submitJoin()} disabled={busy || !joinCode.trim()}>
-                    加入
-                  </Button>
-                </div>
-              </>
-            )}
-          </CardContent>
-        </Card>
-      )}
+
 
       <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
         {/* ── 左：我的组 ─────────────────────────────────────────────── */}
@@ -265,9 +160,9 @@ export default function MyOrgsPage() {
           {!loading && items.length === 0 && (
             <Card>
               <CardContent className="p-4 text-[12px] leading-relaxed text-muted-foreground">
-                你还不属于任何组织。建一个，或者找群主要一个邀请码。
+                当前账号还没有加入任何组织。
                 <br />
-                没有组织也能用自己的工作台 —— 组织只决定「和谁共享任务与额度」。
+                组织由平台统一创建；如需加入，请联系平台管理员。
               </CardContent>
             </Card>
           )}

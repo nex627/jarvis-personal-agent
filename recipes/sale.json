@@ -1,0 +1,53 @@
+{
+  "id": "sale",
+  "meta": {
+    "title": "订单管理",
+    "icon": "list",
+    "origin": "odoo",
+    "description": "销售订单与状态",
+    "productId": "prod_sszz_odoo"
+  },
+  "caps": ["biz.sale.read"],
+  "nav": [
+    {
+      "group": "智能层",
+      "items": [
+        { "key": "chat", "label": "AI工作台", "view": "chat" },
+        { "key": "staff", "label": "智能体", "view": "staff" },
+        { "key": "collab", "label": "协作记录", "view": "collab" }
+      ]
+    },
+    {
+      "group": "业务层",
+      "includeStages": true,
+      "items": [
+        { "key": "list", "label": "订单列表", "view": "list" },
+        { "key": "funnel", "label": "状态分布", "view": "funnel" }
+      ]
+    }
+  ],
+  "fields": [
+    { "key": "name", "label": "订单号", "type": "text", "primary": true, "searchable": true },
+    { "key": "customer", "label": "客户", "type": "text", "searchable": true },
+    { "key": "stage", "label": "状态", "type": "stage" },
+    { "key": "amount", "label": "订单金额", "type": "money" },
+    { "key": "owner", "label": "负责人", "type": "person" },
+    { "key": "deadline", "label": "承诺日期", "type": "date", "writable": true }
+  ],
+  "views": {
+    "list": { "type": "list", "fields": ["name", "customer", "stage", "amount", "owner"] },
+    "funnel": { "type": "funnel", "groupBy": "stage", "measure": "amount" },
+    "detail": { "type": "detail", "fields": ["name", "customer", "stage", "amount", "owner", "deadline"] },
+    "chat": { "type": "chat" },
+    "staff": { "type": "staff" },
+    "collab": { "type": "collab" }
+  },
+  "stages": [
+    { "key": "draft", "label": "草稿" },
+    { "key": "sent", "label": "已发送" },
+    { "key": "sale", "label": "销售订单" },
+    { "key": "done", "label": "已完成" },
+    { "key": "cancel", "label": "已取消" }
+  ],
+  "navStages": true
+}

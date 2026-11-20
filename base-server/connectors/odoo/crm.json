@@ -1,0 +1,40 @@
+{
+  "appKey": "crm",
+  "vendor": "odoo",
+  "model": "crm.lead",
+  "domain": [],
+  "limit": 200,
+  "order": "write_date desc",
+  "fields": {
+    "name": { "path": "name", "type": "text" },
+    "customer": { "path": "partner_name", "type": "text" },
+    "stage": { "path": "stage_id", "type": "stage", "map": { "1": "new", "2": "qualified", "3": "proposal", "4": "won" } },
+    "amount": { "path": "expected_revenue", "type": "money" },
+    "owner": { "path": "user_id", "type": "person" },
+    "deadline": { "path": "date_deadline", "type": "date" },
+    "probability": { "path": "probability", "type": "percent" }
+  },
+  "write": {
+    "name": { "path": "name", "type": "text" },
+    "stage": { "path": "stage_id", "type": "stage", "reverse": { "new": 1, "qualified": 2, "proposal": 3, "won": 4 } },
+    "amount": { "path": "expected_revenue", "type": "money" },
+    "deadline": { "path": "date_deadline", "type": "date" }
+  },
+  "create": {
+    "fields": {
+      "name": { "path": "name", "type": "text", "required": true },
+      "amount": { "path": "expected_revenue", "type": "money" },
+      "deadline": { "path": "date_deadline", "type": "date" }
+    },
+    "defaults": {
+      "type": "opportunity"
+    }
+  },
+  "scope": {
+    "object": "lead",
+    "owner": { "path": "user_id" },
+    "team": { "path": "team_id" },
+    "teamSource": "crm.team",
+    "company": { "field": "company_id" }
+  }
+}

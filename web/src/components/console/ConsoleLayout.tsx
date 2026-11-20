@@ -33,6 +33,7 @@ import {
   ClipboardCheck,
   Database,
   SlidersHorizontal,
+  Store,
 } from 'lucide-react';
 
 import { useConsoleAuth } from '@/stores/consoleAuth';
@@ -50,6 +51,8 @@ const NAV: ConsoleNavItem[] = [
   { path: '/console', label: '平台概览', icon: BarChart3, section: '平台' },
   { path: '/console/orgs', label: '客户组织', icon: Building2, section: '平台', platformOnly: true },
   { path: '/console/operators', label: '后台账号', icon: Users, section: '平台', platformOnly: true },
+  // 应用市场（93 号 §二）：平台只做两件事——上架、记账。这里是"上架"的唯一入口。
+  { path: '/console/market', label: '应用市场', icon: Store, section: '平台', platformOnly: true },
   // 注册表（31 号 B 节）：平台级全量视图，与「巡检」的组织视角分开。
   { path: '/console/capabilities', label: '能力注册表', icon: SlidersHorizontal, section: '注册表' },
   { path: '/console/services', label: '服务注册表', icon: Database, section: '注册表' },
@@ -102,7 +105,7 @@ export function ConsoleLayout() {
             三施
           </div>
           <div className="min-w-0">
-            <div className="truncate text-[13px] font-medium text-white">智能管理后台</div>
+            <div className="truncate text-[13px] font-medium text-white">三施智能平台</div>
             <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-slate-500">
               console
             </div>

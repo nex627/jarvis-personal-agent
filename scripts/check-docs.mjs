@@ -112,12 +112,19 @@ function checkInlineRepositoryPaths() {
 }
 
 function checkDocumentedMakeTargets() {
-  const makefile = fs.readFileSync(path.join(root, 'Makefile'), 'utf8');
+  // Makefile 在 sanshi-base 里不一定存在（本机长期没有 make）。缺了就没有 make 目标可校验。
+  const makefilePath = path.join(root, 'Makefile');
+  if (!fs.existsSync(makefilePath)) return;
+  const makefile = fs.readFileSync(makefilePath, 'utf8');
   const targets = new Set(
     [...makefile.matchAll(/^([A-Za-z0-9_.-]+)\s*:/gm)].map((match) => match[1]),
   );
   for (const file of ['README.md', 'CLAUDE.md']) {
-    const text = fs.readFileSync(path.join(root, file), 'utf8');
+    // CLAUDE.md 是可选文件（2026-11 起已不在仓库里）。缺了就跳过，
+    // 否则整个文档门禁会因一个不存在的手册直接崩掉，等于门禁失效。
+    const target = path.join(root, file);
+    if (!fs.existsSync(target)) continue;
+    const text = fs.readFileSync(target, 'utf8');
     for (const match of text.matchAll(/\bmake\s+([A-Za-z0-9_.-]+)/g)) {
       if (!targets.has(match[1])) {
         errors.push(
@@ -129,8 +136,12 @@ function checkDocumentedMakeTargets() {
 }
 
 function checkApiRouteModuleIndex() {
-  const api = fs.readFileSync(path.join(root, 'docs/API.md'), 'utf8');
+  // docs/API.md 属于引擎仓库的产物，sanshi-base 侧没有。缺了就跳过这条检查，
+  // 不让"某个手册不存在"把整个门禁打成崩溃。
+  const apiPath = path.join(root, 'docs/API.md');
   const routeDir = path.join(root, 'src/routes');
+  if (!fs.existsSync(apiPath) || !fs.existsSync(routeDir)) return;
+  const api = fs.readFileSync(apiPath, 'utf8');
   for (const entry of fs.readdirSync(routeDir, { withFileTypes: true })) {
     if (!entry.isFile() || !entry.name.endsWith('.ts')) continue;
     const reference = `src/routes/${entry.name}`;

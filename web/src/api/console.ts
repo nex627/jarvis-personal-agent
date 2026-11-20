@@ -362,7 +362,132 @@ export const consoleAdmin = {
       `/base-sdk/v1/agent/${encodeURIComponent(id)}`,
       { method: 'POST', body: JSON.stringify({ input, ref_id: refId }) },
     ),
+
+  // ── 应用市场（93 号 §二 · 2026-11-19 15:42）──────────────────────────
+  // 平台 = 智能应用市场，只负责两件事：上架、记账。
+  //   · 应用不归属组织，归属是账号（owner_user_id）
+  //   · 能不能用由 org_app_enables 决定（平台开启 / 组织申请）
+  // 注意：这里管 apps 表的外接应用；/app/factory/apps 管 app_registry 的内部配方应用。
+
+  /** 平台视角：全部应用。mine=true 只看我维护的。 */
+  listConnectedApps: (mine = false) =>
+    consoleFetch<{ ok: boolean; items: ConnectedApp[]; scope: string }>(
+      `/admin/v1/apps${mine ? '?mine=1' : ''}`,
+    ),
+  createConnectedApp: (input: {
+    name: string;
+    slug: string;
+    summary?: string;
+    entry_url?: string;
+    origin_allow?: string[];
+    kind?: 'external' | 'internal';
+  }) =>
+    consoleFetch<{ ok: boolean; app: ConnectedApp; app_secret: string; note: string }>(
+      '/admin/v1/apps',
+      { method: 'POST', body: JSON.stringify(input) },
+    ),
+  rotateConnectedAppSecret: (id: string) =>
+    consoleFetch<{ ok: boolean; app_secret: string; note: string }>(
+      `/admin/v1/apps/${encodeURIComponent(id)}/secret`,
+      { method: 'POST', body: '{}' },
+    ),
+  /**
+   * 改资料（93 号 §四①′）：只传要改的字段，其余保持原样。
+   * 刻意用 PATCH —— 用 PUT 的话，界面上没动的字段会被当成"要清空"。
+   */
+  updateConnectedApp: (
+    id: string,
+    patch: { name?: string; entry_url?: string | null; origin_allow?: string[] },
+  ) =>
+    consoleFetch<{ ok: boolean; app: ConnectedApp; note: string }>(
+      `/admin/v1/apps/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify(patch) },
+    ),
+  suspendConnectedApp: (id: string) =>
+    consoleFetch<{ ok: boolean; id: string; status: string }>(
+      `/admin/v1/apps/${encodeURIComponent(id)}/suspend`,
+      { method: 'POST', body: '{}' },
+    ),
+  /** 转交维护人：账号离职/团队变更，应用与密钥都不动。 */
+  transferConnectedAppOwner: (id: string, ownerUserId: string | null) =>
+    consoleFetch<{ ok: boolean; app: ConnectedApp }>(
+      `/admin/v1/apps/${encodeURIComponent(id)}/owner`,
+      { method: 'POST', body: JSON.stringify({ owner_user_id: ownerUserId }) },
+    ),
+
+  /** 这个应用开了哪些组织。 */
+  listConnectedAppEnables: (id: string) =>
+    consoleFetch<{ ok: boolean; items: AppEnable[] }>(
+      `/admin/v1/apps/${encodeURIComponent(id)}/enables`,
+    ),
+  /** 平台开启 / 收回：status = active | revoked。 */
+  setConnectedAppEnable: (
+    id: string,
+    input: { org_id: string; status: 'active' | 'revoked'; note?: string },
+  ) =>
+    consoleFetch<{ ok: boolean; enable: AppEnable }>(
+      `/admin/v1/apps/${encodeURIComponent(id)}/enables`,
+      { method: 'POST', body: JSON.stringify(input) },
+    ),
+
+  /** 组织视角：市场目录 + 本组织的启用状态（none/pending/active/revoked）。 */
+  listAppMarket: () =>
+    consoleFetch<{ ok: boolean; items: MarketApp[]; org_id: string }>('/admin/v1/market'),
+  /** 组织发起启用申请，等平台审批。 */
+  requestAppEnable: (slug: string, note?: string) =>
+    consoleFetch<{ ok: boolean; enable: AppEnable; note: string }>(
+      `/admin/v1/market/${encodeURIComponent(slug)}/request`,
+      { method: 'POST', body: JSON.stringify({ note }) },
+    ),
 };
+
+/** 外接智能应用（apps 表）——与内部配方应用（app_registry）区分。 */
+export interface ConnectedApp {
+  id: string;
+  /** 遗留列：创建时所属组织，不参与任何判定，别拿它做隔离。 */
+  org_id?: string;
+  /** 归属：维护人账号。平台保留所有权，可转交。 */
+  owner_user_id?: string | null;
+  slug: string;
+  name: string;
+  summary?: string;
+  kind?: 'external' | 'internal';
+  entry_url?: string | null;
+  origin_allow?: string[];
+  status?: string;
+  product_id?: string;
+  /** 已开启该应用的组织数（列表接口带出，免逐个展开）。 */
+  enabled_orgs?: number;
+}
+
+/** 组织启用关系的一行。 */
+export interface AppEnable {
+  org_id: string;
+  app_id: string;
+  status: 'pending' | 'active' | 'revoked';
+  requested_by?: string | null;
+  requested_at?: string | null;
+  enabled_by?: string | null;
+  enabled_at?: string | null;
+  revoked_by?: string | null;
+  revoked_at?: string | null;
+  note?: string | null;
+  slug?: string;
+  name?: string;
+}
+
+/** 组织视角的市场目录行。 */
+export interface MarketApp {
+  id: string;
+  slug: string;
+  name: string;
+  kind?: string;
+  entry_url?: string | null;
+  owner_user_id?: string | null;
+  enable_status: 'none' | 'pending' | 'active' | 'revoked';
+  requested_at?: string | null;
+  enabled_at?: string | null;
+}
 
 /** 兼容旧页面的命名（pages/admin/* 原样复用，只换 import 来源）。 */
 export const baseAdmin = consoleAdmin;

@@ -4935,12 +4935,16 @@ function openTenantDatabaseInner(
        NULL,1,100);
   `);
 
-  // 种子：3 套齐套清单模板（FOB 默认 / CIF / 欧盟 CO 追加规则）
+  // 种子：齐套清单模板（FOB / CFR / CIF / 欧盟 CO 追加规则）
+  // CFR 是 2026-11-20 补的：Odoo 侧有 37 单是 CFR，没有对应模板时会回落到 FOB 默认清单，
+  // 齐套口径看起来"通过"，实际少了运费/保险口径的区分（见 docs/104 §10.3）。
   db.exec(`
     INSERT OR IGNORE INTO trade_document_checklists
       (id, name, trade_term, dest_country, required_json, active, updated_at)
     VALUES
       ('cl-fob-default','FOB 默认清单','FOB',NULL,
+       '["commercial_invoice","packing_list","bill_of_lading","customs_declaration"]',1,NULL),
+      ('cl-cfr-default','CFR 清单','CFR',NULL,
        '["commercial_invoice","packing_list","bill_of_lading","customs_declaration"]',1,NULL),
       ('cl-cif-default','CIF 清单','CIF',NULL,
        '["commercial_invoice","packing_list","bill_of_lading","insurance_policy","customs_declaration"]',1,NULL),

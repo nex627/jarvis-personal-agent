@@ -1,0 +1,14 @@
+{
+  "name": "ext-app-kit",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "三施智能底座 · 外部智能应用接入包（一键上架 + 换票 + 自检）",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "connect": "node connect.mjs",
+    "check": "node selfcheck.mjs",
+    "start": "node server.mjs"
+  },
+  "dependencies": {}
+}

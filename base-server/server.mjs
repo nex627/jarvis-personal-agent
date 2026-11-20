@@ -21,6 +21,16 @@ import * as consoleAuth from './console.mjs';
 import * as orgs from './orgs.mjs';
 import * as embed from './embed.mjs';
 import * as weave from './weave.mjs';
+import * as factory from './factory.mjs';
+import { getProvider } from './connectors/index.mjs';
+import * as appRegistry from './appRegistry.mjs';
+import * as errs from './errors.mjs';
+import * as migrate from './migrate.mjs';
+import * as audit from './audit.mjs';
+import * as idem from './idem.mjs';
+import * as identity from './identity.mjs';
+import * as perm from './perm.mjs';
+import * as orgScope from './orgScope.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CONSOLE = path.join(root, 'console');
@@ -48,6 +58,16 @@ embed.ensureEmbedSchema();
 // M8（sql/m8-weave.sql）：能力 / 服务 / 绑定 / 提案 / 审核 六张新表 + 补列。
 // 必须排在 ensureEmbedSchema() 之后 —— app_service_bindings 引用 apps.id。
 weave.ensureWeaveSchema();
+// 主体映射（66 号 §13 / sql/m10a）：odoo_user_map + accounts.email。
+// 同样放在启动期 —— scope=self 的前置数据，缺了它权限只能停在"组织"一档。
+identity.ensureIdentitySchema();
+// 权限运行时状态（66 号 §十四 / sql/m10）：授予 / 范围覆盖 / 团队 / 策略版本。
+// 与 identity 同理放在启动期 —— 老数据卷不跑迁移时，第一个请求不该炸在建表上。
+perm.ensurePermSchema();
+// 组织业务域（73 号 · sql/m10b）：org_odoo_scope。
+// 这里只建结构、只统计未绑定组织，**不自动补行** —— 自动补会让"未绑定"永远消失，
+// 而那正是我们需要暴露的状态（未绑定的组织用应用会 409，不是空列表）。
+orgScope.ensureSchema();
 
 // ---------------------------------------------------------------- helpers
 function send(res, status, obj, headers = {}) {
@@ -288,16 +308,92 @@ function logDispatch({ refId, orgId, user, taskId, avatarId, agentId, productId,
 const ENGINE_URL = (process.env.ENGINE_URL || '').trim();
 const ENGINE = ENGINE_URL ? new URL(ENGINE_URL) : null;
 
-function proxyToEngine(req, res) {
+// ---------------------------------------------------------------- 引擎会话桥
+//
+// 为什么要这东西（docs/104 §10.1）：底座和引擎是两套会话 —— 浏览器持 base_sid，
+// 引擎只认 happyclaw_session。业务页面（邮件营销 / 单证中心）走 /api/business/*，
+// 反代过去会被引擎 401 挡死，"把入口挂进导航"这件事本身就不成立。
+//
+// 引擎已经内置了服务间登录桥 POST /api/auth/bridge-login（持 BRIDGE_SECRET 换会话，
+// 未配置密钥时该端点 404，不留隐式后门）。这里只做三件事：
+//   1) 请求带 base_sid、但不带引擎会话时，服务端替用户换一张；
+//   2) 换来的 cookie 透传给浏览器（单端口同源，后续请求自然携带）；
+//   3) 按用户缓存 30 分钟，避免每个请求都登一次。
+// 引擎代码零改动，只开一个环境变量。
+const BRIDGE_SECRET = String(process.env.BRIDGE_SECRET || '').trim();
+const ENGINE_COOKIE = 'happyclaw_session';
+const BRIDGE_TTL_MS = 30 * 60 * 1000;
+const bridgeSessions = new Map(); // username -> { pair, at }
+
+function hasEngineSession(req) {
+  const raw = req.headers.cookie || '';
+  return raw.split(';').some((part) => {
+    const k = part.trim().split('=')[0];
+    return k === ENGINE_COOKIE || k === `__Host-${ENGINE_COOKIE}`;
+  });
+}
+
+/** 底座用户 → 引擎用户名。引擎限制 3-32 位字母数字下划线，中文/符号统一折成下划线。 */
+function engineUsernameFor(user) {
+  const raw = `b_${user.org_id || 'org'}_${user.user_id}`.toLowerCase();
+  const safe = raw.replace(/[^a-z0-9_]/g, '_').slice(0, 32);
+  return safe.length >= 3 ? safe : `b_${safe}`;
+}
+
+/** 换一张引擎会话，返回可直接拼进 Cookie 头的 "name=value"。失败返回 null（不阻断请求）。 */
+async function bridgeEngineSession(user) {
+  if (!BRIDGE_SECRET || !ENGINE) return null;
+  const username = engineUsernameFor(user);
+  const hit = bridgeSessions.get(username);
+  if (hit && Date.now() - hit.at < BRIDGE_TTL_MS) return hit.pair;
+  const r = await fetch(new URL('/api/auth/bridge-login', ENGINE), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      bridge_secret: BRIDGE_SECRET,
+      username,
+      display_name: user.username || username,
+    }),
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!r.ok) return null;
+  const raw = r.headers.getSetCookie ? r.headers.getSetCookie() : [r.headers.get('set-cookie') || ''];
+  for (const line of raw) {
+    const first = String(line || '').split(';')[0].trim();
+    if (first.startsWith(ENGINE_COOKIE + '=') || first.startsWith('__Host-' + ENGINE_COOKIE + '=')) {
+      bridgeSessions.set(username, { pair: first, at: Date.now() });
+      return first;
+    }
+  }
+  return null;
+}
+
+async function proxyToEngine(req, res) {
+  let bridged = '';
+  if (BRIDGE_SECRET && !hasEngineSession(req)) {
+    const user = currentUser(req);
+    if (user) {
+      try {
+        bridged = (await bridgeEngineSession(user)) || '';
+      } catch {
+        bridged = ''; // 桥接失败按原样转发：宁可 401，也不要因为换会话把整个反代挂掉
+      }
+    }
+  }
+  const headers = { ...req.headers, host: ENGINE.host };
+  if (bridged) headers.cookie = req.headers.cookie ? `${req.headers.cookie}; ${bridged}` : bridged;
+
   const upstream = http.request({
     protocol: ENGINE.protocol,
     hostname: ENGINE.hostname,
     port: ENGINE.port || (ENGINE.protocol === 'https:' ? 443 : 80),
     path: req.url,
     method: req.method,
-    headers: { ...req.headers, host: ENGINE.host },
+    headers,
   }, (up) => {
-    res.writeHead(up.statusCode || 502, up.headers);
+    const out = { ...up.headers };
+    if (bridged) out['set-cookie'] = [...(up.headers['set-cookie'] || []), bridged];
+    res.writeHead(up.statusCode || 502, out);
     up.pipe(res);
   });
   upstream.on('error', (err) => {
@@ -745,8 +841,8 @@ async function consoleRoutes(req, res, pathname) {
   }
 
   // ── 平台治理：审核 / 解散组织 ──────────────────────────────────────────
-  // 「自由创建」的对价是平台能事后治理：组织建完立刻可用，但会进审核队列；
-  // 驳回不解散（人还能用，只是被标记），解散才是停掉整个群。
+  // 组织由平台管理员创建（11-17 拍板，取消自由组建）。审核 / 解散是治理动作：
+  // 解散停掉整个组织；审核状态用于标记组织是否已完成平台核验。
   const reviewMatch = pathname.match(/^\/console\/v1\/orgs\/([^/]+)\/review$/);
   if (reviewMatch && m === 'POST') {
     const s = consoleAuth.consoleSessionOf(cookieOf(req, consoleAuth.CONSOLE_COOKIE));
@@ -922,8 +1018,13 @@ async function groupRoutes(req, res, pathname, user) {
     return true;
   }
 
-  // ── 建组织（建群）──────────────────────────────────────────────────────
+  // ── 建组织：只能平台管理员（11-17 拍板，取消自由组建）──────────────────
+  // 唯一合法入口是平台后台 /admin/v1/orgs（已限 console_role=platform 且带超管）。
+  // 这里的前台端点收口为仅 platform 可用，普通用户 / 组织管理员一律 403。
   if (pathname === P && m === 'POST') {
+    if (user.console_role !== 'platform') {
+      fail(res, 403, 'platform_only', '组织只能由平台管理员创建'); return true;
+    }
     const b = await readBody(req);
     let orgId = String(b.org_id || '').trim().toLowerCase();
     if (!orgId) orgId = `g_${randomUUID().slice(0, 8)}`;
@@ -1520,12 +1621,14 @@ async function embedPublicRoutes(req, res, pathname, url) {
     const u = currentUser(req);
     if (!u) { fail(res, 401, 'unauthenticated', '请先在 WEAVE 登录'); return true; }
     const slug = url.searchParams.get('slug') || 'reel';
-    let app = embed.appBySlug(u.org_id, slug);
+    let app = embed.appBySlug(slug);
     if (!app) {
       const made = embed.createApp({
-        orgId: u.org_id, slug, name: '横竖屏视频工坊',
+        ownerUserId: u.user_id, orgId: u.org_id, slug, name: '横竖屏视频工坊',
         summary: '演示用接入应用：智能体 + 视频工具 = 一个产品',
         createdBy: u.user_id,
+        // 演示页是自研直通，注册即给自己组织开启；真实外部应用不传这个参数
+        autoEnableOrgId: u.org_id,
       });
       if (made.error) { fail(res, 400, made.error, made.reason); return true; }
       app = made.app;
@@ -1611,7 +1714,9 @@ async function embedPublicRoutes(req, res, pathname, url) {
     || pathname === SDK_V1 + '/embed/health';
   if (isData && m === 'GET') {
     const tok = embed.verifyToken(bearerOf(req, url));
-    const cors = embed.corsHeaders(req, tok);
+    // 白名单挂在**应用**上，不在票据上。传 tok 去比对，等于拿一个没有 origin_allow
+    // 的对象去查名单 —— 结论永远是"不在白名单"，白名单配了也不生效，浏览器照样拦。
+    const cors = embed.corsHeaders(req, tok && embed.appById(tok.app_id));
     if (!tok) {
       send(res, 401, { ok: false, code: 'unauthenticated', reason: '票据无效或已过期' }, cors);
       return true;
@@ -1631,24 +1736,93 @@ async function embedPublicRoutes(req, res, pathname, url) {
     return true;
   }
 
-  return false;
-}
-
-// 应用管理：走 /admin/v1，因此落在 requireUser + 管理员检查之后（平台运营或组织管理员）。
-async function embedAdminRoutes(req, res, pathname, user) {
-  const m = req.method;
-  const orgId = user.org_id;
-
-  if (pathname === ADMIN + '/apps' && m === 'GET') {
-    ok(res, { ok: true, items: embed.listApps(orgId) });
+  // ⑤ 入站调用（应用 → 平台智能层）：接入层契约 58 §4.1.1（2026-11-17）。
+  //    与只读数据端点同样只认票据、只碰 /sdk/v1/*，但会真正跑 invokeAgent 并记账。
+  //    身份不信任票据里的角色——票据只证明"谁"，权限从 accounts 现查（防提权）。
+  const invokeMatch = pathname.match(/^\/sdk\/v1\/embed\/agent\/([^/]+)\/invoke$/);
+  if (invokeMatch && m === 'POST') {
+    const tok = embed.verifyToken(bearerOf(req, url));
+    // 白名单挂在**应用**上，不在票据上。传 tok 去比对，等于拿一个没有 origin_allow
+    // 的对象去查名单 —— 结论永远是"不在白名单"，白名单配了也不生效，浏览器照样拦。
+    const cors = embed.corsHeaders(req, tok && embed.appById(tok.app_id));
+    if (!tok) {
+      send(res, 401, { ok: false, code: 'unauthenticated', reason: '票据无效或已过期' }, cors);
+      return true;
+    }
+    // 票据必须带 user_id/org_id（按账号计费的落点；产品级调用不在此端点放行）
+    if (!tok.user_id || !tok.org_id) {
+      send(res, 403, { ok: false, code: 'identity_missing', reason: '票据缺身份，无法按账号记账' }, cors);
+      return true;
+    }
+    // 现查角色/团队/分身：组织列叫 tenant（org_id = tenant），头像列叫 avatar_resource_id。
+    // 沿用 server.mjs:426-434 的用户组装范式；查不到 = 用户已不在该组织，拒绝。
+    const acc = one(
+      'SELECT username, role, team_id, avatar_resource_id FROM accounts WHERE tenant = ? AND user_id = ?',
+      tok.org_id, tok.user_id,
+    );
+    if (!acc) {
+      send(res, 403, { ok: false, code: 'identity_missing', reason: '用户非该组织成员' }, cors);
+      return true;
+    }
+    const user = {
+      user_id: tok.user_id, username: acc.username, org_id: tok.org_id,
+      role: acc.role || 'member', team_id: acc.team_id || null,
+      avatar_id: acc.avatar_resource_id || null,
+    };
+    // org 边界 + 可见性 + 状态（visible() 会读 user.role/team_id）
+    const agent = readableResource(tok.org_id, invokeMatch[1], ['agent'], user);
+    if (!agent) {
+      send(res, 403, { ok: false, code: 'agent_not_visible', reason: '智能体不存在、已下架或当前账号不可见' }, cors);
+      return true;
+    }
+    const body = await readBody(req);
+    const out = await invokeAgent({
+      user, agent, input: body.input,
+      refId: body.ref_id || uid('ref'),
+      taskRef: body.task_ref || null,
+      parentRefId: body.parent_ref_id || null,
+    });
+    if (!out.ok) {
+      send(res, out.status, { ok: false, code: out.code, reason: out.reason }, cors);
+      return true;
+    }
+    send(res, 200, { ok: true, ...out.payload }, cors);
     return true;
   }
 
+  return false;
+}
+
+// 应用市场：走 /admin/v1，因此落在 requireUser + 管理员检查之后。
+//
+// 定位（docs/93 §二，2026-11-19 15:42）：**平台是一个智能应用市场，只负责上架与记账。**
+//   · 上架：注册、签发密钥、上下线、可见性、按组织开启
+//   · 记账：调用落在哪家组织、消耗多少（见 ledger，charged_to 取调用方 org_id）
+// 应用**不归属任何组织**，归属是账号（owner_user_id）；能否使用看 org_app_enables。
+async function embedAdminRoutes(req, res, pathname, user) {
+  const m = req.method;
+  // 平台方 = 后台运营账号，或 /admin/v1 已放行的管理员（与行 2493 的口径保持一致）
+  const isPlatform = Boolean(user.console) || user.role === 'admin';
+
+  // ── 市场目录（平台视角）：所有应用，不按组织过滤 ──────────────────────
+  if (pathname === ADMIN + '/apps' && m === 'GET') {
+    const mine = url_has(req, 'mine');
+    ok(res, {
+      ok: true,
+      items: embed.listApps(mine ? { ownerUserId: user.user_id } : {}),
+      scope: mine ? 'mine' : 'market',
+    });
+    return true;
+  }
+
+  // ── 上架：注册 ──────────────────────────────────────────────────────
   if (pathname === ADMIN + '/apps' && m === 'POST') {
     const b = await readBody(req);
     if (!b.name || !b.slug) { fail(res, 400, 'missing_fields', 'name 与 slug 必填'); return true; }
     const r = embed.createApp({
-      orgId,
+      // 归属 = 账号（可转交）；org_id 只写遗留列记"创建时组织"，不参与判定
+      ownerUserId: user.user_id,
+      orgId: user.org_id,
       slug: b.slug,
       name: String(b.name).trim(),
       summary: b.summary,
@@ -1661,14 +1835,20 @@ async function embedAdminRoutes(req, res, pathname, user) {
     // secret 只在这里出现一次。之后任何接口都拿不到明文，只能重置。
     ok(res, {
       ok: true, app: r.app, app_secret: r.secret,
-      note: 'app_secret 只返回这一次，请立刻存到你的服务端配置里',
+      note: 'app_secret 只返回这一次，请立刻存到你的服务端配置里；应用注册后不会自动对任何组织开启',
     });
     return true;
   }
 
   const rotate = pathname.match(/^\/admin\/v1\/apps\/([^/]+)\/secret$/);
   if (rotate && m === 'POST') {
-    const secret = embed.rotateSecret(orgId, rotate[1]);
+    const app = embed.appById(rotate[1]);
+    if (!app) { fail(res, 404, 'not_found', '应用不存在'); return true; }
+    // 密钥 = 应用级，与组织无关；只有维护人或平台能动
+    if (!isPlatform && app.owner_user_id !== user.user_id) {
+      fail(res, 403, 'not_owner', '只有应用维护人或平台可以轮换密钥'); return true;
+    }
+    const secret = embed.rotateSecret(rotate[1]);
     if (!secret) { fail(res, 404, 'not_found', '应用不存在'); return true; }
     ok(res, { ok: true, app_secret: secret, note: '旧密钥已立即失效' });
     return true;
@@ -1676,8 +1856,82 @@ async function embedAdminRoutes(req, res, pathname, user) {
 
   const suspend = pathname.match(/^\/admin\/v1\/apps\/([^/]+)\/suspend$/);
   if (suspend && m === 'POST') {
-    embed.suspendApp(orgId, suspend[1]);
+    embed.suspendApp(suspend[1]);
     ok(res, { ok: true, id: suspend[1], status: 'suspended' });
+    return true;
+  }
+
+  // ── 改资料（docs/93 §四①′）：上架后改名称/入口/白名单，立即生效 ─────
+  // 必须是 PATCH：前端只传要改的字段，漏传的保持原样。整条替换（PUT）会把
+  // 忘传的 origin_allow 清空，那是把"改个名字"变成"顺手把跨域关掉"。
+  const editMatch = pathname.match(/^\/admin\/v1\/apps\/([^/]+)$/);
+  if (editMatch && m === 'PATCH') {
+    const b = await readBody(req);
+    const patch = {};
+    if (b.name !== undefined) patch.name = b.name;
+    if (b.entry_url !== undefined) patch.entry_url = b.entry_url;
+    if (b.origin_allow !== undefined) patch.origin_allow = b.origin_allow;
+    const r = embed.updateApp(editMatch[1], patch);
+    if (r.error) {
+      const code = r.error === 'not_found' ? 404 : 400;
+      fail(res, code, r.error, r.reason);
+      return true;
+    }
+    // 白名单改动影响跨域，明确回一句"立即生效"，省得接入方以为是缓存问题
+    ok(res, { ok: true, app: r.app, note: '已生效：票据与 CORS 每次都读库，无缓存' });
+    return true;
+  }
+
+  // ── 转交维护人：账号离职/团队变更，应用与密钥都不动 ──────────────────
+  const ownerMatch = pathname.match(/^\/admin\/v1\/apps\/([^/]+)\/owner$/);
+  if (ownerMatch && m === 'POST') {
+    const b = await readBody(req);
+    const nextOwner = String(b.owner_user_id || '').trim() || null;
+    if (nextOwner && !one('SELECT user_id FROM accounts WHERE user_id = ?', nextOwner)) {
+      fail(res, 400, 'unknown_user', '接手账号不存在'); return true;
+    }
+    const app = embed.transferOwner(ownerMatch[1], nextOwner);
+    if (!app) { fail(res, 404, 'not_found', '应用不存在'); return true; }
+    ok(res, { ok: true, app });
+    return true;
+  }
+
+  // ── 开启关系：这个应用在对哪些组织开放 ───────────────────────────────
+  const enablesMatch = pathname.match(/^\/admin\/v1\/apps\/([^/]+)\/enables$/);
+  if (enablesMatch && m === 'GET') {
+    ok(res, { ok: true, items: embed.listEnables({ appId: enablesMatch[1] }) });
+    return true;
+  }
+  if (enablesMatch && m === 'POST') {
+    if (!isPlatform) { fail(res, 403, 'platform_only', '开启应用是平台动作'); return true; }
+    const b = await readBody(req);
+    const orgId = String(b.org_id || '').trim();
+    const status = String(b.status || 'active').trim();
+    if (!orgId) { fail(res, 400, 'missing_org', 'org_id 必填'); return true; }
+    const r = embed.setEnable({
+      orgId, appId: enablesMatch[1], status, by: user.user_id, note: b.note,
+    });
+    if (r.error) { fail(res, 400, r.error, r.error); return true; }
+    ok(res, { ok: true, enable: r.enable });
+    return true;
+  }
+
+  // ── 组织视角：市场（可申请）+ 我的应用（已开启） ─────────────────────
+  if (pathname === ADMIN + '/market' && m === 'GET') {
+    ok(res, { ok: true, items: embed.marketFor(user.org_id), org_id: user.org_id });
+    return true;
+  }
+
+  const requestMatch = pathname.match(/^\/admin\/v1\/market\/([^/]+)\/request$/);
+  if (requestMatch && m === 'POST') {
+    const app = embed.appBySlug(requestMatch[1]) || embed.appById(requestMatch[1]);
+    if (!app) { fail(res, 404, 'not_found', '应用不存在'); return true; }
+    const b = await readBody(req);
+    const r = embed.requestEnable({
+      orgId: user.org_id, appId: app.id, by: user.user_id, note: b.note,
+    });
+    if (r.error) { fail(res, 409, r.error, r.reason || r.error); return true; }
+    ok(res, { ok: true, enable: r.enable, note: '已提交申请，等待平台审批' });
     return true;
   }
 
@@ -1691,19 +1945,24 @@ async function embedAdminRoutes(req, res, pathname, user) {
     if (!['private', 'shared', 'team', 'org', 'platform'].includes(vis)) {
       fail(res, 400, 'bad_visibility', '只有 private/shared/team/org/platform 五档'); return true;
     }
-    const app = one('SELECT id, product_id FROM apps WHERE id = ? AND org_id = ?', visMatch[1], orgId);
-    // 跨组织一律 404，不泄露应用是否存在
+    const app = one('SELECT id, product_id, org_id FROM apps WHERE id = ?', visMatch[1]);
     if (!app) { fail(res, 404, 'not_found', '应用不存在'); return true; }
     if (vis === 'platform' && !weave.schemaStatus().visibility_platform) {
       fail(res, 409, 'schema_migration_required', 'platform 档需先执行 node scripts/migrate-m8.mjs --apply');
       return true;
     }
-    run('UPDATE resources SET visibility = ? WHERE id = ? AND org_id = ?', vis, app.product_id, orgId);
+    run('UPDATE resources SET visibility = ? WHERE id = ? AND org_id = ?', vis, app.product_id, app.org_id);
     ok(res, { ok: true, id: app.id, product_id: app.product_id, visibility: vis });
     return true;
   }
 
   return false;
+}
+
+/** 极简的查询串判断，避免为一个小参数把 url 参数一路传下来 */
+function url_has(req, key) {
+  const q = (req.url || '').split('?')[1] || '';
+  return new URLSearchParams(q).get(key) === '1';
 }
 
 // ---------------------------------------------------------------- 产品契约 /base-sdk/v1/*
@@ -2021,6 +2280,237 @@ async function sdkRoutes(req, res, pathname, user) {
     });
     return true;
   }
+
+  // ── 标准 CRM：底座独立模块的只读端点（docs/weave/61 号 D0/D5）──────────
+  // 数据在底座自建 crm_* 表（m10），不接 Odoo（61 号 22:15 改口）。
+  // 三条硬规矩：① org_id = user.org_id 行级隔离 ② 只读，无写端点 ③ 首版数据 is_test=1。
+  const CRM = API + '/app/crm';
+  if (pathname === CRM + '/customers' && m === 'GET') {
+    const q = new URL(req.url, 'http://localhost').searchParams;
+    const stage = q.get('stage');
+    const STAGES = ['lead', 'opportunity', 'quotation', 'won'];
+    if (stage && !STAGES.includes(stage)) {
+      fail(res, 400, 'bad_stage', '阶段只允许 lead/opportunity/quotation/won'); return true;
+    }
+    const rows = stage
+      ? all(`SELECT id, name, industry, region, stage, amount, currency, owner_id,
+                    next_followup, note, is_test, created_at, updated_at
+               FROM crm_customers WHERE org_id = ? AND stage = ?
+              ORDER BY updated_at DESC`, orgId, stage)
+      : all(`SELECT id, name, industry, region, stage, amount, currency, owner_id,
+                    next_followup, note, is_test, created_at, updated_at
+               FROM crm_customers WHERE org_id = ?
+              ORDER BY updated_at DESC`, orgId);
+    ok(res, { ok: true, items: rows });
+    return true;
+  }
+
+  if (pathname === CRM + '/stats' && m === 'GET') {
+    const rows = all(
+      `SELECT stage, COUNT(*) AS count, COALESCE(SUM(amount), 0) AS amount
+         FROM crm_customers WHERE org_id = ? GROUP BY stage`, orgId);
+    const byStage = { lead: 0, opportunity: 0, quotation: 0, won: 0 };
+    for (const r of rows) byStage[r.stage] = { count: r.count, amount: r.amount };
+    ok(res, { ok: true, total: rows.reduce((s, r) => s + r.count, 0), by_stage: byStage });
+    return true;
+  }
+
+  // 联系人列表（带所属客户名）——61 号 §一·补：业务导航要有独立入口，只读。
+  if (pathname === CRM + '/contacts' && m === 'GET') {
+    const rows = all(
+      `SELECT c.id, c.name, c.title, c.phone, c.email, c.customer_id,
+              cu.name AS customer_name
+         FROM crm_contacts c
+         JOIN crm_customers cu ON cu.id = c.customer_id AND cu.org_id = c.org_id
+        WHERE c.org_id = ? ORDER BY c.created_at`, orgId);
+    ok(res, { ok: true, items: rows });
+    return true;
+  }
+
+  // 商机列表（带阶段/金额/所属客户）——同为 §一·补新增的只读入口。
+  if (pathname === CRM + '/leads' && m === 'GET') {
+    const rows = all(
+      `SELECT l.id, l.title, l.stage, l.amount, l.customer_id, l.owner_id,
+              l.note, l.created_at, cu.name AS customer_name
+         FROM crm_leads l
+         JOIN crm_customers cu ON cu.id = l.customer_id AND cu.org_id = l.org_id
+        WHERE l.org_id = ? ORDER BY l.created_at DESC`, orgId);
+    ok(res, { ok: true, items: rows });
+    return true;
+  }
+
+  const crmDetail = pathname.match(/^\/base-sdk\/v1\/app\/crm\/customers\/([^/]+)$/);
+  if (crmDetail && m === 'GET') {
+    const cus = one(
+      `SELECT id, name, industry, region, stage, amount, currency, owner_id,
+              next_followup, note, is_test, created_at, updated_at
+         FROM crm_customers WHERE org_id = ? AND id = ?`, orgId, crmDetail[1]);
+    if (!cus) { fail(res, 404, 'customer_not_found', '客户不存在或不属于当前公司'); return true; }
+    const contacts = all(
+      `SELECT id, name, title, phone, email FROM crm_contacts
+        WHERE org_id = ? AND customer_id = ? ORDER BY created_at`, orgId, cus.id);
+    const leads = all(
+      `SELECT id, title, stage, amount, created_at FROM crm_leads
+        WHERE org_id = ? AND customer_id = ? ORDER BY created_at DESC`, orgId, cus.id);
+    ok(res, { ok: true, customer: cus, contacts, leads });
+    return true;
+  }
+  return false;
+}
+
+// ── 工厂响应口径（67 号 §七）：状态码由错误码表统一映射，路由里不写魔法数字 ──
+/** 取请求头（重复头取第一个） */
+function headerOf(req, name) {
+  const v = req.headers[name];
+  if (Array.isArray(v)) return v[0] || null;
+  return v ? String(v) : null;
+}
+/** 错误 envelope：trace_id 进响应头，与响应体、审计三处一致 */
+function sendFactoryError(res, env, extraHeaders = {}) {
+  const code = env.error && env.error.code;
+  const headers = { ...extraHeaders };
+  if (env.error && env.error.trace_id) headers['X-Trace-Id'] = env.error.trace_id;
+  if (env.error && env.error.retry_after) headers['Retry-After'] = String(env.error.retry_after);
+  send(res, errs.statusOf(code), env, headers);
+}
+/** 成功响应：同样带 trace_id 头 */
+function sendFactoryOk(res, body, extraHeaders = {}) {
+  const headers = { ...extraHeaders };
+  if (body && body.trace_id) headers['X-Trace-Id'] = body.trace_id;
+  ok(res, body, headers);
+}
+
+// ── 通用智能应用工厂（docs/weave/64 号）：配方驱动，新增模块零代码 ──────────
+// 端点：
+//   GET  /base-sdk/v1/app/factory/recipes                 列出所有配方 + R1 自检
+//   GET  /base-sdk/v1/app/factory/data/:appKey            按配方从 Odoo 取 canonical 数据
+//   POST /base-sdk/v1/app/factory/data/:appKey/:rowRef    写回 Odoo（docs/weave/65 号）
+// 需登录；Odoo 连接由 factory.mjs 环境变量控制，不碰底座 sqlite 真库。
+async function factoryRoutes(req, res, pathname, user) {
+  const FACTORY = API + '/app/factory';
+
+  // ── 应用注册表（69 号 W1.5）：配方 → 工作台入口 ──────────────────────
+  // 默认只返回已上架；?all=1 且管理员才看得到 draft/offline（含"配方已变更"标记）。
+  if (pathname === FACTORY + '/apps') {
+    if (req.method !== 'GET') return false;
+    const q = new URL(req.url || '/', 'http://local').searchParams;
+    const wantAll = q.get('all') === '1' && user?.role === 'admin';
+    ok(res, {
+      ok: true,
+      apps: appRegistry.listApps({ includeUnpublished: wantAll }),
+      stats: appRegistry.registryStats(),
+      includeUnpublished: wantAll,
+      canManage: user?.role === 'admin',
+    });
+    return true;
+  }
+
+  // 重新扫配方登记（不用重启服务；管理员）
+  if (pathname === FACTORY + '/apps/sync' && req.method === 'POST') {
+    if (user?.role !== 'admin') {
+      fail(res, 403, 'admin_only', '重新扫描配方需要组织管理员');
+      return true;
+    }
+    const sync = appRegistry.syncRegistry();
+    ok(res, { ok: true, ...sync, stats: appRegistry.registryStats() });
+    return true;
+  }
+
+  // 上架 / 下架：人的动作，必须是管理员（配方改动不自动上架）
+  const appStatusMatch = pathname.match(new RegExp(
+    '^' + FACTORY.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/apps/([a-z0-9_-]+)/(publish|offline)$',
+  ));
+  if (appStatusMatch && req.method === 'POST') {
+    if (user?.role !== 'admin') {
+      fail(res, 403, 'admin_only', '上架/下架应用需要组织管理员');
+      return true;
+    }
+    const [, appKey, action] = appStatusMatch;
+    const result = appRegistry.setStatus(
+      appKey,
+      action === 'publish' ? 'published' : 'offline',
+      { user_id: user?.user_id },
+    );
+    if (result.error === 'NO_APP') { fail(res, 404, 'no_app', '注册表里没有这个应用：' + appKey); return true; }
+    if (result.error === 'BAD_STATUS') { fail(res, 400, 'bad_status', '非法状态'); return true; }
+    ok(res, { ok: true, app: result.app });
+    return true;
+  }
+
+  if (pathname === FACTORY + '/recipes') {
+    if (req.method !== 'GET') return false;
+    const recipes = factory.listRecipes();
+    const meta = Object.fromEntries(Object.entries(recipes).map(([id, r]) => [id, {
+      id: r.id, title: r.meta?.title, icon: r.meta?.icon, origin: r.meta?.origin,
+      views: Object.keys(r.views || {}), stages: (r.stages || []).map((s) => s.label),
+    }]));
+    ok(res, { ok: true, recipes: meta, selfCheck: factory.selfCheck() });
+    return true;
+  }
+  // ── 新建：POST /factory/data/:appKey（**无 rowRef**，65 号 §九 / 67 号 §十四）──
+  // 体：{ payload }；幂等键 X-Idempotency-Key **必带** —— 新建没有 rev 兜底，重复提交就是两条真数据。
+  // 必须排在下面的取数分支之前：取数分支命中后对非 GET 直接 return false，会吞掉这里的 POST。
+  const createMatch = pathname.match(new RegExp('^' + FACTORY.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/data/([a-z0-9_-]+)$'));
+  if (createMatch && req.method === 'POST') {
+    const body = await readBody(req);
+    const payload = body?.payload && typeof body.payload === 'object'
+      ? body.payload
+      : (body?.patch && typeof body.patch === 'object' ? body.patch : {});
+    const result = await factory.appCreate(createMatch[1], payload, {
+      user: { user_id: user?.user_id, org_id: user?.org_id },
+      idemKey: headerOf(req, 'x-idempotency-key'),
+      view: body?.view || new URL(req.url || '/', 'http://local').searchParams.get('view'),
+    });
+    if (result.error) { sendFactoryError(res, result); return true; }
+    sendFactoryOk(res, result);
+    return true;
+  }
+
+  // ── 取数：GET /factory/data/:appKey?limit=&offset=&q=&export=1 ──────────
+  // limit 上限 200（导出 5000），超限夹住并在 meta.limit 回真实值；truncated 不静默。
+  const dataMatch = pathname.match(new RegExp('^' + FACTORY.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/data/([a-z0-9_-]+)$'));
+  if (dataMatch) {
+    if (req.method !== 'GET') return false;
+    const url = new URL(req.url || '/', 'http://local');
+    const result = await factory.appData(dataMatch[1], {
+      user: { user_id: user?.user_id, org_id: user?.org_id },
+      limit: url.searchParams.get('limit'),
+      offset: url.searchParams.get('offset'),
+      q: url.searchParams.get('q'),
+      stage: url.searchParams.get('stage'),
+      view: url.searchParams.get('view'),
+      exportMode: url.searchParams.get('export') === '1',
+    });
+    if (result.error) { sendFactoryError(res, result); return true; }
+    sendFactoryOk(res, result);
+    return true;
+  }
+
+  // ── 写回：POST /factory/data/:appKey/:rowRef（rowRef 含冒号，故用 (.+)）──
+  // 体：{ patch, rev }；幂等键走 X-Idempotency-Key 头。
+  const writeMatch = pathname.match(new RegExp('^' + FACTORY.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/data/([a-z0-9_-]+)/(.+)$'));
+  if (writeMatch && req.method === 'POST') {
+    const [, appKey, rowRef] = writeMatch;
+    const body = await readBody(req);
+    const patch = body?.patch && typeof body.patch === 'object' ? body.patch : {};
+    const idemKey = headerOf(req, 'x-idempotency-key');
+    // rev 也可以走 If-Match：给非浏览器调用方一个标准位置
+    const rev = (typeof body?.rev === 'string' && body.rev) || headerOf(req, 'if-match');
+    const result = await factory.appUpdate(appKey, decodeURIComponent(rowRef), patch, {
+      user: { user_id: user?.user_id, org_id: user?.org_id },
+      rev, idemKey,
+      view: body?.view || new URL(req.url || '/', 'http://local').searchParams.get('view'),
+    });
+    // 缺幂等键仍然「可观测但不阻断」；缺 rev 在默认配置下已被 factory 拦成 400，
+    // 这里仍带上 Warning，是为了在 `REV_REQUIRED=0` 的降级模式里也看得见（67 号 §12.2）。
+    const warnings = [];
+    if (!idemKey) warnings.push('no-idempotency-key');
+    if (!rev) warnings.push('no-rev');
+    const extra = warnings.length ? { Warning: warnings.join(', ') } : {};
+    if (result.error) { sendFactoryError(res, result, extra); return true; }
+    sendFactoryOk(res, result, extra);
+    return true;
+  }
   return false;
 }
 
@@ -2031,7 +2521,7 @@ const server = http.createServer(async (req, res) => {
     // 智能层接口先走代理 —— 必须排在静态兜底之前，
     // 否则 /api/xxx 会被 SPA fallback 当成前端路由返回 index.html。
     if (pathname === '/api' || pathname.startsWith('/api/') || pathname === '/ws' || pathname.startsWith('/ws/')) {
-      if (ENGINE) { proxyToEngine(req, res); return; }
+      if (ENGINE) { void proxyToEngine(req, res); return; }
       fail(res, 503, 'engine_not_configured',
         '智能层引擎未接入：设置 ENGINE_URL=http://127.0.0.1:3001（或你的 happyclaw 引擎地址）后重启');
       return;
@@ -2082,6 +2572,18 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    // ── 应用健康检查：**免登录**，必须排在 requireUser 之前（67 号 §五）──────
+    // 只回布尔/耗时/熔断状态/缺失字段名，不回任何业务数据；一律 200，成败看 body.ok。
+    // 监控与前端都读 body.ok（前端拿到 ok:false 渲染降级文案，而不是空白）。
+    const HEALTH = API + '/app/factory/health/';
+    if (pathname.startsWith(HEALTH)) {
+      if (req.method !== 'GET') { fail(res, 405, 'method_not_allowed', '健康检查只支持 GET'); return; }
+      const appKey = decodeURIComponent(pathname.slice(HEALTH.length)).replace(/\/+$/, '');
+      const body = await factory.appHealth(appKey);
+      send(res, 200, body, { 'X-Trace-Id': body.trace_id, 'Cache-Control': 'no-store' });
+      return;
+    }
+
     const user = requireUser(req, res);
     if (!user) return;
     // ── 前后台分家（2026-11-14，第二轮修正）──────────────────────────────
@@ -2099,10 +2601,30 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (await groupRoutes(req, res, pathname, user)) return;
+    // 组织业务域绑定（73 号 W3.1）：读绑定给管理员看，改绑定只给平台运营。
+    // 路径是 /app/org-scope（不在 /app/perm/ 下），但仍排在 perm 之前 —— 两者的
+    // 前缀判断互不包含，顺序不影响正确性，排在前面只是为了让"隔离先于授权"在代码里也看得出来。
+    if (await orgScope.routes(req, res, pathname, user, {
+      listCompanies: async () => {
+        const c = factory.loadConnector('crm');
+        if (!c) return { ok: false, code: 'NO_CONNECTOR' };
+        const p = getProvider(c.vendor || 'odoo');
+        if (!p) return { ok: false, code: 'NO_CONNECTOR' };
+        const r = await p.search({ model: 'res.company', domain: [], fields: ['id', 'name'], limit: 200 });
+        if (!r || !r.rows) return { ok: false, code: 'ODOO_DOWN' };
+        return { ok: true, companies: r.rows.map((x) => ({ id: Number(x.id), name: x.name })) };
+      },
+    })) return;
+    // 主体映射 / 应用角色（66 号 W3）：放在工厂之前 —— 它是工厂权限判定的前置数据
+    // 权限授予（66 号 §14.8）必须排在 identity 之前：identity 对 /app/perm/* 一律回"已处理"，
+    // 排在它后面，授予端点永远轮不到。
+    if (await perm.routes(req, res, pathname, user, { loadConnector: factory.loadConnector })) return;
+    if (await identity.routes(req, res, pathname, user)) return;
     if (await embedAdminRoutes(req, res, pathname, user)) return;
     // M8 前台注册表与主动式提案；放在 sdkRoutes 之前，路径不重叠
     if (await weave.sdkRoutes(req, res, pathname, user)) return;
     if (await sdkRoutes(req, res, pathname, user)) return;
+    if (await factoryRoutes(req, res, pathname, user)) return;
     if (await adminRoutes(req, res, pathname, user)) return;
     fail(res, 404, 'not_found', pathname);
   } catch (err) {
@@ -2122,9 +2644,67 @@ server.on('upgrade', (req, socket, head) => {
 
 server.listen(PORT, HOST, () => {
   const m = modelStatus();
+  // 应用注册表：扫 recipes/ 自动登记（新配方默认 draft，不会自动上架）
+  try {
+    const sync = appRegistry.syncRegistry();
+    const stats = appRegistry.registryStats();
+    console.log(`apps=${stats.published} published / ${stats.total ?? stats.draft + stats.published + stats.offline} registered（本次新增 ${sync.added}，更新 ${sync.updated}）`);
+  } catch (e) {
+    console.error('[registry] 自动登记失败（不影响主服务）：', e.message);
+  }
   console.log(`sanshi-base · DEV · 智能底座  http://${HOST}:${PORT}/`);
   console.log(`mode=${mode}  db=mock-only  host=${HOST}`);
   console.log(`web=${IS_SPA ? WEB_DIST : CONSOLE + '（web/dist 不存在，用 DEV 演示壳）'}`);
+
+  // ── 审计轮转（A6）与幂等清理：启动时做一次，避免只写不清打满磁盘 ────────
+  try {
+    const r = audit.rotate();
+    const g = idem.gc();
+    console.log(`audit=保留 ${r.keepDays} 天${r.removed ? `，清理 ${r.removed} 个超期目录` : ''}　idem=清理 ${g.removed} 条过期记录`);
+  } catch (e) {
+    console.error('[audit] 启动维护失败（不影响主服务）：', e.message);
+  }
+
+  // ── A4：迁移待办（只报告，**永不自动执行** —— 迁移必须是部署步骤里的显式动作）──
+  try {
+    const pend = migrate.pendingCount(db);
+    if (pend === null) {
+      console.warn('[migrate] schema_migrations 不存在：先跑 node base-server/migrate.mjs --baseline（老库）或 --apply（新库）');
+    } else if (pend > 0) {
+      console.warn(`[migrate] ${pend} 条迁移未执行：node base-server/migrate.mjs --apply（不会在启动时自动跑）`);
+    } else {
+      console.log('migrate=已是最新');
+    }
+  } catch (e) {
+    console.error('[migrate] 检查失败（不影响主服务）：', e.message);
+  }
+
+  // ── R1/R2/策略自检：配置错误就该在启动时炸，不能等用户点保存（67 号 §12.10 / 66 号 §14.2）──
+  try {
+    const sc = factory.selfCheck();
+    const bad = sc.filter((x) => x.r1 !== 'PASS' || !x.connector || x.r2 !== 'PASS' || x.policy !== 'PASS' || x.iso !== 'PASS');
+    if (bad.length) {
+      console.error('');
+      console.error('╔══════════════════════════════════════════════════════════════╗');
+      console.error('║ 应用自检未通过（R1 纯净 / R2 对账 / 策略 / 隔离），拒绝启动   ║');
+      console.error('╚══════════════════════════════════════════════════════════════╝');
+      for (const b of bad) {
+        console.error(`  · ${b.id}: r1=${JSON.stringify(b.r1)} connector=${b.connector} r2=${JSON.stringify(b.r2)} policy=${JSON.stringify(b.policy)} iso=${JSON.stringify(b.iso)}`);
+      }
+      console.error('  （临时绕过：FACTORY_STRICT=0 启动，但不要带着这个问题上线）');
+      if (process.env.FACTORY_STRICT !== '0') process.exit(1);
+    } else {
+      console.log(`factory=R1/R2/策略 自检通过（${sc.length} 个应用）`);
+      const vs = perm.recordPolicyVersions({ listRecipes: factory.listRecipes, loadConnector: factory.loadConnector });
+      const changed = vs.filter((v) => v.changed).map((v) => v.app);
+      console.log(`perm=策略版本${changed.length ? `已更新（${changed.join(', ')}）` : '无变化'}`);
+      const isoStat = orgScope.ensureSchema();
+      console.log(`iso=组织业务域${isoStat.unbound ? `：有 ${isoStat.unbound} 个组织未绑定（用应用会 409，属预期）` : '：全部已绑定'}`);
+    }
+  } catch (e) {
+    console.error('[factory] 自检异常（不影响主服务）：', e.message);
+  }
+
   console.log(`model=${m.provider}/${m.model}  key=${m.key_hint || '未配置'}${m.degraded ? '  degraded=' + m.degraded : ''}`);
   if (process.env.BASE_EXCHANGE_KEY) {
     console.log('session=/admin/v1/session  trust=keyed（X-Base-Exchange-Key 已启用）');
@@ -2137,3 +2717,10 @@ server.listen(PORT, HOST, () => {
 });
 
 process.on('SIGINT', () => { db.close(); process.exit(0); });
+/**
+ * SIGTERM 必须与 SIGINT 同等对待。
+ * 少了这一行：`docker stop` 要等 10s 才被 SIGKILL（k8s 更久），验收脚本 kill 子进程后
+ * 进程不退出、副本 db 句柄不释放 —— 表现是「副本演练每次都留一个 _test-*.db」。
+ * 当初只在 Windows 上跑，那里 Ctrl+C 走 SIGINT，所以没暴露。
+ */
+process.on('SIGTERM', () => { db.close(); process.exit(0); });

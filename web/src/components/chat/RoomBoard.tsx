@@ -1,11 +1,12 @@
 /**
- * 房间看板（前台 + 房间架构 v3 · 右栏固定 300px）
+ * 房间看板（前台 + 房间架构 v3 · 左栏固定 300px）
  *
  * 依据 docs/86：界面上只有「对话」和「房间」两个词。
- *   - 前台管广度（左栏对话 = 随口聊），房间管深度（右栏看板）
+ *   - 前台管广度（对话 = 随口聊），房间管深度（左侧看板）
  *   - 二者**并存**，看板不替换对话列表
  *   - 看板**只读状态牌**，绝不渲染房间内部消息
  *   - 点房间卡片 → 整页切到 /room/:folder（两个世界不混）
+ *   - 2026-11-20：房间栏由对话右侧移到左侧，分隔线相应改为 border-r。
  *
  * 🔴 房间判定与左栏排除共用 `stores/rooms.ts` 的同一份数据，
  * 不会出现「左栏有、右栏也有」或「两边都没有」的不一致。
@@ -20,7 +21,7 @@ import { useRoomsStore } from '../../stores/rooms';
 interface RoomBoardProps {
   groups: Record<string, GroupInfo>;
   onOpenRoom: (jid: string, folder: string) => void;
-  /** 新建对话：房间栏顶部的入口（去掉左栏后，这是唯一的"开新对话"处） */
+  /** 新建对话：房间栏顶部的入口（工作台不再渲染对话列表，这里是快捷入口） */
   onCreateConversation: () => void;
 }
 
@@ -61,7 +62,7 @@ export function RoomBoard({
     );
 
   return (
-    <aside className="hidden w-[300px] flex-shrink-0 flex-col border-l border-border/70 bg-surface/40 xl:flex">
+    <aside className="hidden w-[300px] flex-shrink-0 flex-col border-r border-border/70 bg-surface/40 xl:flex">
       <div className="flex h-12 flex-shrink-0 items-center gap-2 border-b border-border px-4">
         <DoorOpen className="size-4 text-[#8b6333]" />
         <span className="text-[13px] font-semibold">房间</span>

@@ -12,7 +12,8 @@ import {
   SlidersHorizontal,
   User,
   UserCog,
-  UserPlus, Monitor, Wrench, Coins, Landmark} from 'lucide-react';
+  UserPlus, Monitor, Wrench, Coins, Landmark,
+  Building2, PlugZap} from 'lucide-react';
 
 import {
   Sheet,
@@ -88,6 +89,20 @@ const managementItems: NavItem[] = [
   { key: 'orgs-admin', label: '客户组织', icon: <Landmark className="size-4" /> },
 ];
 
+/**
+ * 组织管理（2026-11-20 从主导航收进来）。
+ * 都是「当前组织自己内部的管理」，不是平台运营，也不是个人设置，单独一组。
+ * 仅组织管理员可见（原导航项 adminOnly: true）。
+ */
+const orgManageItems: NavItem[] = [
+  { key: 'org-overview', label: '组织概览', icon: <Building2 className="size-4" /> },
+  { key: 'org-accounts', label: '成员账号', icon: <UserCog className="size-4" /> },
+  { key: 'org-agents', label: '智能体管理', icon: <Bot className="size-4" /> },
+  { key: 'org-credits', label: '积分账本', icon: <Coins className="size-4" /> },
+  { key: 'org-apps', label: '已启用应用', icon: <PlugZap className="size-4" /> },
+  { key: 'org-permissions', label: '权限说明', icon: <ShieldCheck className="size-4" /> },
+];
+
 const aboutItem: NavItem = {
   key: 'about',
   label: `关于 ${tenantBrandName()}`,
@@ -134,6 +149,7 @@ export function SettingsNav({
   });
   const sections = [
     { label: '账户设置', items: accountItems },
+    ...(isAdmin ? [{ label: '组织管理', items: orgManageItems }] : []),
     ...(system.length ? [{ label: '系统配置', items: system }] : []),
     ...(management.length ? [{ label: '管理后台', items: management }] : []),
   ];

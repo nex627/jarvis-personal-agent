@@ -31,13 +31,25 @@ const CapabilitiesPage = lazy(() => import('./CapabilitiesPage').then((m) => ({ 
 const AgentProfilesPage = lazy(() => import('./AgentProfilesPage').then((m) => ({ default: m.AgentProfilesPage })));
 const CreditsAdminPage = lazy(() => import('./CreditsAdminPage'));
 const OrgsAdminPage = lazy(() => import('./OrgsAdminPage'));
-
+// 组织管理（2026-11-20 从主导航收进来）——沿用各自页面组件，不重写
+const OrgHomePage = lazy(() => import('./org/OrgHomePage'));
+const AdminAccountsPage = lazy(() => import('./admin/AdminAccountsPage'));
+const AdminAgentsPage = lazy(() => import('./admin/AdminAgentsPage'));
+const AdminCreditsPage = lazy(() => import('./admin/AdminCreditsPage'));
+const ConnectedAppsPage = lazy(() => import('./org/ConnectedAppsPage'));
+const AdminPermissionsPage = lazy(() => import('./admin/AdminPermissionsPage'));
 
 const VALID_TABS: SettingsTab[] = [
   'capabilities',
   'credits-admin',
   'orgs-admin',
   'devices',
+  'org-overview',
+  'org-accounts',
+  'org-agents',
+  'org-credits',
+  'org-apps',
+  'org-permissions',
 
   'claude',
   'registration',
@@ -77,6 +89,12 @@ const FULLPAGE_TABS: SettingsTab[] = [
   'agent-profiles',
   'credits-admin',
   'orgs-admin',
+  'org-overview',
+  'org-accounts',
+  'org-agents',
+  'org-credits',
+  'org-apps',
+  'org-permissions',
 ];
 
 const LEGACY_TAB_ROUTES: Partial<Record<SettingsTab, string>> = {
@@ -177,6 +195,12 @@ export function SettingsPage() {
     capabilities: '能力库',
     'credits-admin': '积分运营',
     'orgs-admin': '客户组织',
+    'org-overview': '组织概览',
+    'org-accounts': '成员账号',
+    'org-agents': '智能体管理',
+    'org-credits': '积分账本',
+    'org-apps': '已启用应用',
+    'org-permissions': '权限说明',
   };
 
   const sectionDescription: Partial<Record<SettingsTab, string>> = {
@@ -237,6 +261,12 @@ export function SettingsPage() {
               {activeTab === 'agent-profiles' && <AgentProfilesPage />}
               {activeTab === 'credits-admin' && <CreditsAdminPage />}
               {activeTab === 'orgs-admin' && <OrgsAdminPage />}
+              {activeTab === 'org-overview' && <OrgHomePage />}
+              {activeTab === 'org-accounts' && <AdminAccountsPage />}
+              {activeTab === 'org-agents' && <AdminAgentsPage />}
+              {activeTab === 'org-credits' && <AdminCreditsPage />}
+              {activeTab === 'org-apps' && <ConnectedAppsPage />}
+              {activeTab === 'org-permissions' && <AdminPermissionsPage />}
             </Suspense>
           </>
         ) : (

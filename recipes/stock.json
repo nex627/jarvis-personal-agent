@@ -1,0 +1,45 @@
+{
+  "id": "stock",
+  "meta": {
+    "title": "库存管理",
+    "icon": "boxes",
+    "origin": "odoo",
+    "description": "库存台账与出入库单",
+    "productId": "prod_sszz_odoo"
+  },
+  "caps": ["biz.stock.read"],
+  "nav": [
+    {
+      "group": "业务层",
+      "items": [
+        { "key": "quant", "label": "库存台账", "view": "quant" },
+        { "key": "picking", "label": "出入库单", "view": "picking" }
+      ]
+    }
+  ],
+  "fields": [
+    { "key": "product", "label": "产品", "type": "text", "primary": true, "searchable": true },
+    { "key": "location", "label": "库位", "type": "text", "searchable": true },
+    { "key": "qty", "label": "在库数量", "type": "number" },
+    { "key": "reserved", "label": "预留数量", "type": "number" },
+    { "key": "name", "label": "单号", "type": "text", "primary": true, "searchable": true },
+    { "key": "type", "label": "类型", "type": "text" },
+    { "key": "partner", "label": "往来单位", "type": "text", "searchable": true },
+    { "key": "stage", "label": "状态", "type": "stage", "writable": true },
+    { "key": "scheduled", "label": "计划日期", "type": "date", "writable": true },
+    { "key": "origin", "label": "来源", "type": "text" }
+  ],
+  "views": {
+    "quant": { "type": "list", "fields": ["product", "location", "qty", "reserved"] },
+    "picking": { "type": "list", "fields": ["name", "type", "partner", "stage", "scheduled"] },
+    "detail": { "type": "detail", "fields": ["product", "location", "qty", "reserved"] }
+  },
+  "stages": [
+    { "key": "draft", "label": "草稿" },
+    { "key": "waiting", "label": "等待" },
+    { "key": "confirmed", "label": "确认" },
+    { "key": "assigned", "label": "分配" },
+    { "key": "done", "label": "完成" },
+    { "key": "cancel", "label": "取消" }
+  ]
+}

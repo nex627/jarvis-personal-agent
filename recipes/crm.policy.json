@@ -1,0 +1,37 @@
+{
+  "app": "crm",
+  "version": 1,
+  "objects": {
+    "lead": {
+      "label": "商机",
+      "actions": ["read", "write", "advance", "create", "export"]
+    }
+  },
+  "roles": [
+    {
+      "key": "sales",
+      "label": "销售",
+      "caps": ["lead.read", "lead.write", "lead.create"],
+      "scope": "self"
+    },
+    {
+      "key": "manager",
+      "label": "销售经理",
+      "caps": ["lead.read", "lead.write", "lead.advance"],
+      "scope": "team"
+    },
+    {
+      "key": "owner",
+      "label": "负责人",
+      "caps": ["lead.*"],
+      "scope": "all"
+    }
+  ],
+  "defaultRole": "sales",
+  "scopeRules": {
+    "all": {
+      "grantableBy": ["org_admin"],
+      "reason": "可见全组织业务数据，必须由组织管理员显式授予"
+    }
+  }
+}

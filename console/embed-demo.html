@@ -103,6 +103,7 @@
         <button data-pane="split" class="is-on">分块组件</button>
         <button data-pane="bench">整块工作台</button>
         <button data-pane="agent">对话入口</button>
+        <button data-pane="invoke">调用智能层</button>
       </div>
 
       <!-- ① 分块：两个标签各拿一块矩形 -->
@@ -124,10 +125,21 @@
         <div id="ask-log" class="note" style="margin-top:0;border-top:0;padding-top:0"></div>
       </div>
 
+      <!-- ④ 应用真正「调智能层」：带票据 POST 到 invoke 端点，智能体干活并回结果 -->
+      <div class="pane" data-pane="invoke" hidden>
+        <weave-invoke data-agent="agent_video" placeholder="例如：给新品做一条 30 秒介绍视频"></weave-invoke>
+        <div class="note" style="margin-top:0;border-top:0;padding-top:8px">
+          这一块和上面不同：<b>它真的调用了智能层</b>。<br>
+          应用带票据 POST <code>/sdk/v1/embed/agent/agent_video/invoke</code>，<br>
+          账记在当前账号名下（<code>charged_to = 票据里的 user_id</code>）。
+        </div>
+      </div>
+
       <div class="note">
         上面这几块来自 WEAVE，接入代码只有一个 <code>&lt;script&gt;</code> 加一个标签：<br>
         <code>&lt;weave-todo&gt;</code> / <code>&lt;weave-stat&gt;</code> /
-        <code>&lt;weave-workbench&gt;</code> / <code>&lt;weave-agent&gt;</code><br>
+        <code>&lt;weave-workbench&gt;</code> / <code>&lt;weave-agent&gt;</code> /
+        <code>&lt;weave-invoke&gt;</code><br>
         样式在 Shadow DOM 里，和你这个页面的 CSS 互不影响。
       </div>
     </aside>
@@ -151,7 +163,7 @@
     if (!d.ok) throw new Error((d.code || 'fail') + '：' + (d.reason || ''));
 
     document.getElementById('who').textContent = d.who || '已登录';
-    document.querySelectorAll('weave-todo, weave-stat, weave-workbench, weave-agent').forEach(function (el) {
+    document.querySelectorAll('weave-todo, weave-stat, weave-workbench, weave-agent, weave-invoke').forEach(function (el) {
       el.setAttribute('data-token', d.token);
     });
   } catch (e) {

@@ -1,0 +1,21 @@
+{
+  "app": "sale",
+  "version": "1.0.0",
+  "locale": "zh-CN",
+  "connector": "odoo",
+  "needs": {
+    "caps": ["biz.sale.read", "biz.sale.write"],
+    "odooModels": ["sale.order"],
+    "fields": [
+      "name",
+      "partner_id",
+      "state",
+      "amount_total",
+      "user_id",
+      "commitment_date",
+      "write_date"
+    ]
+  },
+  "cost": { "unit": "query", "points": 1 },
+  "support": { "owner": "sales-ops", "contact": "sales-ops@sanshi.local" }
+}

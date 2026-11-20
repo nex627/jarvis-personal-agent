@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>智能应用平台 · 方案总览</title>
+<style>
+  :root{
+    --ink:#111827; --ink2:#374151; --ink3:#6b7280; --line:#e5e7eb;
+    --bg:#ffffff; --soft:#f9fafb; --accent:#2563eb; --accent-soft:#eff6ff;
+    --ok:#059669; --warn:#b45309; --todo:#9ca3af;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:-apple-system,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    color:var(--ink); background:#eef1f5; padding:24px 16px; line-height:1.6;
+    -webkit-font-smoothing:antialiased;
+  }
+  .page{max-width:980px;margin:0 auto;background:var(--bg);border-radius:14px;
+        box-shadow:0 1px 3px rgba(0,0,0,.08),0 8px 24px rgba(0,0,0,.06);padding:40px 44px 44px}
+  header{display:flex;justify-content:space-between;align-items:flex-start;
+         border-bottom:2px solid var(--ink);padding-bottom:16px;margin-bottom:24px}
+  h1{font-size:26px;letter-spacing:-.3px}
+  h1 span{color:var(--accent)}
+  .sub{font-size:12px;color:var(--ink3);margin-top:4px}
+  .stamp{font-size:11px;color:var(--ink3);text-align:right;line-height:1.7}
+  h2{font-size:15px;margin:26px 0 12px;display:flex;align-items:center;gap:8px}
+  h2::before{content:"";width:3px;height:15px;background:var(--accent);border-radius:2px}
+  .lead{font-size:15px;font-weight:600;color:var(--ink);background:var(--accent-soft);
+        border-left:3px solid var(--accent);padding:12px 16px;border-radius:0 8px 8px 0;margin-bottom:18px}
+  .three{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .card{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:var(--soft)}
+  .card b{display:block;font-size:13px;margin-bottom:4px}
+  .card p{font-size:12px;color:var(--ink2)}
+  .num{font-family:ui-monospace,Menlo,monospace;font-size:11px;color:var(--accent);font-weight:700}
+
+  /* 分层图 */
+  .stack{display:flex;flex-direction:column;gap:0;margin-top:6px}
+  .layer{display:grid;grid-template-columns:120px 1fr;gap:14px;align-items:center;
+         border:1px solid var(--line);border-radius:10px;padding:12px 16px;background:var(--soft)}
+  .layer .tag{font-size:11px;font-weight:700;color:var(--ink3);text-transform:uppercase;letter-spacing:.06em}
+  .layer .body{font-size:12.5px;color:var(--ink2)}
+  .layer .body b{color:var(--ink)}
+  .arrow{text-align:center;color:#c7ccd4;font-size:14px;line-height:1;padding:5px 0}
+  .layer.top{background:#fff;border-color:#bfdbfe}
+  .layer.src{background:#f3f4f6;border-style:dashed}
+
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th{text-align:left;font-weight:600;color:var(--ink3);font-size:11px;text-transform:uppercase;
+     letter-spacing:.04em;border-bottom:1px solid var(--ink);padding:6px 8px}
+  td{border-bottom:1px solid var(--line);padding:7px 8px;vertical-align:top;color:var(--ink2)}
+  td b{color:var(--ink)}
+  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:1px}
+  .d-ok{background:var(--ok)} .d-wip{background:var(--warn)} .d-todo{background:var(--todo)}
+  .s-ok{color:var(--ok)} .s-wip{color:var(--warn)} .s-todo{color:var(--todo)} .s-ok,.s-wip,.s-todo{font-size:11px;white-space:nowrap}
+
+  /* 波次 */
+  .waves{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:4px}
+  .wave{border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:#fff;position:relative}
+  .wave .k{font-size:10px;font-weight:700;color:var(--accent);letter-spacing:.05em}
+  .wave .t{font-size:12.5px;font-weight:600;margin:2px 0 3px}
+  .wave .d{font-size:11px;color:var(--ink3)}
+  .wave.hot{border-color:#fcd34d;background:#fffbeb}
+  .wave.done{background:#f0fdf4;border-color:#bbf7d0}
+
+  .no{display:flex;flex-wrap:wrap;gap:6px}
+  .no span{font-size:11px;color:var(--ink3);background:#f3f4f6;border:1px solid var(--line);
+           border-radius:20px;padding:3px 10px}
+  footer{margin-top:26px;padding-top:12px;border-top:1px solid var(--line);
+         display:flex;justify-content:space-between;font-size:10.5px;color:var(--ink3)}
+  @media print{
+    @page{size:A4;margin:9mm 8mm}
+    body{background:#fff;padding:0;font-size:11px;line-height:1.5}
+    .page{box-shadow:none;border-radius:0;max-width:none;padding:0}
+    h1{font-size:19px} h2{font-size:13px;margin:12px 0 7px}
+    .lead{font-size:12.5px;padding:8px 12px;margin-bottom:12px}
+    .card{padding:9px 11px} .card b{font-size:12px} .card p{font-size:10.5px}
+    .layer{padding:8px 12px} .layer .body{font-size:11px} .arrow{padding:2px 0}
+    table th{padding:4px 6px} table td{padding:5px 6px;font-size:10.5px}
+    .wave{padding:7px 9px} .wave .t{font-size:11.5px} .wave .d{font-size:10px}
+    .no span{font-size:10px;padding:2px 8px}
+    footer{margin-top:14px;padding-top:8px}
+    .wave,.card,.layer,tr{break-inside:avoid}
+    h2{break-after:avoid}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header>
+    <div>
+      <h1>智能应用平台 · <span>方案总览</span></h1>
+      <div class="sub">Odoo 为业务真源 · 配方驱动应用 · 四条协同总线</div>
+    </div>
+    <div class="stamp">
+      2026-11-18<br>docs/weave/69 · 71 · 72
+    </div>
+  </header>
+
+  <div class="lead">
+    骨架一次开发，规范每板块照做，总线把应用、智能体、平台串起来。
+  </div>
+
+  <div class="three">
+    <div class="card">
+      <span class="num">01</span>
+      <b>应用怎么来</b>
+      <p>不写代码：配方（canonical 视图）+ Connector（厂商映射），渲染器统一出页。加一个板块框架 diff 为零。</p>
+    </div>
+    <div class="card">
+      <span class="num">02</span>
+      <b>协同怎么通</b>
+      <p>四条总线：主体 subject / 能力 capability / 事件 event / 审计 audit。不靠每个应用各接一遍。</p>
+    </div>
+    <div class="card">
+      <span class="num">03</span>
+      <b>真源在哪</b>
+      <p>Odoo（或 MES 等外部系统）是业务真源。我们只做高频"看与改"，复杂录入回逃生舱。</p>
+    </div>
+  </div>
+
+  <h2>分层结构</h2>
+  <div class="stack">
+    <div class="layer top">
+      <div class="tag">使用者</div>
+      <div class="body">组织成员 · 组织管理员 · 平台运营　→ 统一外壳（返回工作台 / 账户 / 组织 / 待办角标）</div>
+    </div>
+    <div class="arrow">▼</div>
+    <div class="layer top">
+      <div class="tag">工作台</div>
+      <div class="body"><b>应用中心</b>（最近使用 / 分组 / 角标） + <b>智能应用</b>（业务面：配方渲染 列表·看板·详情·漏斗　智能面：AI 工作台）</div>
+    </div>
+    <div class="arrow">▼</div>
+    <div class="layer">
+      <div class="tag">协同总线</div>
+      <div class="body"><b>主体 subject</b> · <b>能力 app.capability</b> · <b>事件 event</b> · <b>审计 audit</b></div>
+    </div>
+    <div class="arrow">▼</div>
+    <div class="layer">
+      <div class="tag">应用工厂</div>
+      <div class="body">配方仓库 · <b>Connector 六动词</b>（search/read/write/probe/link/watch）· 通用渲染器 · 配方生成器 · 写回链路</div>
+    </div>
+    <div class="arrow">▼</div>
+    <div class="layer src">
+      <div class="tag">业务真源</div>
+      <div class="body">Odoo（crm.lead / sale.order / stock.picking / mrp / account）　|　未来的 MES 与独立系统：同 canonical，换 connector</div>
+    </div>
+  </div>
+
+  <h2>方案包含什么</h2>
+  <table>
+    <thead><tr><th style="width:15%">部分</th><th>内容</th><th style="width:16%">状态</th></tr></thead>
+    <tbody>
+      <tr><td><b>应用工厂</b></td>
+          <td>配方 · Connector 映射 · 通用渲染器 · 配方生成器 · 写回链路（双白名单 → 归属反查 → 回读 → 审计）</td>
+          <td><span class="dot d-ok"></span><span class="s-ok">渲染与写回已落地</span></td></tr>
+      <tr><td><b>协同总线</b></td>
+          <td>主体（角色与数据范围）· 能力（应用对外具名能力）· 事件（状态变化）· 审计（读写拒绝共用一条流）</td>
+          <td><span class="dot d-wip"></span><span class="s-wip">契约已定，未写代码</span></td></tr>
+      <tr><td><b>应用外壳</b></td>
+          <td>返回工作台 · 账户 · 组织切换 · 待办角标 · 数据源状态条 · 视觉 token · 六种基础状态</td>
+          <td><span class="dot d-todo"></span><span class="s-todo">当前完全没有</span></td></tr>
+      <tr><td><b>接入规范</b></td>
+          <td>8 件套接入包 + 5 道门禁 + 3 类分级 + 2 种模式（精选 / 元数据生成）+ 3 层边界</td>
+          <td><span class="dot d-wip"></span><span class="s-wip">规范已定</span></td></tr>
+      <tr><td><b>应用板块</b></td>
+          <td>CRM · 销售订单 · 采购 · 库存 · 制造（MES）· 财务（只读）</td>
+          <td><span class="dot d-ok"></span><span class="s-ok">CRM/订单可跑</span></td></tr>
+      <tr><td><b>平台运营</b></td>
+          <td>应用版本 / 上架状态 / 租户开通 / 配额 / 计量计费</td>
+          <td><span class="dot d-todo"></span><span class="s-todo">后置</span></td></tr>
+    </tbody>
+  </table>
+
+  <h2>开发规划</h2>
+  <div class="waves">
+    <div class="wave hot"><div class="k">W1</div><div class="t">外壳与基础状态</div><div class="d">2–3 人日 · 无依赖</div></div>
+    <div class="wave"><div class="k">W2</div><div class="t">接入基线 + connector 抽象</div><div class="d">6–8 人日 · 依赖 W1</div></div>
+    <div class="wave"><div class="k">W3</div><div class="t">权限（主体总线）</div><div class="d">6–8 人日 · 依赖 W2</div></div>
+    <div class="wave"><div class="k">W3.5</div><div class="t">CRM 补全</div><div class="d">3–4 人日 · 依赖 W3</div></div>
+    <div class="wave"><div class="k">W4</div><div class="t">跨应用流转（事件总线）</div><div class="d">10–14 人日</div></div>
+    <div class="wave"><div class="k">W4.5</div><div class="t">真实 AI 工作台 + 能力总线</div><div class="d">6–8 人日</div></div>
+    <div class="wave"><div class="k">W5</div><div class="t">批量铺开（先 B 后 A）</div><div class="d">3–5 人日/域</div></div>
+    <div class="wave"><div class="k">W6</div><div class="t">计量计费</div><div class="d">4–6 人日</div></div>
+  </div>
+
+  <h2>里程碑</h2>
+  <table>
+    <thead><tr><th style="width:22%">里程碑</th><th style="width:22%">完成条件</th><th>能对外说什么</th></tr></thead>
+    <tbody>
+      <tr><td><b>M1 内部可用</b></td><td>W1</td><td>进得去、出得来、异常看得懂</td></tr>
+      <tr><td><b>M2 可试点</b></td><td>W1+W2+W3</td><td>能控权限、有审计、不会互相覆盖</td></tr>
+      <tr><td><b>M2.5 CRM 能真用</b></td><td>+W3.5</td><td>销售可以真的在这里管商机</td></tr>
+      <tr><td><b>M3 真实业务链</b></td><td>+W4</td><td>一张单从商机走到入库，全程可查</td></tr>
+      <tr><td><b>M5 能收钱</b></td><td>+W5+W6</td><td>按使用计费，账单可对</td></tr>
+    </tbody>
+  </table>
+
+  <h2>明确不做</h2>
+  <div class="no">
+    <span>Odoo 全量镜像（90 字段全搬）</span><span>替换 Odoo 前端</span><span>通用 BPMN / 低代码平台</span>
+    <span>应用独立部署</span><span>跨厂商 CDC 双向同步</span><span>应用市场</span>
+    <span>字段级 ACL</span><span>审批流引擎</span><span>移动端 App</span><span>会计凭证写回</span>
+  </div>
+
+  <footer>
+    <span>智能应用平台 · 方案总览</span>
+    <span>详细契约见 docs/weave/63–72 · 打印建议 A4 纵向（两页内）</span>
+  </footer>
+</div>
+</body>
+</html>

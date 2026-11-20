@@ -1,0 +1,301 @@
+/* ============================================================
+   企业工作台 · 全局设计令牌 (Design Tokens)  v0.4
+   结构基准：Arco Design（间距/圆角/字号/字重阶梯）
+   颜色基准：智谱 BigModel（bigmodel.cn/glm-coding）线上 CSS 实测值，
+             主色 #134cff（证据见下方 --brand 注释）。2026-09-15 用户定稿。
+   规范正文见同目录 UI-SPEC.md，本文件是它的机器可读部分。
+   原则：
+   1. 颜色/圆角/间距/字号/阴影/字体 只此一份，禁止页面内硬编码。
+   2. 全站只有一个强调色 --accent(=--brand)。历史上 MES/销售中心
+      二级导航用的 teal(--crm-teal) 已归一到 --accent。
+   3. 间距取 4px 刻度；圆角取 §3 阶梯；两者都不许取阶梯外数值。
+   删除了原先并存的 5 套主题(trae/hc橙/hud/dark渐变/紫) 与
+   内联 shadcn oklch 令牌、双字体栈。
+   主题：默认浅色(:root)，可选深色([data-theme="dark"])。
+
+   配色演进（每版都是用户明确反馈，证据留档备查）：
+     Arco Blue #165DFF → teal #0D9488 → green #16A34A → 智谱蓝 #134cff
+   ============================================================ */
+
+/* 自托管字体（Noto Sans SC Variable，unicode-range 分片，SIL OFL 1.1）。
+   必须放在所有规则之前 —— @import 的位置是硬要求，写在 :root 之后会被整条忽略。 */
+@import url("fonts/fonts.css");
+
+:root{
+  /* —— 品牌主色 Blue（2026-09-15 定稿：采纳智谱 BigModel 配色）——
+     来源可查，非自拟：bigmodel.cn/glm-coding 的线上 CSS 打包文件实测 ——
+       --primaryColor:#134cff（app.css 中出现 189 次，第一高频品牌色）
+       --primaryHoverColor:#406eff / --primaryActiveColor:#0035e5
+       --primaryLightColor:#2b7fff / 浅底 #eaf2ff
+       品牌渐变 linear-gradient(356deg,#134cff 0,#8337ff 103.24%)（蓝→紫）
+       语义色 #67c23a / #e6a23c / #f56c6c
+
+     对比度：本版最大的简化是**不再需要"鲜色 logo + 深色字"的两档拆分** ——
+       白字 on #134cff = 5.99 : 1   ← ≥4.5，主按钮直接达标
+       #134cff on 白底  = 5.99 : 1   ← 链接 / 小字直接达标
+       绿版之所以要拆 600/700 两档，是因为 #16A34A 只有 3.0:1（太浅）；
+       #134cff 本身就够深，一档覆盖"实心块底"与"白底文字"两个角色，
+       于是前两版那种"鲜 logo + 暗字"的割裂感随之消失。
+     故 --brand-dark-1 与 --brand 同值 —— 保留变量名只为不动既有引用点。 */
+  --brand:#134cff;          /* 智谱主色：logo / 图标 / 图表 / 按钮 / 链接，一档通吃 */
+  --brand-hover:#406eff;    /* 智谱 hover：**变亮**（注意与 Arco 的"变深"相反） */
+  --brand-active:#0035e5;   /* 智谱 active：按下变深 */
+  --brand-light-1:#2b7fff;  /* 中间亮档 */
+  --brand-light-2:#5b8cff;
+  --brand-light-3:#8caeff;
+  --brand-light-4:#bed2ff;
+  --brand-light-5:#EAF2FF;  /* 主色浅底（Zhipu 原值 #eaf2ff），选中 / 高亮背景 */
+  --brand-dark-1:#134cff;   /* = --brand：本版一档达标，拆分不再必要 */
+  --brand-dark-2:#0035e5;   /* 再深一档，留给"需要更稳对比度"的极端场景 */
+  --brand-2:#8337ff;        /* 智谱品牌渐变第二色（蓝→紫），仅用于渐变与图表系列 */
+
+  /* —— 功能语义色（采用 Zhipu / Element 实测原值）—— */
+  --success:#67C23A;     --success-light:#F0F9EB; --success-dark:#529B2E;
+  --warning:#E6A23C;     --warning-light:#FDF6EC; --warning-dark:#B88230;
+  --danger:#F56C6C;      --danger-light:#FEF0F0; --danger-dark:#C45656;
+  --link:var(--brand);   /* #134cff 压白底 = 5.99:1 达标，不再需要单独取深档 */
+
+  /* ============================================================
+     全站唯一强调色（UI-SPEC §1）
+     一级导航选中 / 二级导航选中 / 主按钮 / 链接 / 图表主系列 / 关键数字
+     全部走 --accent。严禁再引入第二个"模块色"。
+
+     与前两版的差别：绿版时 --accent 必须取比 --brand 深一档的值
+     （#16A34A 压白底只有 3.0:1，小字不达标）；
+     智谱蓝 #134cff 压白底 5.99:1 **本身就达标**，所以 --accent 直接取 --brand。
+     两个变量仍然保留（防回归：以后谁把 --brand 调亮，改动点依然能一眼定位），
+     但本版它们是同值 —— 这是"单色体系"带来的简化，不是漏改。
+     ============================================================ */
+  --accent:var(--brand-dark-1);
+  --accent-hover:var(--brand-hover);      /* 智谱 hover 是变亮(#406eff)，不是变深 */
+  --accent-active:var(--brand-active);    /* #0035e5 */
+  --accent-soft:var(--brand-light-5);     /* #EAF2FF 浅蓝底，选中 / 高亮背景 */
+  /* 文字专用别名。本版与 --accent 同值（#134cff 在 #EAF2FF 上 = 5.32:1，达标）。
+     保留独立名字是给审计用的：CSS 里出现 --accent-ink 就说明"这处是文字"，
+     改色时按名字就能定位到所有需要重算对比度的行。 */
+  --accent-ink:var(--brand-dark-1);
+  --on-accent:#FFFFFF;   /* 强调色底上的前景色（按钮/选中块内文字与图标）；白 on #134cff = 5.99:1 */
+  /* 兼容别名：MES/销售中心二级导航历史上用过 teal(#0E9488)。
+     现与 --accent 同源，保留变量名只为不动既有引用点。新代码请直接用 --accent。 */
+  --crm-teal:var(--accent);
+
+  /* —— 中性文本 (Arco) —— */
+  --text-1:#0A0A0A;   /* 标题 */
+  --text-2:#1D2129;   /* 正文 */
+  --text-3:#4E5969;   /* 次要 */
+  --text-4:#86909C;   /* 占位/禁用 */
+  --text-5:#C9CDD4;   /* 分割线文字 */
+
+  /* —— 面/填充 —— */
+  --bg:#F7F8FA;        /* 页面底色 */
+  --surface:#FFFFFF;   /* 卡片/弹窗 */
+  --surface-2:#F2F3F5; /* 次表面(输入框/悬停底) */
+  --surface-3:#E5E6EB; /* 三级面 */
+  --surface-4:#C9CDD4; /* 四级面(禁用底) */
+
+  /* —— 边框 —— */
+  --border-1:#F2F3F5; /* 最浅 */
+  --border-2:#E5E6EB; /* 常规 */
+  --border-3:#C9CDD4; /* 强调 */
+  --border-4:#86909C; /* 强 */
+
+  /* —— 中性灰阶 tone-1…tone-6（应用中心分组身份）——
+     用途：应用中心 20 个模块入口按 6 个分组，用灰阶深浅区分"组"。
+     为什么是灰阶而不是彩色：全站只有一个强调色（--accent），
+     20 张卡各配一个颜色既无信息含义、也违反单一强调色原则（v1 的 m-* 模块色已废）。
+     取值锚定既有中性色，不发明新色系：
+       tone-6 = --surface-2(#F2F3F5)，tone-2 ≈ --surface-4(#C9CDD4)，
+       tone-1 再深一档到底，使相邻档 CIE L* 差稳定在 3.2–3.6（实测，非目测）。
+     总跨度 L* 95.8 → 78.2。配 --text-2 深图标，最深的 tone-1 上对比度仍有 9.0:1，
+     所以读作"应用图标"而非"禁用"（禁用态的成因是灰底 + 浅图标，不是灰底本身）。 */
+  --tone-1:#BCC2CB;   /* L* 78.2  组 1 智能中枢 */
+  --tone-2:#C7CCD3;   /* L* 81.9  组 2 贸易业务 */
+  --tone-3:#D2D6DC;   /* L* 85.5  组 3 供应链与知识 */
+  --tone-4:#DCDFE4;   /* L* 88.7  组 4 经营管理 */
+  --tone-5:#E7E9ED;   /* L* 92.3  组 5 增长与工具 */
+  --tone-6:#F2F3F5;   /* L* 95.8  组 6 系统 */
+
+  /* —— 圆角（2026-09-15 改采智谱阶梯）——
+     来源：bigmodel.cn 线上 CSS 实测 —— 8px 出现 183 次（最高频档），
+     完整阶梯 4 / 6 / 8(主) / 10 / 12 / 16 / 20 / 胶囊。
+     上一版是 Arco 阶梯(2/6/6/8/12)，默认 6 偏"方"；
+     智谱默认 8、卡片 12，整体更柔，这是本次观感变化最直接的一处。 */
+  --radius-sm:4px;
+  --radius:8px;       /* 默认组件圆角（按钮 / 输入框） */
+  --radius-md:8px;
+  --radius-lg:12px;   /* 卡片 */
+  --radius-xl:16px;   /* 大容器 / 弹窗 */
+  --radius-full:9999px;
+
+  /* —— 组件高度（8px 阶梯）——
+     2026-09-15 按组件规格页（demo/components.html）对齐：按钮默认高 32 → 36。
+     32 读作"紧凑后台"，36 读作"产品"。三档各差 8px（28 / 36 / 44），
+     保证"默认 vs 大"一眼可分 —— 旧值 lg=40 只比默认高 4px，读不出档位差。 */
+  --btn-h-sm:28px;
+  --btn-h:36px;
+  --btn-h-lg:44px;
+
+  /* —— 间距 (4px 基数) —— */
+  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px;
+  --space-5:20px; --space-6:24px; --space-7:28px; --space-8:32px;
+
+  /* —— 间距层级 (UI-SPEC §3.5) ——
+     把「页 > 段 > 卡 > 卡内」四级定死，禁止再逐处拍脑袋：
+       页级区块之间 24 > 卡片之间 12 > 段内标题→内容 8 > 0
+     卡内边距固定 16(上下) × 20(左右)，全站所有卡片同一套，保证文字左边缘成一条线。
+     线上实测基准：.view{padding:24px}、.mod-head{margin-bottom:24px}、
+                   .nav-item{margin-bottom:5px}、卡片内 padding:20px。 */
+  --gap-page:24px;    /* 页内各区块（hero → body、区块 → 区块） */
+  --gap-block:16px;   /* 区块内部：主体与附属块之间 */
+  --gap-card:12px;    /* 卡片/网格之间，横竖统一 */
+  --gap-sec:12px;     /* 段内：小标题 → 内容（12 = 区块间距的一半，邻近原则） */
+  --gap-item:5px;     /* 侧栏导航项之间（线上 .nav-item 真值） */
+  --pad-card-y:16px;  /* 卡片内上下 */
+  --pad-card-x:20px;  /* 卡片内左右 */
+
+  /* —— 字号 (Arco) —— */
+  --fs-11:11px; --fs-12:12px; --fs-13:13px; --fs-14:14px; --fs-15:15px; --fs-16:16px;
+  --fs-18:18px; --fs-19:19px; --fs-20:20px; --fs-22:22px; --fs-24:24px;
+  --fs-28:28px; --fs-32:32px; --fs-36:36px;
+  --fw-regular:400; --fw-medium:500; --fw-semibold:600; --fw-bold:700;
+  --lh-tight:1.3; --lh-base:1.571;   /* Arco 正文行高 */
+
+  /* —— 阴影 (Arco) —— */
+  --shadow-1:0 1px 3px rgba(0,0,0,.1),0 1px 2px rgba(0,0,0,.06);
+  --shadow-2:0 4px 10px rgba(0,0,0,.1);
+  --shadow-3:0 8px 24px rgba(0,0,0,.12);
+  --shadow-4:0 12px 32px rgba(0,0,0,.12);
+
+  /* —— 字体 ——
+     线上 tokens.css 的 --font 有两条声明，后一条（HarmonyOS Sans SC 打头）才生效；
+     本地早先抄的是被覆盖掉的老栈，"HarmonyOS Sans SC" 直接丢失 ——
+     与 .nav-item 丢 margin-bottom 是同一类漂移。
+
+     现在首选是**自托管**的 "Noto Sans SC Variable"（见文件顶部 @import），
+     不是系统字体。这样渲染结果不再取决于用户装了什么：
+       线上原序在 Windows 上必然命中微软雅黑，而雅黑只有 Regular/Bold 两档，
+       会把 4 档字重塌成 2 档（500 回落 400、600 直接跳 Bold），
+       标题一片死重 —— 这是"字体老气"的实测根因，不是观感问题。
+
+     ⚠️ 智谱官网用的是 MiSans。此处**没有**把 MiSans 插到栈首，理由：
+       ① MiSans 需自托管才能保证一致（智谱自己也是外链 webfont）；
+       ② 若只写 "MiSans" 而用户本机没装，会静默回落到雅黑 —— 正是上面那个坑；
+       ③ Noto Sans SC 与 MiSans 同属现代几何人文黑体，观感差异很小。
+     若确实要换成 MiSans：把 MiSans-Regular/Medium/Semibold/Bold 四个
+     woff2 放进 fonts/ 并在 fonts/fonts.css 里加 @font-face，再改下面的栈首。
+
+     家族名带 "Variable" 后缀是有意的：与系统安装的 "Noto Sans SC" 区分开，
+     这样"到底加载到自托管字体没有"可以用 document.fonts.check() 明确验证。
+
+     后面几个系统字体只作兜底（字体文件缺失时仍能渲染）：
+       macOS → PingFang SC ｜ 兜底 → 微软雅黑
+     若想让各平台优先用原生字体，把 "Noto Sans SC Variable" 挪到 "PingFang SC" 之后即可。 */
+  --font-family:"Noto Sans SC Variable","HarmonyOS Sans SC","PingFang SC","Noto Sans SC","MiSans","Microsoft YaHei",-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+
+  /* —— 图标（Lucide 规格：24×24 网格 / stroke 2 / round 端点）——
+     描边只在 .app svg 上设一次，图标内部不再写 stroke-width，
+     否则同一套图标在 15/17/20px 下渲染出 1.25/1.42/1.67px 三种粗细。 */
+  --icon-stroke:2;
+  --icon-size-sm:16px;   /* 行内小图标（标签、过滤、归属条） */
+  --icon-size:17px;      /* 默认：一级导航、二级导航、列表项 */
+  --icon-size-lg:20px;   /* 应用中心卡片 */
+
+  /* —— 聚焦光圈 —— */
+  --focus-ring:0 0 0 3px color-mix(in srgb,var(--brand) 18%,transparent);
+
+  /* —— 浮层（overlay）令牌 ——
+     抽屉 / 弹窗 / Toast 的层级与共用尺寸。
+     2026-09-14 收口：此前这几类浮层的 z-index 散在各文件里现写（40、99 混用），
+     叠放顺序靠巧合维持 —— "抽屉被 Toast 盖住"这类问题迟早发生。
+     现在统一命名并留 10 的间隔，方便以后在中间插层。 */
+  --scrim:rgba(15,23,42,.34);   /* 遮罩：全站唯一允许的半透明叠加色 */
+  --drawer-w:520px;             /* 右侧抽屉（详情类） */
+  --drawer-w-wide:720px;        /* 宽抽屉（表单 / 对比类） */
+  --z-drawer:80;
+  --z-modal:90;
+  --z-toast:100;
+
+  /* —— 品牌渐变：智谱标志性的"蓝 → 紫" ——
+     来源可查：bigmodel.cn 线上 CSS linear-gradient(356deg,#134cff 0,#8337ff 103.24%)。
+     与上一版"同色相内亮端渐变(green-600→green-500)"不同，智谱这支是**跨色相**的；
+     但它是品牌识别的一部分（官网 hero / 图标 / 图表都在用），故按原样采纳。
+     使用范围仍受约束：logo / 图标 / 图表 / 大面积装饰。
+     主按钮保持 --accent 实色 —— 渐变底两端色值不同，其上文字对比度不可控。 */
+  --brand-grad:linear-gradient(356deg,var(--brand) 0%,var(--brand-2) 100%);
+  --card-radius:12px;   /* UI-SPEC §3：卡片圆角固定在阶梯内，不再用 14px */
+  --shadow-card:0 1px 2px rgba(20,40,80,.04),0 8px 24px rgba(20,40,80,.06);
+  --shadow-card-hover:0 4px 8px rgba(20,40,80,.06),0 16px 40px rgba(20,40,80,.10);
+
+  /* —— 应用彩色强调（柔彩芯片）——
+     ⚠️ 2026-09-14 起已停用。这套"模块色"曾让应用中心 20 张模块卡各配一种芯片底色，
+        同组内颜色都不一致、不承载任何信息，违反 UI-SPEC §1.1「全站唯一强调色」。
+        v2 已全部收敛到 --accent / --accent-soft（见 demo/v2.css 的 .m-* 规则）。
+        令牌保留仅为兼容 v1 的 .wb-app-ico.c-* 类，**新代码不要引用**。
+     唯一允许的例外：多智能体场景的角色身份标记（工作台右上角四个 agent 切换 chip）。 */
+  --accent-indigo:var(--brand); --accent-indigo-bg:var(--brand-light-5);
+  --accent-violet:#722ED1; --accent-violet-bg:#F5E8FF;
+  --accent-cyan:#0FC6C6;    --accent-cyan-bg:#E6FFFB;
+  --accent-green:#00B42A;   --accent-green-bg:#E8FFEA;
+  --accent-amber:#FF7D00;   --accent-amber-bg:#FFF7E8;
+  --accent-rose:#F5319D;    --accent-rose-bg:#FFE8F4;
+}
+
+/* ===== 深色主题：可选，仅 [data-theme="dark"] 生效 =====
+   其余 4 套主题已删除，不再维护。 */
+[data-theme="dark"]{
+  /* 深色下整体提亮一档：#134cff 落在 #17171A 上会觉得"沉进去"，
+     取更亮的蓝保证在深底上的可辨识度（深色主题通行做法）。 */
+  --brand:#5B8CFF;
+  --brand-hover:#7BA5FF;
+  --brand-active:#406EFF;
+  --brand-light-5:#152449;  /* 深色下的主色浅底（深蓝） */
+  --brand-dark-1:#5B8CFF;
+  --brand-dark-2:#7BA5FF;
+  --brand-2:#A97BFF;
+  --link:#7BA5FF;
+  --accent-soft:#152449;    /* 深色下选中浅底（深蓝），避免浅蓝在深底上消失 */
+  --nav-active-bg:#152449;
+
+  --success:#27C346; --success-light:#14331E; --success-dark:#27C346;
+  --warning:#FF9A2E; --warning-light:#33260F; --warning-dark:#FF9A2E;
+  --danger:#F76965;  --danger-light:#3A1E1E; --danger-dark:#F76965;
+
+  --text-1:#F7F8FA;
+  --text-2:#E5E6EB;
+  --text-3:#C9CDD4;
+  --text-4:#86909C;
+  --text-5:#4E5969;
+
+  --bg:#17171A;
+  --surface:#232324;
+  --surface-2:#2A2A2B;
+  --surface-3:#373739;
+  --surface-4:#4A4A4C;
+
+  --border-1:#2A2A2B;
+
+  /* 深色下遮罩要更重：深底 + 浅色浮层时，浅遮罩会让浮层边界消失 */
+  --scrim:rgba(0,0,0,.55);
+  --border-2:#373739;
+  --border-3:#4A4A4C;
+  --border-4:#5C5C5F;
+
+  --shadow-1:0 1px 3px rgba(0,0,0,.4);
+  --shadow-2:0 4px 10px rgba(0,0,0,.4);
+  --shadow-3:0 8px 24px rgba(0,0,0,.5);
+  --shadow-4:0 12px 32px rgba(0,0,0,.5);
+
+  --focus-ring:0 0 0 3px color-mix(in srgb,var(--brand) 28%,transparent);
+
+  --brand-grad:linear-gradient(356deg,var(--brand) 0%,var(--brand-2) 100%);
+  --shadow-card:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35);
+  --shadow-card-hover:0 4px 8px rgba(0,0,0,.35),0 16px 40px rgba(0,0,0,.45);
+
+  --accent-indigo:#6AA1FF; --accent-indigo-bg:rgba(102,161,255,.16);
+  --accent-violet:#B37BEA; --accent-violet-bg:rgba(179,123,234,.16);
+  --accent-cyan:#5FD8D8;    --accent-cyan-bg:rgba(95,216,216,.16);
+  --accent-green:#5BD96E;   --accent-green-bg:rgba(91,217,110,.16);
+  --accent-amber:#FFB05C;   --accent-amber-bg:rgba(255,176,92,.16);
+  --accent-rose:#FF8FC7;    --accent-rose-bg:rgba(255,143,199,.16);
+}

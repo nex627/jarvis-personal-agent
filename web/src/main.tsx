@@ -1,5 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+// 必须最先执行：给裸绝对路径的 fetch 补上部署前缀（子路径部署时唯一生效）
+import './utils/fetchBase';
 import { App } from './App';
 import './styles/globals.css';
 import './styles/neo-business.css';

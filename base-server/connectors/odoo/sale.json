@@ -1,0 +1,27 @@
+{
+  "appKey": "sale",
+  "vendor": "odoo",
+  "model": "sale.order",
+  "domain": [],
+  "limit": 200,
+  "order": "write_date desc",
+  "fields": {
+    "name": { "path": "name", "type": "text" },
+    "customer": { "path": "partner_id", "type": "text", "m2o": true },
+    "stage": { "path": "state", "type": "stage", "map": { "draft": "draft", "sent": "sent", "sale": "sale", "done": "done", "cancel": "cancel" } },
+    "amount": { "path": "amount_total", "type": "money" },
+    "owner": { "path": "user_id", "type": "person" },
+    "deadline": { "path": "commitment_date", "type": "date" }
+  },
+  "write": {
+    "stage": { "path": "state", "type": "stage", "reverse": { "draft": "draft", "sent": "sent", "sale": "sale", "done": "done", "cancel": "cancel" } },
+    "deadline": { "path": "commitment_date", "type": "date" }
+  },
+  "scope": {
+    "object": "order",
+    "owner": { "path": "user_id" },
+    "team": { "path": "team_id" },
+    "teamSource": "crm.team",
+    "company": { "field": "company_id" }
+  }
+}

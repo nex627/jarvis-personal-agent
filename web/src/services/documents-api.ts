@@ -133,6 +133,39 @@ export function getDocumentStats() {
   return api.get<DocumentStats>(`${BASE}/stats`);
 }
 
+/** 订单齐套看板一行（docs/104 §10.3）：以订单为主键，逐单算齐套。 */
+export interface DocBoardOrder {
+  order_id: string;
+  order_no: string | null;
+  customer_name: string | null;
+  destination: string | null;
+  delivery_term: string | null;
+  ship_date: string | null;
+  currency: string | null;
+  total_amount: number | null;
+  order_status: string | null;
+  score: number;
+  required: string[];
+  issued: string[];
+  missing: string[];
+  checklist_names: string[];
+  issues: Array<{ type: string; severity: 'severe' | 'warn'; message: string }>;
+  /** 该单已有单证（服务端在 board 里不返回，页面按需从列表补齐） */
+}
+
+export function getDocumentBoard(params: { q?: string; limit?: number } = {}) {
+  const qs = new URLSearchParams();
+  if (params.q) qs.set('q', params.q);
+  if (params.limit) qs.set('limit', String(params.limit));
+  const s = qs.toString();
+  return api.get<{
+    source: 'odoo' | 'local';
+    total: number;
+    gaps: number;
+    orders: DocBoardOrder[];
+  }>(`${BASE}/board${s ? `?${s}` : ''}`);
+}
+
 export function listDocumentTypes() {
   return api.get<{ types: DocumentType[] }>(`${BASE}/types`);
 }

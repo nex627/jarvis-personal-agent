@@ -1,0 +1,41 @@
+{
+  "id": "finance",
+  "meta": {
+    "title": "财务管理",
+    "icon": "wallet",
+    "origin": "odoo",
+    "description": "发票凭证与收付款",
+    "productId": "prod_sszz_odoo"
+  },
+  "caps": ["biz.finance.read"],
+  "nav": [
+    {
+      "group": "业务层",
+      "items": [
+        { "key": "invoice", "label": "发票凭证", "view": "invoice" },
+        { "key": "payment", "label": "收付款", "view": "payment" }
+      ]
+    }
+  ],
+  "fields": [
+    { "key": "name", "label": "单号", "type": "text", "primary": true, "searchable": true },
+    { "key": "partner", "label": "往来单位", "type": "text", "searchable": true },
+    { "key": "type", "label": "类型", "type": "text" },
+    { "key": "stage", "label": "状态", "type": "stage", "writable": true },
+    { "key": "payState", "label": "付款状态", "type": "text" },
+    { "key": "amount", "label": "金额", "type": "money" },
+    { "key": "residual", "label": "未付金额", "type": "money" },
+    { "key": "date", "label": "日期", "type": "date", "writable": true },
+    { "key": "payType", "label": "收付类型", "type": "text" }
+  ],
+  "views": {
+    "invoice": { "type": "list", "fields": ["name", "partner", "type", "stage", "payState", "amount", "residual"] },
+    "payment": { "type": "list", "fields": ["name", "partner", "amount", "payType", "stage", "date"] },
+    "detail": { "type": "detail", "fields": ["name", "partner", "type", "stage", "payState", "amount", "residual", "date"] }
+  },
+  "stages": [
+    { "key": "draft", "label": "草稿" },
+    { "key": "posted", "label": "已过账" },
+    { "key": "cancel", "label": "已取消" }
+  ]
+}

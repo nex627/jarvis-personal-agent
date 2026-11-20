@@ -144,6 +144,18 @@ try {
   }
   if (!appId || !appSecret) throw new Error('拿不到 app_id / app_secret');
 
+  // ---------- ①.5 平台开启（docs/93 §四②）----------
+  // 注册不再自动对任何组织开启，所以这里必须显式走一次"平台开启"，
+  // 否则下一步 authorize 会被 app_not_enabled 拦下 —— 这正是新定位要求的行为。
+  const enable = await fetch(`${BASE}/admin/v1/apps/${appId}/enables`, {
+    method: 'POST',
+    headers: withCookie({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ org_id: 'sszz', status: 'active', note: 'verify-embed 自测开启' }),
+  });
+  const enableBody = await enable.json();
+  check('平台开启给本组织', enable.ok && enableBody.enable?.status === 'active',
+    enable.ok ? `org=${enableBody.enable?.org_id}` : JSON.stringify(enableBody));
+
   // 产品身份必须同时落进 resources —— 否则账挂不上
   const db2 = new DatabaseSync(dbPath);
   const prod = db2.prepare('SELECT id, type, origin FROM resources WHERE id = (SELECT product_id FROM apps WHERE id = ?)').get(appId);
@@ -181,6 +193,11 @@ try {
   check('票据读待办', mine.ok && Array.isArray(mineBody.items), `${items.length} 条`);
   check('读到的是工作台同一条', items.some((t) => t.title === TASK_TITLE),
     items.length ? items[0].title : '空');
+  // 白名单挂在**应用**上，不在票据上。数据面曾经把 token 行当 app 传进 corsHeaders，
+  // 于是换票那一步有 CORS 头、真正的数据接口一条都没有 —— 浏览器在第二步才拦。
+  check('数据面 CORS 同样放行白名单域',
+    mine.headers.get('access-control-allow-origin') === 'https://video.example.com',
+    String(mine.headers.get('access-control-allow-origin')));
 
   const stats = await fetch(BASE + '/sdk/v1/embed/stats', {
     headers: { Authorization: 'Bearer ' + token },
@@ -267,6 +284,9 @@ try {
     }
     const app = db3.prepare('SELECT id, product_id FROM apps WHERE slug = ?').get(SLUG);
     if (app) {
+      // 顺序有讲究：m13 的 org_app_enables 外键指向 apps(id)，
+      // 不先删启用关系，删应用会被 FOREIGN KEY 拦住。
+      db3.exec(`DELETE FROM org_app_enables WHERE app_id = '${app.id}'`);
       db3.exec(`DELETE FROM embed_tokens WHERE app_id = '${app.id}'`);
       db3.exec(`DELETE FROM embed_grants WHERE app_id = '${app.id}'`);
       db3.exec(`DELETE FROM apps WHERE id = '${app.id}'`);

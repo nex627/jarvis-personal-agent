@@ -1,0 +1,1 @@
+import{r as o,j as t}from"./index-xLs1VIUY.js";import{M as a,r as m,a as s}from"./MarkdownRenderer-CPDsO28s.js";import{r as i}from"./github-UIBwziIl.js";import"./copy-DHjF70pD.js";import"./index-Ca6nYvLq.js";function d(r){const e=o.useMemo(()=>[[i,{plainText:["mermaid"]}]],[]);return t.jsx(a,{...r,remarkPlugins:[m,s],rehypePlugins:e})}export{d as CodeMarkdownRenderer};

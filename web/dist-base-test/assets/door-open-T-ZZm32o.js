@@ -1,0 +1,8 @@
+import{n as l,an as m,w as p,m as S}from"./index-CW38OmA7.js";const k="STATUS.md",y=6;function h(n){const e=new Set;for(const[o,d]of Object.entries(n))d.kind==="ok"&&e.add(o);return e}function J(n){const e=n.replace(/\r\n/g,`
+`).split(`
+`).map(o=>o.trimEnd()).filter(o=>o.trim().length>0);return e.length&&/^【.*】$/.test(e[0].trim())&&e.shift(),e.slice(0,y)}const w=l((n,e)=>({statusByJid:{},roomJids:new Set,requested:new Set,ensure:o=>{const{requested:d}=e(),r=[];for(const[t,i]of Object.entries(o))!t.startsWith("web:")||i.is_home||!i.folder||d.has(t)||r.push(t);if(!r.length)return;const u=new Set(d);for(const t of r)u.add(t);n(t=>{const i={...t.statusByJid};for(const c of r)i[c]={kind:"loading"};return{statusByJid:i,requested:u}});for(const t of r){const i=m(k),c=p(`/api/groups/${encodeURIComponent(t)}/files/preview/${i}`);fetch(c,{credentials:"include"}).then(s=>s.ok?s.text():null).then(s=>{n(a=>{const f={...a.statusByJid,[t]:s&&s.trim()?{kind:"ok",lines:J(s)}:{kind:"missing"}};return{statusByJid:f,roomJids:h(f)}})}).catch(()=>{n(s=>{const a={...s.statusByJid,[t]:{kind:"missing"}};return{statusByJid:a,roomJids:h(a)}})})}},reload:()=>{n({statusByJid:{},roomJids:new Set,requested:new Set})}}));/**
+ * @license lucide-react v0.400.0 - ISC
+ *
+ * This source code is licensed under the ISC license.
+ * See the LICENSE file in the root directory of this source tree.
+ */const B=S("DoorOpen",[["path",{d:"M13 4h3a2 2 0 0 1 2 2v14",key:"hrm0s9"}],["path",{d:"M2 20h3",key:"1gaodv"}],["path",{d:"M13 20h9",key:"s90cdi"}],["path",{d:"M10 12v.01",key:"vx6srw"}],["path",{d:"M13 4.562v16.157a1 1 0 0 1-1.242.97L5 20V5.562a2 2 0 0 1 1.515-1.94l4-1A2 2 0 0 1 13 4.561Z",key:"199qr4"}]]);export{B as D,w as u};
