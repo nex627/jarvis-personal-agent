@@ -58,6 +58,7 @@ import {
   resolveScheduledProactiveArchiveCandidate,
   resolveStreamingCardReplyAcknowledgement,
   resolveHeldReplyDbText,
+  stripCompactionNotice,
   setIpcReplyInputTurn,
   shouldFinalizeScheduledGroupPrimaryResult,
   shouldSkipRetryAfterLateError,
@@ -7017,7 +7018,10 @@ async function processGroupMessages(chatJid: string): Promise<boolean> {
   let heldDbTurnId: string | null = null;
   const heldCardBaseText = (): string =>
     heldCardParts.length > 0
-      ? heldCardParts.join(HELD_TURN_DIVIDER) + HELD_TURN_DIVIDER
+      ? // 每段都可能被追加过「⚠️ 上下文压缩中」；拼接前逐段剥掉，只让最后一段
+        // 带一条，否则定稿正文里会出现多条重复提示（docs/110）。
+        heldCardParts.map(stripCompactionNotice).join(HELD_TURN_DIVIDER) +
+        HELD_TURN_DIVIDER
       : '';
   // 挂起序列的异常收口：进程退出/中断/续写放弃时给合并行追加说明注记并广播，
   // 否则 Web 上那条回复会永远停在"…运行中/续写中"的悬空提示上。

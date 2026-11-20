@@ -156,6 +156,26 @@ export function occupiesPrimaryReplyDeliverySlot(
   );
 }
 
+/**
+ * 上下文压缩/断流时贴在部分回复末尾的提示（见 index.ts 的 buildOverflowPartialReply）。
+ *
+ * 累积拼接时必须先把它从"上一段"的尾部剥掉，只让最新一段带一条：
+ * 合并成一行后正文里横着几条同样的提示，看起来像压缩了多次（docs/110）。
+ */
+const COMPACTION_NOTICE_TEXT = '⚠️ 上下文压缩中，稍后自动继续';
+/** 带分隔线的整块（buildOverflowPartialReply 的追加形态）。 */
+const COMPACTION_NOTICE_BLOCK_RE = /\n*---\n\*⚠️ 上下文压缩中，稍后自动继续\*/g;
+/** 正文本身为空时只追加标记本体。 */
+const COMPACTION_NOTICE_INLINE_RE = /\*?⚠️ 上下文压缩中，稍后自动继续\*?/g;
+
+export function stripCompactionNotice(text: string): string {
+  if (!text.includes(COMPACTION_NOTICE_TEXT)) return text;
+  // 只剥提示本体（连同它前面那条分隔线），保留调用方自己安排的尾部 `---` 分隔。
+  return text
+    .replace(COMPACTION_NOTICE_BLOCK_RE, '')
+    .replace(COMPACTION_NOTICE_INLINE_RE, '');
+}
+
 export function resolveHeldReplyDbText(input: {
   heldBaseText: string;
   text: string;
@@ -163,9 +183,13 @@ export function resolveHeldReplyDbText(input: {
   holdReason: 'bg_tasks' | 'truncated' | null;
   wasInHeldSequence: boolean;
 }): string {
-  if (input.holdReason) return input.heldBaseText + input.text;
+  // 拼累积正文前先剥掉上一段的压缩提示：只保留本次 text 自己的尾巴，
+  // 否则合并成一行后会出现多条重复提示。bg_tasks 的提示不走这条路径
+  // （它由 heldCardParts 另行拼接），所以只对文本段落做剥离。
+  const base = stripCompactionNotice(input.heldBaseText);
+  if (input.holdReason) return base + input.text;
   if (input.wasInHeldSequence && input.sourceKind === 'truncation_continue') {
-    return input.heldBaseText + input.text;
+    return base + input.text;
   }
   return input.text;
 }

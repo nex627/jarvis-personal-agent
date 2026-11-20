@@ -358,7 +358,8 @@ function stmts(): StmtBundle {
       storeMessageSelect: db.prepare(
         `SELECT id FROM messages
          WHERE chat_jid = ? AND turn_id = ?
-           AND source_kind IN ('sdk_final','truncation_continue','scheduled_task_result')
+           AND source_kind IN ('sdk_final','truncation_continue','scheduled_task_result',
+                               'compact_partial','overflow_partial','auto_continue')
          ORDER BY timestamp DESC LIMIT 1`,
       ),
       storeMessageInsert: db.prepare(
@@ -5432,10 +5433,18 @@ export function storeMessageDirect(
   // SDK/continuation/scheduled terminals share one logical final-answer row.
   // A scheduled terminal must upgrade an earlier held sdk_final checkpoint,
   // while replay of scheduled_task_result must remain idempotent.
+  //
+  // 压缩链路的分段（compact_partial / overflow_partial / auto_continue）也必须在
+  // 这张表里：它们是同一条回复的不同段，不是新回复。漏掉它们时 `storeMessageSelect`
+  // 查不到旧行 ⇒ 每段都用新 uuid 插一行 ⇒ 一条回复裂成 N 个气泡，且每个气泡尾巴
+  // 都带「⚠️ 上下文压缩中，稍后自动继续」，界面看起来就是"卡住、得刷新"（docs/110）。
   const existingFinalRow =
     (meta?.sourceKind === 'sdk_final' ||
       meta?.sourceKind === 'truncation_continue' ||
-      meta?.sourceKind === 'scheduled_task_result') &&
+      meta?.sourceKind === 'scheduled_task_result' ||
+      meta?.sourceKind === 'compact_partial' ||
+      meta?.sourceKind === 'overflow_partial' ||
+      meta?.sourceKind === 'auto_continue') &&
     meta.turnId
       ? (stmts().storeMessageSelect.get(chatJid, meta.turnId) as
           | { id: string }
