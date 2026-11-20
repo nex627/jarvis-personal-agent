@@ -38,9 +38,11 @@ import {
   PanelRightOpen,
   Settings2,
   Sun,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { useTheme } from '../../hooks/useTheme';
+import { useConnectionStatus } from '../../hooks/useConnectionStatus';
 import { WORKSPACE_OPEN_SETTINGS, WORKSPACE_OPEN_BINDING } from '../../lib/workspace-events';
 import { cn } from '@/lib/utils';
 import { wsManager } from '../../api/ws';
@@ -157,6 +159,10 @@ export function ChatView({ groupJid, onBack, headerLeft, localDocumentSlot, hide
   const handleWsNewMessage = useChatStore((s) => s.handleWsNewMessage);
   const handleStreamSnapshot = useChatStore((s) => s.handleStreamSnapshot);
   const updateInteractionMode = useChatStore((s) => s.updateInteractionMode);
+
+  // 实时通道状态：连续失败 3 次后给出常驻提示（docs/106 §十一 A）。
+  // 只影响提示渲染，不参与消息发送与流式状态机。
+  const connStatus = useConnectionStatus();
 
   const agents = useChatStore((s) => s.agents[groupJid] ?? EMPTY_AGENTS);
   const activeAgentTab = useChatStore(
@@ -976,6 +982,28 @@ export function ChatView({ groupJid, onBack, headerLeft, localDocumentSlot, hide
               </button>
             </div>
           )}
+
+        {/* 实时通道故障常驻条（docs/106 §十一 A）。
+            为什么不用 toast：unavailable 是持续状态，toast 会被划走/自动消失，
+            用户就又会看到一个「正常的加载态」——那正是要根除的现象。
+            文案明确写「消息仍会发送」，避免用户误以为内容丢了而重复发送。 */}
+        {connStatus === 'unavailable' && (
+          <div
+            role="status"
+            className="flex items-center gap-2 px-4 py-2 bg-red-50 dark:bg-red-950/40 border-b border-red-200 dark:border-red-800 text-red-800 dark:text-red-300 text-sm"
+          >
+            <WifiOff className="w-4 h-4 flex-shrink-0" />
+            <span className="flex-1 min-w-0">
+              实时通道未连接，回复过程不会显示。消息仍会发送，恢复后会自动补齐。
+            </span>
+            <button
+              onClick={() => wsManager.retryNow()}
+              className="flex-shrink-0 px-3 py-1 text-xs font-medium rounded-md bg-red-600 text-white hover:bg-red-700 transition-colors cursor-pointer"
+            >
+              重试
+            </button>
+          </div>
+        )}
 
         {/* Main conversation canvas */}
         <div className="flex-1 flex overflow-hidden min-h-0">

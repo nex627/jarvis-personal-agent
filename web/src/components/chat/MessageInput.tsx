@@ -141,6 +141,8 @@ export function MessageInput({
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
+  /** 停止按钮兜底定时器（docs/106 §十一 A）：WS 不通时避免永久转圈 */
+  const stopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const [summon, setSummon] = useState<SummonSelection | null>(null);
   const [showSummon, setShowSummon] = useState(false);
@@ -567,15 +569,40 @@ export function MessageInput({
     setStopping(true);
     try {
       const stopped = await onStop();
-      if (!stopped) setStopping(false);
+      if (!stopped) {
+        setStopping(false);
+        return;
+      }
+      // 兜底（docs/106 §十一 A）：中断请求已发出，但按钮复位依赖 WS 推的
+      // run_finished / status:interrupted。通道死掉时就永远转圈 —— 那正是
+      // 「点停止没反应」的症状。8 秒仍未复位就松开按钮（只是松开，不假装已停止；
+      // 接口幂等，用户可再点一次）。
+      if (stopTimerRef.current) clearTimeout(stopTimerRef.current);
+      stopTimerRef.current = setTimeout(() => {
+        stopTimerRef.current = null;
+        setStopping(false);
+      }, 8000);
     } catch {
       setStopping(false);
     }
   };
 
   useEffect(() => {
-    if (!isRunning) setStopping(false);
+    if (!isRunning) {
+      setStopping(false);
+      if (stopTimerRef.current) {
+        clearTimeout(stopTimerRef.current);
+        stopTimerRef.current = null;
+      }
+    }
   }, [isRunning]);
+
+  useEffect(
+    () => () => {
+      if (stopTimerRef.current) clearTimeout(stopTimerRef.current);
+    },
+    [],
+  );
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!groupJid) return;
