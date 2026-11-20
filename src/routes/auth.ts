@@ -35,7 +35,16 @@ import {
   registerUserWithoutInvite,
   logAuthEvent,
   ensureUserHomeGroup,
+  getUserHomeGroup,
+  getRegisteredGroup,
+  setRegisteredGroup,
+  deleteSession,
 } from '../db.js';
+import { registeredGroups } from '../tenant-runtime.js';
+import {
+  homeExecutionModeForRole,
+  normalizeHomeRole,
+} from '../execution-mode-policy.js';
 import {
   getRegistrationConfig,
   getEnabledProviders,
@@ -410,6 +419,12 @@ authRoutes.post('/bridge-login', async (c) => {
   const ip = getClientIp(c);
   const ua = c.req.header('user-agent') || null;
 
+  // 角色是**可选**的身份声明（docs/108）。不传 = 完全保持旧行为；
+  // 传了合法值就以调用方为准——能调这个端点的前提是持有 BRIDGE_SECRET，
+  // 那已经是全信任边界，再加一个 sync 开关只会让人漏传。
+  const declaredRole =
+    body?.role === 'admin' || body?.role === 'member' ? body.role : null;
+
   let user = getUserByUsername(username);
   if (!user) {
     const userId = generateUserId();
@@ -422,7 +437,7 @@ authRoutes.post('/bridge-login', async (c) => {
       username,
       password_hash: await hashPassword(randomPassword),
       display_name: displayName,
-      role: 'member',
+      role: declaredRole ?? 'member',
       status: 'active',
       must_change_password: false,
       created_at: now,
@@ -434,8 +449,25 @@ authRoutes.post('/bridge-login', async (c) => {
       username,
       ip_address: ip,
       user_agent: ua,
-      details: { source: 'bridge' },
+      details: { source: 'bridge', role: declaredRole ?? 'member' },
     });
+  } else if (declaredRole && user.role !== declaredRole) {
+    // 底座的账号是权威来源：它说这个人是管理员，引擎侧就不该继续当普通成员。
+    // 不同步的后果是「管理员被塞进 container 模式」（docs/107 §六）。
+    updateUserFields(user.id, { role: declaredRole });
+    logAuthEvent({
+      event_type: 'user_updated',
+      username,
+      ip_address: ip,
+      user_agent: ua,
+      details: {
+        source: 'bridge',
+        reason: 'bridge_role_sync',
+        from: user.role,
+        to: declaredRole,
+      },
+    });
+    user = getUserById(user.id) ?? user;
   }
 
   if (!user || user.status !== 'active') {
@@ -454,8 +486,31 @@ authRoutes.post('/bridge-login', async (c) => {
     last_active_at: now,
   });
   updateUserFields(user.id, { last_login_at: now });
+  const homeRole = normalizeHomeRole(user.role);
   try {
-    ensureUserHomeGroup(user.id, user.role, user.username);
+    ensureUserHomeGroup(user.id, homeRole, user.username);
+
+    // 角色定下来后，把 home 工作区的执行模式对齐（docs/108 §2.2 / §2.3）。
+    // 为什么放在 ensureUserHomeGroup 之后：那个函数是同步的，建组时没法 await
+    // 「这台机器有没有 Docker」，只能先按角色猜；这里补一次权威修正。
+    // 不修正的后果：没有 Docker 的服务器上，member 的 home 停在 container 模式，
+    // 每条消息都 spawn docker ENOENT（docs/107 §六）。
+    const home = getUserHomeGroup(user.id);
+    if (home) {
+      const expected = await homeExecutionModeForRole(homeRole);
+      if (home.executionMode !== expected) {
+        const { jid, ...group } = home;
+        setRegisteredGroup(jid, { ...group, executionMode: expected });
+        // 执行环境变了，旧 session 不可复用（与 loadState 迁移时的处理一致）
+        deleteSession(group.folder);
+        logger.info(
+          { userId: user.id, role: homeRole, from: home.executionMode, to: expected },
+          'bridge: home 执行模式已按角色对齐',
+        );
+      }
+      const fresh = getRegisteredGroup(home.jid);
+      if (fresh) registeredGroups[home.jid] = fresh;
+    }
   } catch (err) {
     logger.warn(
       { err, userId: user.id },

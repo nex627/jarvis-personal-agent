@@ -14383,6 +14383,30 @@ export function getUserHomeGroup(
 }
 
 /**
+ * 列出「属于非管理员、却还挂在 container 模式」的 home 工作区。
+ *
+ * 存在的意义：这台机器没有 Docker 时，container 模式不是「隔离更严」而是
+ * 「消息必然 spawn 失败」。调用方（index.ts 启动阶段）在确认 Docker 不可用后
+ * 用它做一次性降级，见 docs/108 §2.2。
+ */
+export function findMemberHomeGroupsInContainerMode(): Array<{
+  jid: string;
+  group: RegisteredGroup;
+}> {
+  const rows = db
+    .prepare("SELECT * FROM registered_groups WHERE is_home = 1 AND execution_mode <> 'host'")
+    .all() as RegisteredGroupRow[];
+  const out: Array<{ jid: string; group: RegisteredGroup }> = [];
+  for (const row of rows) {
+    const group = parseGroupRow(row);
+    const owner = group.created_by ? getUserById(group.created_by) : undefined;
+    if (owner?.role === 'admin') continue;
+    out.push({ jid: row.jid, group });
+  }
+  return out;
+}
+
+/**
  * Ensure the on-disk workspace directory for a group folder exists, mirroring
  * what registerGroup() does for non-home workspaces. Home groups created via
  * ensureUserHomeGroup() historically only wrote the DB row, which left

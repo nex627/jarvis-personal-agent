@@ -315,6 +315,18 @@ export const TRUST_PROXY = process.env.TRUST_PROXY === 'true';
 const execFileAsync = promisify(execFile);
 let _dockerAvailable: boolean | null = null;
 
+/**
+ * 允许 member 在没有 Docker 的机器上以 host 模式运行。
+ *
+ * 默认 false。原因：host 模式没有容器隔离，member 本该被隔离在容器里；
+ * 在"没有容器能力"的机器上自动放开，等于**静默放弃隔离边界**，这种事必须由
+ * 部署方显式声明，不能由代码替人决定（docs/108 §2.2）。
+ *
+ * 设为 true 的典型场景：内网测试服——机器不装 Docker，且用户都是自己人。
+ */
+export const ALLOW_MEMBER_HOST_WITHOUT_DOCKER =
+  process.env.ALLOW_MEMBER_HOST_WITHOUT_DOCKER === 'true';
+
 export async function isDockerAvailable(): Promise<boolean> {
   if (_dockerAvailable !== null) return _dockerAvailable;
   try {
@@ -323,5 +335,13 @@ export async function isDockerAvailable(): Promise<boolean> {
   } catch {
     _dockerAvailable = false;
   }
+  return _dockerAvailable;
+}
+
+/**
+ * 同步读取 Docker 可用性缓存，供无法 await 的权限判定使用。
+ * 未探测过（null）时返回 null —— 调用方必须按"保守"处理，不要当成可用。
+ */
+export function dockerAvailabilityCached(): boolean | null {
   return _dockerAvailable;
 }

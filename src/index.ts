@@ -18,6 +18,7 @@ import {
   IS_SAAS,
   TIMEZONE,
   isDockerAvailable,
+  ALLOW_MEMBER_HOST_WITHOUT_DOCKER,
   tenantIpcDir,
   tenantDataDir,
   dataDirPath,
@@ -175,6 +176,7 @@ import {
   finalizeTaskRunNotificationIfPending,
   type TaskRunNotificationReceipt,
   getUserHomeGroup,
+  findMemberHomeGroupsInContainerMode,
   forceActiveAdminRuntimesToHost,
   initDatabase,
   listUsers,
@@ -19583,6 +19585,10 @@ function recoverStartupTypedIpcDeliveries(): void {
 }
 
 async function ensureDockerRunning(): Promise<void> {
+  // 无条件探测一次：权限判定（hasHostExecutionPermission）是同步函数，只能读缓存，
+  // 所以这里必须先把缓存填上，不能因为"当前没有 container 组"就跳过（docs/108 §2.2）。
+  const dockerOk = await isDockerAvailable();
+
   // Skip all Docker checks when no groups use container mode
   // 库级隔离：registered_groups 在每个租户库里各有一份，逐个租户问一遍；
   // 任一租户有 container 模式就必须确保 Docker 可用（Docker 是进程级资源）。
@@ -19595,11 +19601,43 @@ async function ensureDockerRunning(): Promise<void> {
     return;
   }
 
-  if (!(await isDockerAvailable())) {
+  if (!dockerOk) {
     logger.warn(
       'Docker is not available — container-mode workspaces will fail at message time. ' +
         'Start Docker if you need container execution (macOS: Docker Desktop, Linux: sudo systemctl start docker).',
     );
+
+    // 没有 Docker 的机器上，member 的 home 留在 container 模式不是「隔离更严」，
+    // 而是「一条消息都发不出去」（spawn docker ENOENT，docs/107 §六）。
+    //
+    // 但降级到 host = 放弃容器隔离，这个让步不能由代码自动做，必须由部署方
+    // 用 ALLOW_MEMBER_HOST_WITHOUT_DOCKER 显式声明（docs/108 §2.2）。
+    if (!ALLOW_MEMBER_HOST_WITHOUT_DOCKER) {
+      logger.error(
+        '未开启 ALLOW_MEMBER_HOST_WITHOUT_DOCKER：member 工作区保持 container 模式，' +
+          '发消息会失败。装 Docker 或显式开启该开关（此举等于放弃成员隔离）。',
+      );
+      return;
+    }
+
+    // 必须在启动时降级：底座的会话桥有 30 分钟缓存，引擎重启后不会再触发
+    // bridge-login，只靠登录路径对齐会让用户在这段时间里踩到失败。
+    runForEachTenant('degrade-member-homes-without-docker', () => {
+      const targets = findMemberHomeGroupsInContainerMode();
+      for (const { jid, group } of targets) {
+        const updated: RegisteredGroup = { ...group, executionMode: 'host' };
+        setRegisteredGroup(jid, updated);
+        registeredGroups[jid] = updated;
+        delete sessions[group.folder];
+        deleteSession(group.folder);
+      }
+      if (targets.length > 0) {
+        logger.warn(
+          { count: targets.length, jids: targets.map((t) => t.jid) },
+          'member home 工作区已降级为 host 执行（Docker 不可用 + 显式开关，详见 docs/108 §2.2）',
+        );
+      }
+    });
     return;
   }
   logger.debug('Docker daemon is running');

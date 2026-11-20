@@ -93,6 +93,11 @@ services:
       # 放行该参数。不加这个，多智能体群组协作（宿主机执行模式）一律 failed:
       # "host decision returned no result"。普通对话走容器执行模式，不受影响。
       IS_SANDBOX: "1"
+      # ★ 本机引擎容器里没有 docker CLI / docker.sock（只有宿主才有），所以 member
+      # 的 home 工作区走 container 模式必然 spawn 失败。这个开关显式允许 member
+      # 以 host 模式运行——等于放弃成员隔离，**仅限本地/内网环境**。
+      # 生产默认不设（保持 container），详见 docs/108 §2.2。
+      ALLOW_MEMBER_HOST_WITHOUT_DOCKER: "${ALLOW_MEMBER_HOST_WITHOUT_DOCKER:-true}"
       # 单证中心的订单源：odoo = 读 sale.order（生产口径）；不设 = local（旧外贸站本地表，行为不变）。
       DOC_ORDER_SOURCE: "odoo"
       # 引擎读 Odoo（与底座同一套弱口令，仅本地测试库）

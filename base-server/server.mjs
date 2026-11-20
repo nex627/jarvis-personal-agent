@@ -341,7 +341,7 @@ function isEnginePath(pathname) {
 const BRIDGE_SECRET = String(process.env.BRIDGE_SECRET || '').trim();
 const ENGINE_COOKIE = 'happyclaw_session';
 const BRIDGE_TTL_MS = 30 * 60 * 1000;
-const bridgeSessions = new Map(); // username -> { pair, at }
+const bridgeSessions = new Map(); // `${username}|${role}` -> { pair, at }
 
 function hasEngineSession(req) {
   const raw = req.headers.cookie || '';
@@ -362,7 +362,12 @@ function engineUsernameFor(user) {
 async function bridgeEngineSession(user) {
   if (!BRIDGE_SECRET || !ENGINE) return null;
   const username = engineUsernameFor(user);
-  const hit = bridgeSessions.get(username);
+  // 角色必须一起送（docs/108）：引擎按 owner.role 决定 home 工作区走 host 还是 container，
+  // 不传的话引擎侧镜像账号默认 member，底座管理员进去也会被塞进容器模式。
+  const role = user.role === 'admin' ? 'admin' : 'member';
+  // 缓存按 username+role 存：角色变了（升/降权）要立刻重桥，不能被旧票复用 30 分钟。
+  const cacheKey = `${username}|${role}`;
+  const hit = bridgeSessions.get(cacheKey);
   if (hit && Date.now() - hit.at < BRIDGE_TTL_MS) return hit.pair;
   const r = await fetch(new URL('/api/auth/bridge-login', ENGINE), {
     method: 'POST',
@@ -371,6 +376,7 @@ async function bridgeEngineSession(user) {
       bridge_secret: BRIDGE_SECRET,
       username,
       display_name: user.username || username,
+      role,
     }),
     signal: AbortSignal.timeout(5000),
   });
@@ -379,7 +385,7 @@ async function bridgeEngineSession(user) {
   for (const line of raw) {
     const first = String(line || '').split(';')[0].trim();
     if (first.startsWith(ENGINE_COOKIE + '=') || first.startsWith('__Host-' + ENGINE_COOKIE + '=')) {
-      bridgeSessions.set(username, { pair: first, at: Date.now() });
+      bridgeSessions.set(cacheKey, { pair: first, at: Date.now() });
       return first;
     }
   }

@@ -16,6 +16,10 @@ import type {
   UserSessionWithUser,
 } from './types.js';
 import { getSessionWithUser } from './db.js';
+import {
+  ALLOW_MEMBER_HOST_WITHOUT_DOCKER,
+  dockerAvailabilityCached,
+} from './config.js';
 import type { WhatsAppConnectionState } from './whatsapp.js';
 import type { ChannelAccount } from './types.js';
 import type { ChannelAccountSecret } from './channel-account-secrets.js';
@@ -432,5 +436,13 @@ export function isHostExecutionGroup(group: RegisteredGroup): boolean {
 }
 
 export function hasHostExecutionPermission(user: AuthUser): boolean {
-  return user.role === 'admin';
+  if (user.role === 'admin') return true;
+
+  // 部署方显式声明「本机没有 Docker，成员也跑 host」时，执行模式层已经把 member
+  // 的 home 降成 host，这里必须同步放行，否则会出现自相矛盾的状态：
+  // 组是 host，但 /api/messages 返回 403 "Insufficient permissions for host execution mode"。
+  //
+  // 缓存为 null（尚未探测）时保守返回 false —— 不做"未确认可用就放行"的假设。
+  // 启动流程里 ensureDockerRunning() 会无条件探测一次，正常不会落到 null。
+  return ALLOW_MEMBER_HOST_WITHOUT_DOCKER && dockerAvailabilityCached() === false;
 }
