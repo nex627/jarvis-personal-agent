@@ -300,13 +300,31 @@ function logDispatch({ refId, orgId, user, taskId, avatarId, agentId, productId,
 // ---------------------------------------------------------------- 智能层反向代理
 //
 // 上线形态下浏览器只访问一个 origin（base-server），但智能层的接口在
-// happyclaw 引擎（另一个进程）。所以这里把 /api/* 与 /ws 原样转过去。
+// happyclaw 引擎（另一个进程）。所以这里把 /api/* 与 /ws 转过去。
 //
-// 为什么不要求 nginx：单端口闭环能让「cookie 同源」这件事天然成立
-// （happyclaw_session 与 base_sid 都挂在同一域名下），少一层配置就少一处
-// 环境相关的坑。将来要上 nginx 也只是把它替换掉，接口契约不变。
+// 🔴 2026-11-20（docs/106）：原来 HTTP 和 WebSocket 各写了一套 header 构造 ——
+//    HTTP 那套补了会话桥，WS 那套没补，于是浏览器手里的 base_sid 被原样甩给
+//    引擎，/ws 握手 401。表现是对话只停在「正在准备回复…」、停止按钮转圈、
+//    引导卡片点了没反应（三个症状同一个根因）。
+//    → 现在收敛成三个唯一出口，两条通道共用：
+//        isEnginePath()      路径归属判断
+//        buildEngineHeaders() 出站 header 构造
+//        engineSessionCookie() 会话桥
+//      以后要加头（x-forwarded-* 之类）或改桥，只有一个地方可改，不会再分叉。
+//
+// 为什么不要求 nginx：单端口闭环让「一个 origin」天然成立，少一层配置少一处坑。
+// ⚠️ 但「同源」只保证浏览器**发得出去** cookie，不保证引擎**认**这张票 ——
+//    两件事必须分开想，后者是会话桥的职责，不能互相替代。
 const ENGINE_URL = (process.env.ENGINE_URL || '').trim();
 const ENGINE = ENGINE_URL ? new URL(ENGINE_URL) : null;
+/** 上游空闲超时：不是总时长，是「多久没数据就断」，聊天长轮询/大文件下载不受影响 */
+const ENGINE_TIMEOUT_MS = Number(process.env.ENGINE_TIMEOUT_MS) || 60_000;
+
+/** 属于智能层的路径。HTTP 分发与 upgrade 共用，避免两处判断各写一遍而漂移。 */
+const ENGINE_PATHS = ['/api', '/ws'];
+function isEnginePath(pathname) {
+  return ENGINE_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+}
 
 // ---------------------------------------------------------------- 引擎会话桥
 //
@@ -368,20 +386,58 @@ async function bridgeEngineSession(user) {
   return null;
 }
 
-async function proxyToEngine(req, res) {
-  let bridged = '';
-  if (BRIDGE_SECRET && !hasEngineSession(req)) {
-    const user = currentUser(req);
-    if (user) {
-      try {
-        bridged = (await bridgeEngineSession(user)) || '';
-      } catch {
-        bridged = ''; // 桥接失败按原样转发：宁可 401，也不要因为换会话把整个反代挂掉
-      }
-    }
-  }
+/** 真实客户端 IP：上游代理已填就沿用（不要覆盖成底座的地址），否则取连接地址。 */
+function clientIpOf(req) {
+  const prior = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  if (prior) return prior;
+  return req.socket?.remoteAddress || '';
+}
+
+/** 外部看到的协议：同样优先沿用上游已填的值，否则按连接是否 TLS 判断。 */
+function protoOf(req) {
+  const prior = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  if (prior) return prior;
+  return req.socket?.encrypted ? 'https' : 'http';
+}
+
+/**
+ * 出站 header 的唯一构造点 —— HTTP 与 WebSocket 都调这里。
+ *
+ * 补齐 x-forwarded-*：引擎的 getClientIp() / isSecureRequest() 靠它们取真实 IP
+ * 和判断是否 https，不补的后果是审计日志里所有请求都变成底座容器的 IP，
+ * 且生产环境下引擎签发的 cookie 会掉 Secure 属性。
+ */
+function buildEngineHeaders(req, sessionCookie) {
   const headers = { ...req.headers, host: ENGINE.host };
-  if (bridged) headers.cookie = req.headers.cookie ? `${req.headers.cookie}; ${bridged}` : bridged;
+  const ip = clientIpOf(req);
+  if (ip) headers['x-forwarded-for'] = ip;
+  headers['x-forwarded-proto'] = protoOf(req);
+  if (req.headers.host) headers['x-forwarded-host'] = req.headers['x-forwarded-host'] || req.headers.host;
+  if (sessionCookie) {
+    headers.cookie = req.headers.cookie ? `${req.headers.cookie}; ${sessionCookie}` : sessionCookie;
+  }
+  return headers;
+}
+
+/**
+ * 统一会话桥：浏览器拿的是 base_sid，引擎只认 happyclaw_session。
+ * 需要换票时换一张，失败一律返回空串（宁可让引擎 401，也不要因为桥挂掉而阻断请求）。
+ */
+async function engineSessionCookie(req) {
+  if (!BRIDGE_SECRET || !ENGINE) return '';
+  if (hasEngineSession(req)) return '';
+  const user = currentUser(req);
+  if (!user) return '';
+  try {
+    return (await bridgeEngineSession(user)) || '';
+  } catch {
+    return '';
+  }
+}
+
+async function proxyToEngine(req, res) {
+  const bridged = await engineSessionCookie(req);
+  const headers = buildEngineHeaders(req, bridged);
 
   const upstream = http.request({
     protocol: ENGINE.protocol,
@@ -396,26 +452,45 @@ async function proxyToEngine(req, res) {
     res.writeHead(up.statusCode || 502, out);
     up.pipe(res);
   });
+
+  // 空闲超时：引擎卡住时不要连带把底座连接一起拖死
+  upstream.setTimeout(ENGINE_TIMEOUT_MS, () => {
+    upstream.destroy(new Error(`engine idle timeout (${ENGINE_TIMEOUT_MS}ms)`));
+  });
   upstream.on('error', (err) => {
-    if (!res.headersSent) fail(res, 502, 'engine_unavailable', `智能层引擎不可达：${err.message}`);
-    else res.end();
+    if (!res.headersSent) {
+      fail(res, 502, 'engine_unavailable', `智能层引擎不可达：${err.message}`);
+    } else {
+      // 原来这里是 res.end()，前端会收到一段被截断的 JSON 却看不出出错。
+      // 直接 destroy 让 fetch 明确抛网络错误，比静默截断好排查。
+      console.error('[proxy] 上游中断：', req.method, req.url, err.message);
+      res.destroy();
+    }
+  });
+  // 浏览器提前断开 → 销毁上游，避免半开连接堆积
+  res.on('close', () => {
+    if (!res.writableEnded && !upstream.destroyed) upstream.destroy();
   });
   req.pipe(upstream);
 }
 
-/** WebSocket 透传（智能层流式对话用）。不做协议解析，只做双向字节搬运。 */
-function proxyUpgradeToEngine(req, socket, head) {
+/**
+ * WebSocket 透传（智能层流式对话用）。不做协议解析，只做双向字节搬运。
+ * header 必须走 buildEngineHeaders —— 这正是 2026-11-20 那次故障的修复点：
+ * 以前这里自己拼 rawHeaders，所以永远拿不到会话桥换来的 cookie。
+ */
+function proxyUpgradeToEngine(req, socket, head, bridged) {
   if (!ENGINE) { socket.destroy(); return; }
+  const headers = buildEngineHeaders(req, bridged);
   const up = net.connect(
     Number(ENGINE.port) || (ENGINE.protocol === 'https:' ? 443 : 80),
     ENGINE.hostname,
     () => {
       const lines = [`${req.method} ${req.url} HTTP/1.1`];
-      for (let i = 0; i < req.rawHeaders.length; i += 2) {
-        const name = req.rawHeaders[i];
-        // Host 要改成引擎的，否则引擎按自己的 vhost 规则可能拒绝
-        const value = name.toLowerCase() === 'host' ? ENGINE.host : req.rawHeaders[i + 1];
-        lines.push(`${name}: ${value}`);
+      for (const [name, value] of Object.entries(headers)) {
+        if (value === undefined || value === null) continue;
+        if (Array.isArray(value)) for (const v of value) lines.push(`${name}: ${v}`);
+        else lines.push(`${name}: ${value}`);
       }
       up.write(lines.join('\r\n') + '\r\n\r\n');
       if (head && head.length) up.write(head);
@@ -423,8 +498,11 @@ function proxyUpgradeToEngine(req, socket, head) {
       up.pipe(socket);
     },
   );
-  up.on('error', () => socket.destroy());
-  socket.on('error', () => up.destroy());
+  up.on('error', () => { if (!socket.destroyed) socket.destroy(); });
+  socket.on('error', () => { if (!up.destroyed) up.destroy(); });
+  // 任一端关闭就关掉另一端，否则会留下半开连接（旧实现两边互不知道）
+  up.on('close', () => { if (!socket.destroyed) socket.destroy(); });
+  socket.on('close', () => { if (!up.destroyed) up.destroy(); });
 }
 
 // ---------------------------------------------------------------- 静态资源
@@ -2520,7 +2598,7 @@ const server = http.createServer(async (req, res) => {
   try {
     // 智能层接口先走代理 —— 必须排在静态兜底之前，
     // 否则 /api/xxx 会被 SPA fallback 当成前端路由返回 index.html。
-    if (pathname === '/api' || pathname.startsWith('/api/') || pathname === '/ws' || pathname.startsWith('/ws/')) {
+    if (isEnginePath(pathname)) {
       if (ENGINE) { void proxyToEngine(req, res); return; }
       fail(res, 503, 'engine_not_configured',
         '智能层引擎未接入：设置 ENGINE_URL=http://127.0.0.1:3001（或你的 happyclaw 引擎地址）后重启');
@@ -2634,12 +2712,27 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.on('upgrade', (req, socket, head) => {
-  if (req.url && (req.url.startsWith('/ws') || req.url.startsWith('/api/'))) {
-    proxyUpgradeToEngine(req, socket, head);
+server.on('upgrade', async (req, socket, head) => {
+  let pathname = '';
+  try {
+    pathname = new URL(req.url || '/', 'http://localhost').pathname;
+  } catch {
+    socket.destroy();
     return;
   }
-  socket.destroy();
+  if (!isEnginePath(pathname)) { socket.destroy(); return; }
+
+  // 桥接要发一次 HTTP 请求（异步）。这期间握手数据不能丢 —— 先 pause，
+  // 转发完再 resume；head 是已经读到的首帧，单独转交，不受 pause 影响。
+  socket.pause();
+  let bridged = '';
+  try {
+    bridged = await engineSessionCookie(req);
+  } catch {
+    bridged = '';
+  }
+  proxyUpgradeToEngine(req, socket, head, bridged);
+  if (!socket.destroyed) socket.resume();
 });
 
 server.listen(PORT, HOST, () => {
