@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { ChatLayoutToggle } from './ChatLayoutToggle';
 import {
   useChatStore,
   type FollowUpMode,
@@ -738,6 +739,13 @@ export function ChatView({ groupJid, onBack, headerLeft, localDocumentSlot, hide
       canModify={canModifyWorkspaceConfig}
       isTopicWorkspace={isTopicWorkspace}
       title={group.is_my_home ? '对话' : group.name}
+      headerExtra={
+        // 桌面端经典版没有顶部横条，切换器的唯一常驻位置就在这一行。
+        // 房间版（hideSessionSidebar）由 WorkbenchHeader 承担，这里不再重复。
+        hideSessionSidebar ? undefined : (
+          <ChatLayoutToggle variant="compact" />
+        )
+      }
       mainLabel={
         group.is_my_home ? `${agentProfileLabel} 对话` : `${group.name} 对话`
       }

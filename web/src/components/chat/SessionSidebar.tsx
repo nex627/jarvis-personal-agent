@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   ArrowLeft,
@@ -38,6 +38,12 @@ interface SessionSidebarProps {
   onRenameSession?: (id: string, name: string) => void;
   onDeleteSession: (id: string) => void;
   onBindSession?: (id: string | null) => void;
+  /**
+   * 头部右侧的插槽（放在「新建对话」按钮左边）。
+   * 目前用于放「经典版 / 房间版」切换器：桌面端经典版没有顶部横条
+   * （T20① 把横条删了），这里是唯一常驻可见的栏位。
+   */
+  headerExtra?: ReactNode;
 }
 
 function sessionActivityAt(session: AgentInfo): string {
@@ -115,6 +121,7 @@ export function SessionSidebar({
   onRenameSession,
   onDeleteSession,
   onBindSession,
+  headerExtra,
 }: SessionSidebarProps) {
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState<'all' | 'recent'>('all');
@@ -171,6 +178,7 @@ export function SessionSidebar({
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1">
+            {headerExtra}
             {canModify && onCreateSession && (
               <button
                 onClick={onCreateSession}
