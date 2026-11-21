@@ -247,6 +247,32 @@ export interface StreamingState {
   interrupted?: boolean;
 }
 
+/**
+ * 挂起序列（压缩 / 截断续写）会**原地覆盖同一行**：turn_id 固定、id 固定，
+ * 正文随每段累加（见 docs/110）。而 `refreshMessages` 的游标是
+ * `after` / `afterSequence` —— 只能看见「比最后一条更新」的行，
+ * 看不见「同一行被改写」。于是页面停在旧正文上，只有整页重载才追平。
+ *
+ * 判定口径：只看最新一条助手消息，命中任一条就算「还在被改写」。
+ */
+const HELD_PARTIAL_SOURCE_KINDS = new Set([
+  'compact_partial',
+  'overflow_partial',
+  'auto_continue',
+]);
+/** 引擎追加在正文尾巴上的进度提示（index.ts buildOverflowPartialReply 等） */
+const HELD_NOTICE_PATTERN = /上下文压缩中|正在自动续写/;
+
+export function lastReplyIsHeldPartial(existing: Message[]): boolean {
+  for (let i = existing.length - 1; i >= 0; i -= 1) {
+    const message = existing[i];
+    if (!message.is_from_me || message.sender === '__system__') continue;
+    if (HELD_PARTIAL_SOURCE_KINDS.has(message.source_kind ?? '')) return true;
+    return HELD_NOTICE_PATTERN.test(message.content ?? '');
+  }
+  return false;
+}
+
 export function mergeMessagesChronologically(
   existing: Message[],
   incoming: Message[],
@@ -1909,12 +1935,21 @@ export const useChatStore = create<ChatState>((set, get) => ({
         : undefined;
 
     try {
-      // Fetch messages newer than the last one we have
+      // Fetch messages newer than the last one we have.
+      //
+      // 🔴 例外：挂起序列（压缩 / 截断续写）会原地覆盖同一条消息的正文，
+      // 行的时间与 sequence 都不前进 ⇒ 带游标永远拉不到这次改写，
+      // 页面会停在「⚠️ 上下文压缩中」那句上，只有刷新才追平（docs/111）。
+      // 因此尾部一旦判定为「还在被改写」，就放弃游标、拉最新一页，
+      // 交给 mergeMessagesChronologically 按 id 覆盖。
+      const tailNeedsReconcile = lastReplyIsHeldPartial(existing);
       const params = new URLSearchParams({ limit: '50' });
-      if (lastSequence !== undefined) {
-        params.set('afterSequence', String(lastSequence));
-      } else if (lastTs) {
-        params.set('after', lastTs);
+      if (!tailNeedsReconcile) {
+        if (lastSequence !== undefined) {
+          params.set('afterSequence', String(lastSequence));
+        } else if (lastTs) {
+          params.set('after', lastTs);
+        }
       }
 
       const data = await api.get<{ messages: Message[] }>(
@@ -4070,10 +4105,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
     try {
       const params = new URLSearchParams({ limit: '50', agentId });
-      if (lastSequence !== undefined) {
-        params.set('afterSequence', String(lastSequence));
-      } else if (lastTs) {
-        params.set('after', lastTs);
+      // 同 refreshMessages：挂起序列原地覆盖正文时，游标看不见更新（docs/111）。
+      if (!lastReplyIsHeldPartial(existing)) {
+        if (lastSequence !== undefined) {
+          params.set('afterSequence', String(lastSequence));
+        } else if (lastTs) {
+          params.set('after', lastTs);
+        }
       }
 
       const data = await api.get<{ messages: Message[] }>(
