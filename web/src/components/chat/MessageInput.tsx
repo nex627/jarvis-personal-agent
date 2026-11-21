@@ -1335,10 +1335,11 @@ export function MessageInput({
           )}
 
           {/* Textarea — 第1行（容器最上方）
-              docs/113 变更记录 14:58：neo 下由 neo-business.css 的
-              [data-ui-style="neo"] [data-chat-input-body] 清零水平 padding，
-              使输入文字起点与消息内容起点对齐（原 px-4 多缩 16px）。
-              classic 不命中该规则，仍走 px-4，输入卡片内边距不变。 */}
+              docs/113 变更记录 15:25：撤销 14:58 对其清零水平 padding 的做法
+              （那版让提示文字贴卡片边框、失去留白）。这里恢复 px-4 的 16px 留白；
+              与消息文字的对齐改由 neo-business.css 给消息列加 16px 左间隔实现。
+              data-chat-input-body 标记保留，供后续精确定位输入区。
+              classic 无 neo 祖先，行为不变。 */}
           <div data-chat-input-body className="relative px-4 pt-4 pb-2">
             {/* 召唤浮层 */}
             {showSummon && (

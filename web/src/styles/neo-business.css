@@ -89,6 +89,11 @@
 [data-ui-style="neo"] [data-chat-header] > button { padding: 6px 8px; font-size: 11px; }
 [data-ui-style="neo"] [data-chat-transcript] { background: var(--card); }
 [data-ui-style="neo"] [data-chat-column] { max-width: 850px; padding-inline: clamp(18px, 3vw, 44px); }
+/* docs/113 15:25：消息列在通用列 padding 基础上再补 16px 左间隔，让消息文字起点
+   (x=588) 与输入框内 px-4 留白后的文字起点 (x=589) 对齐。选择器比通用列规则多
+   一层 [data-chat-transcript]，特异性更高且只命中消息列、不碰输入框列，
+   两个 data-chat-column 盒子本身仍严格同宽（padding 是内缩进，不改盒宽）。 */
+[data-ui-style="neo"] [data-chat-transcript] [data-chat-column] { padding-left: calc(clamp(18px, 3vw, 44px) + 16px); }
 /* 「正在输入」行（StreamingDisplay）在 data-chat-column **内部**，父级已经给了
    clamp(18px,3vw,44px) 的左右内边距，它自己不需要再缩进。
    但 classic 版靠 `px-4 md:pl-[60px]` 对齐头像占位，不能删——所以用本属性在 neo 下清零，
@@ -107,11 +112,11 @@
 [data-ui-style="neo"] [data-chat-message="user"] > div { max-width: 85%; }
 [data-ui-style="neo"] [data-chat-message="user"] p { overflow-wrap: anywhere; }
 [data-ui-style="neo"] [data-chat-input] { background: var(--card); padding: 12px 0 18px; }
-/* docs/113 14:58：输入框文字与对话内容左右对齐。
-   textarea 直接父级原有 px-4（16px），在 neo 下造成输入文字比消息文字右缩 16px；
-   data-chat-column 的外层 padding 已保证对齐，这里清零内层水平 padding。
-   classic 不命中本规则（无 data-ui-style="neo" 祖先），仍走 px-4，行为不变。 */
-[data-ui-style="neo"] [data-chat-input-body] { padding-inline: 0; }
+/* docs/113 15:25：撤销 14:58 的清零（那版让提示文字贴卡片边框、失去留白）。
+   输入框 card 内重新走 px-4 的 16px 留白；对齐改由「消息列加 16px 左间隔」承担
+   （见上方 [data-chat-transcript] [data-chat-column] 规则）。classic 无 neo 祖先，
+   data-chat-input-body 的 px-4 一直生效，行为完全不变。
+   data-chat-input-body 标记保留，便于后续精确定位输入区。 */
 [data-ui-style="neo"] [data-chat-input] > div { max-width: 850px; }
 [data-ui-style="neo"] [data-chat-input] textarea { font-size: 14px; line-height: 1.8; }
 [data-ui-style="neo"] .nb-crm-header { padding: 24px 28px 0; }
