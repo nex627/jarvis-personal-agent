@@ -2,7 +2,6 @@ import { MoreHorizontal, Plus, PanelLeft, Pencil, Pin, RotateCcw, Trash2 } from 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useSessionPanelStore } from '../../stores/session-panel';
 import type { GroupInfo } from '../../types';
-import { ChatLayoutToggle } from './ChatLayoutToggle';
 
 export function NeoWorkspaceHeader({ groups, activeJid, onSelect, onCreate, onRename, onClear, onDelete, onPin }: {
   groups: Record<string, GroupInfo>; activeJid: string | null;
@@ -17,8 +16,8 @@ export function NeoWorkspaceHeader({ groups, activeJid, onSelect, onCreate, onRe
   return <header className="nb-workspace-header">
     <div><h1>工作台</h1><p>与数字员工一起，把业务向前推进。</p></div>
     <div className="nb-workspace-actions">
-      {/* 版本切换常驻顶栏：经典版这一侧只放目标按钮，把位置让给工作区选择器。 */}
-      <ChatLayoutToggle variant="compact" />
+      {/* 版本切换已收到对话区顶栏（ChatView），这里不再重复，
+          否则手机 /chat 上会出现两个「房间版」按钮。 */}
       <label htmlFor="neo-workspace-picker">工作区</label>
       <select id="neo-workspace-picker" value={activeJid || ''} onChange={(e) => { const g = groups[e.target.value]; if (g) onSelect(e.target.value, g.folder); }}>
         <option value="" disabled>选择工作区</option>
