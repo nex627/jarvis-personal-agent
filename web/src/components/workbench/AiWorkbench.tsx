@@ -13,6 +13,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Layers3, MoreHorizontal, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import { useChatStore } from '../../stores/chat';
@@ -52,7 +53,8 @@ export type AiWorkbenchProps = {
   scope: AiWorkbenchScope;
   /** 受控选中会话（groupJid）。不给则模块内部自理，默认落到前台 Home */
   conversationId?: string | null;
-  onConversationChange?: (jid: string | null) => void;
+  /** 第二参为子会话 agentId（docs/113 14:42：点 conversation 子会话必须带上，否则切不动） */
+  onConversationChange?: (jid: string | null, agentId?: string | null) => void;
   /** 新建对话状态由宿主传入（平台用 /chat/new） */
   isNewConversation?: boolean;
   onBack?: () => void;
@@ -69,6 +71,7 @@ export function AiWorkbench({
   onOpenRoom,
   onNewConversation,
 }: AiWorkbenchProps) {
+  const [searchParams, setSearchParams] = useSearchParams();
   const loadGroups = useChatStore((s) => s.loadGroups);
   const selectGroup = useChatStore((s) => s.selectGroup);
   const loadTodos = useBusinessStore((s) => s.loadTodos);
@@ -119,11 +122,21 @@ export function AiWorkbench({
   ) : null;
 
   const choose = useCallback(
-    (jid: string | null) => {
-      if (!controlled) setLocalJid(jid);
-      onConversationChange?.(jid);
+    (jid: string | null, agentId?: string | null) => {
+      if (!controlled) {
+        setLocalJid(jid);
+        // docs/113 14:42：非受控模式（GenericAppPage 内嵌）下 ChatView 靠 URL
+        // ?agent= 识别子会话，必须在这里写 URL，否则点同 groupJid 的子会话无反应。
+        setSearchParams((prev) => {
+          const next = new URLSearchParams(prev);
+          if (agentId) next.set('agent', agentId);
+          else next.delete('agent');
+          return next;
+        }, { replace: true });
+      }
+      onConversationChange?.(jid, agentId);
     },
-    [controlled, onConversationChange],
+    [controlled, onConversationChange, setSearchParams],
   );
 
   const handleBack = useCallback(() => {
@@ -223,14 +236,18 @@ export function AiWorkbench({
           data-flat-conversation-rail
           className="hidden w-[268px] shrink-0 border-r border-border md:flex md:flex-col"
         >
-          <ConversationList
-            items={items}
-            loading={flatLoading}
-            activeKey={activeJid}
-            onSelect={(item) => choose(item.groupJid)}
-            onCreate={handleNewConversation}
-            menuHandlers={listMenuHandlers}
-          />
+            <ConversationList
+              items={items}
+              loading={flatLoading}
+              activeKey={
+                activeJid
+                  ? `${activeJid}${searchParams.get('agent') ? `#agent:${searchParams.get('agent')}` : ''}`
+                  : null
+              }
+              onSelect={(item) => choose(item.groupJid, item.agentId)}
+              onCreate={handleNewConversation}
+              menuHandlers={listMenuHandlers}
+            />
         </div>
       ) : (
         <RoomBoard

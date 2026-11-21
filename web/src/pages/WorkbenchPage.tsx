@@ -52,10 +52,17 @@ export function WorkbenchPage() {
 
   /** 模块选了会话 → 写回 URL；这是平台保持深链语义的唯一写点 */
   const handleConversationChange = useCallback(
-    (jid: string | null) => {
-      const hit = jid ? items.find((i) => i.groupJid === jid) : null;
+    (jid: string | null, agentId?: string | null) => {
+      // docs/113 14:42：按 groupJid + agentId 精确匹配，避免同 groupJid 的
+      // 主对话/子会话永远命中第一项（主对话）导致点子会话切不动。
+      const hit = jid
+        ? items.find(
+            (i) => i.groupJid === jid && (i.agentId ?? null) === (agentId ?? null),
+          ) ?? items.find((i) => i.groupJid === jid)
+        : null;
       if (!hit) { navigate('/chat', { replace: true }); return; }
-      const qs = hit.agentId ? `?agent=${encodeURIComponent(hit.agentId)}` : '';
+      const effAgent = agentId ?? hit.agentId;
+      const qs = effAgent ? `?agent=${encodeURIComponent(effAgent)}` : '';
       navigate(`/chat/${hit.folder}${qs}`);
     },
     [items, navigate],
