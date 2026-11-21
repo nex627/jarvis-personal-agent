@@ -11,6 +11,8 @@ import {
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ChatLayoutToggle } from './ChatLayoutToggle';
+import { RoomStrip } from './RoomStrip';
+import { useFeatureFlag } from '../../hooks/useFeatureFlag';
 import {
   useChatStore,
   type FollowUpMode,
@@ -101,6 +103,7 @@ interface ChatViewProps {
 
 export function ChatView({ groupJid, onBack, headerLeft, localDocumentSlot, hideSessionSidebar = false }: ChatViewProps) {
   const { theme, toggle: toggleTheme } = useTheme();
+  const roomV2 = useFeatureFlag('roomV2');
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [showInteractionModeDialog, setShowInteractionModeDialog] =
     useState(false);
@@ -1148,6 +1151,9 @@ export function ChatView({ groupJid, onBack, headerLeft, localDocumentSlot, hide
                   interactionMode={interactionMode}
                   onSend={(content) => handleSend(content)}
                 />
+                {/* docs/113：房间沉到对话里——独立渲染层，不进 messages 数组。
+                    无房间时组件返回 null（用户无感）；待确认卡浮在输入框上方。 */}
+                {roomV2 && <RoomStrip groupJid={groupJid} />}
                 {/* 端云分工（edge）T02：本地解析入口（桌面端专属，ChatPage 注入） */}
                 {localDocumentSlot && (
                   <div className="px-3 pt-1">{localDocumentSlot}</div>

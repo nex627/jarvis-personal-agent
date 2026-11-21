@@ -1,0 +1,1351 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>房间下沉到对话里 · 原型 20261121</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #f7f5f0;
+    --panel: #ffffff;
+    --line: #e8e3d8;
+    --line-soft: #f0ece3;
+    --ink: #2c2a26;
+    --ink2: #6f6a60;
+    --ink3: #9a948a;
+    --brown: #8b6333;
+    --brown-soft: #fdfaf3;
+    --brown-line: #d9c49b;
+    --danger: #a8412a;
+    --teal: #0f6e56;
+  }
+  body {
+    background: #23221f;
+    font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: var(--ink);
+    padding: 0 0 40px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .bar {
+    position: sticky; top: 0; z-index: 50;
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 10px 20px;
+    background: #171614;
+    border-bottom: 1px solid #302e29;
+  }
+  .bar .hint { color: #8c8678; font-size: 12px; margin-right: 12px; }
+  .bar button {
+    font: inherit; font-size: 12.5px;
+    padding: 6px 13px; border-radius: 999px;
+    border: 1px solid #3a3730; background: transparent; color: #cdc7ba;
+    cursor: pointer; transition: .15s; flex-shrink: 0;
+  }
+  .bar button:hover { border-color: #5a5548; color: #efeadf; }
+  .bar button.on { background: #efeadf; border-color: #efeadf; color: #171614; font-weight: 500; }
+  .bar .cap { color: #6e685c; font-size: 11.5px; margin-left: 4px; flex: 1 1 200px; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .bar .tog { margin-left: auto; }
+  .bar .tog.on { background: #3d3a32; border-color: #56513f; color: #efeadf; font-weight: 400; }
+
+  .stage { display: flex; justify-content: center; padding: 22px 20px 0; }
+  .app {
+    position: relative;
+    width: 1440px; height: 880px;
+    background: var(--bg);
+    border-radius: 12px; overflow: hidden;
+    display: none;
+    flex-direction: column;
+    box-shadow: 0 24px 70px rgba(0,0,0,.45);
+    transform-origin: top center;
+  }
+  .app.on { display: flex; }
+
+  /* ── 顶栏 ─────────────────────────── */
+  .top {
+    height: 52px; flex-shrink: 0;
+    display: flex; align-items: center; gap: 10px;
+    padding: 0 14px;
+    background: var(--brown-soft);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 7px; padding-right: 14px; }
+  .brand .dot { width: 18px; height: 18px; border-radius: 5px; background: var(--brown); }
+  .brand span { font-size: 12.5px; font-weight: 500; letter-spacing: .2px; }
+  .logo-grid { display: flex; gap: 2px; padding: 2px 6px; border-radius: 6px; }
+  .logo-grid i { display: block; width: 14px; height: 14px; border-radius: 3px; background: #efe9db; border: 1px solid var(--line); }
+  .logo-grid i.sel { background: var(--brown); border-color: var(--brown); }
+  .top .title { font-size: 13px; color: var(--ink2); margin-left: 2px; }
+  .top .spacer { flex: 1; }
+  .ibtn {
+    width: 28px; height: 28px; display: grid; place-items: center;
+    border-radius: 6px; color: var(--ink2); cursor: pointer;
+    border: 1px solid transparent;
+  }
+  .ibtn:hover { background: #f2ece0; color: var(--ink); }
+  .newbtn {
+    display: inline-flex; align-items: center; gap: 5px;
+    height: 28px; padding: 0 11px; margin-left: 4px;
+    border-radius: 6px; border: 1px solid var(--brown-line);
+    background: #fff; color: var(--ink); font-size: 12px; cursor: pointer;
+  }
+  .newbtn:hover { background: var(--brown-soft); }
+  .newbtn svg { width: 12px; height: 12px; stroke: var(--brown); }
+
+  /* ── 主体 ─────────────────────────── */
+  .body { flex: 1; display: flex; min-height: 0; }
+
+  /* 旧版房间看板 */
+  .roomboard {
+    width: 300px; flex-shrink: 0; border-right: 1px solid var(--line);
+    background: #fbfaf6; display: flex; flex-direction: column;
+  }
+  .rb-head {
+    height: 48px; display: flex; align-items: center; gap: 7px;
+    padding: 0 16px; border-bottom: 1px solid var(--line); flex-shrink: 0;
+  }
+  .rb-head .t { font-size: 13px; font-weight: 500; }
+  .rb-head .n { font-size: 11px; color: var(--ink3); }
+  .rb-body { flex: 1; overflow-y: auto; padding: 10px; }
+  .rcard {
+    border: 1px solid var(--line); background: #fff; border-radius: 8px;
+    padding: 10px; margin-bottom: 8px; cursor: pointer;
+  }
+  .rcard:hover { border-color: var(--brown-line); background: var(--brown-soft); }
+  .rcard .name { font-size: 12px; font-weight: 500; margin-bottom: 6px; }
+  .rcard .plate {
+    border: 1px solid #eae4d6; background: #fbfaf6; border-radius: 5px;
+    padding: 6px 8px; font-size: 11px; line-height: 1.75; color: #3c4a5e;
+  }
+  .rcard .plate b { color: var(--ink3); font-weight: 400; }
+  .rcard .plate .warn { color: var(--danger); }
+  .rb-foot { flex-shrink: 0; border-top: 1px solid var(--line); padding: 9px 16px; font-size: 10.5px; color: var(--ink3); }
+
+  /* 工作区栏（拆两列时才出现） */
+  .wrail {
+    width: 220px; flex-shrink: 0; background: #fbfaf6;
+    border-right: 1px solid var(--line); display: flex; flex-direction: column;
+  }
+  .wr-head {
+    height: 48px; flex-shrink: 0; display: flex; align-items: center; gap: 7px;
+    padding: 0 14px; border-bottom: 1px solid var(--line);
+  }
+  .wr-head .t { font-size: 12.5px; font-weight: 500; }
+  .wr-head .n { font-size: 11px; color: var(--ink3); }
+  .wr-body { flex: 1; overflow-y: auto; padding: 8px; }
+  .wr-item {
+    display: flex; align-items: center; gap: 7px; padding: 7px 9px;
+    border-radius: 7px; font-size: 12px; cursor: pointer; color: var(--ink);
+  }
+  .wr-item:hover { background: #f5f1e7; }
+  .wr-item.sel { background: var(--brown-soft); font-weight: 500; }
+  .wr-item i { width: 10px; height: 10px; border-radius: 3px; background: #e6dcc8; border: 1px solid #d9c49b; flex-shrink: 0; }
+  .wr-item i.w2 { background: #dde7f2; border-color: #b7c9de; }
+  .wr-item i.w3 { background: #e2ebe2; border-color: #bccfbc; }
+  .wr-item span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wr-item b { font-size: 10.5px; color: var(--ink3); font-weight: 400; flex-shrink: 0; }
+  .wr-div { height: 1px; background: var(--line-soft); margin: 8px 6px; }
+  .wr-new {
+    display: flex; align-items: center; gap: 6px; padding: 7px 9px;
+    font-size: 11.5px; color: var(--ink3); cursor: pointer; border-radius: 7px;
+  }
+  .wr-new:hover { background: #f5f1e7; color: var(--ink); }
+
+  /* 对话列表 */
+  .clist {
+    width: 268px; flex-shrink: 0; background: var(--panel);
+    border-right: 1px solid var(--line); display: flex; flex-direction: column;
+  }
+  .cl-head {
+    height: 48px; flex-shrink: 0; display: flex; align-items: center; gap: 6px;
+    padding: 0 14px; border-bottom: 1px solid var(--line-soft);
+  }
+  .cl-head input {
+    flex: 1; height: 28px; border: 1px solid var(--line); border-radius: 6px;
+    background: #fbfaf6; padding: 0 9px; font: inherit; font-size: 12px; color: var(--ink);
+    outline: none;
+  }
+  .cl-plus {
+    width: 28px; height: 28px; flex-shrink: 0; display: grid; place-items: center;
+    border: 1px solid var(--line); border-radius: 6px;
+    color: var(--ink2); cursor: pointer;
+  }
+  .cl-plus:hover { border-color: var(--brown-line); background: var(--brown-soft); color: var(--ink); }
+  .cl-body { flex: 1; overflow-y: auto; padding: 6px 8px 14px; }
+  .grp { font-size: 10.5px; color: var(--ink3); padding: 10px 8px 5px; letter-spacing: .3px; }
+  .row {
+    position: relative; padding: 8px 10px; border-radius: 7px; cursor: pointer;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .row:hover { background: #f7f4ec; }
+  .row.sel { background: var(--brown-soft); }
+  .row.sel::before {
+    content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px;
+    background: var(--brown); border-radius: 2px;
+  }
+  .row .l1 { display: flex; align-items: center; gap: 6px; }
+  .row .tt { font-size: 12.5px; font-weight: 500; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .tm { font-size: 10.5px; color: var(--ink3); flex-shrink: 0; }
+  .row .pv { font-size: 11.5px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pin { width: 12px; height: 12px; flex-shrink: 0; }
+  .run { width: 6px; height: 6px; border-radius: 50%; background: var(--teal); flex-shrink: 0; }
+
+  /* 工作区行内小标签 */
+  .wtag {
+    display: flex; align-items: center; gap: 4px; margin-top: -1px;
+    font-size: 10.5px; line-height: 1.5; color: #aaa396;
+  }
+  .wtag i {
+    width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0;
+    background: #e6dcc8; border: 1px solid #d3bf99;
+  }
+  .wtag i.w2 { background: #dde7f2; border-color: #b7c9de; }
+  .wtag i.w3 { background: #e2ebe2; border-color: #bccfbc; }
+  .cl-foot { flex-shrink: 0; border-top: 1px solid var(--line-soft); padding: 8px 14px; font-size: 10.5px; color: var(--ink3); }
+
+  /* 对话区 */
+  .chat { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); }
+  .chat-head {
+    height: 48px; flex-shrink: 0; display: flex; align-items: center; gap: 8px;
+    padding: 0 18px; border-bottom: 1px solid var(--line);
+  }
+  .av { width: 22px; height: 22px; border-radius: 6px; background: #efe6d5; display: grid; place-items: center; font-size: 10.5px; color: var(--brown); font-weight: 500; }
+  .chat-head .nm { font-size: 13px; font-weight: 500; }
+  .chat-head .dot2 { color: #cfc9bc; }
+  .chat-head .ti { font-size: 12.5px; color: var(--ink2); }
+  .tag { font-size: 10.5px; color: var(--ink3); border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; line-height: 17px; }
+  .ghost {
+    margin-left: auto; font-size: 11.5px; color: var(--ink2);
+    border: 1px solid var(--line); background: #fff; border-radius: 6px;
+    padding: 4px 9px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+  }
+  .ghost:hover { border-color: var(--brown-line); background: var(--brown-soft); }
+
+  .msgs { flex: 1; overflow-y: auto; padding: 22px 26px 16px; }
+  .msg { max-width: 660px; margin: 0 auto 18px; }
+  .u { display: flex; justify-content: flex-end; }
+  .u .bub {
+    background: #f0e9db; border: 1px solid #e6dcc8; border-radius: 10px 10px 3px 10px;
+    padding: 9px 13px; font-size: 13px; line-height: 1.6; max-width: 480px;
+  }
+  .a { font-size: 13.5px; line-height: 1.78; color: #33312c; }
+  .a p { margin-bottom: 9px; }
+  .a .lead { font-weight: 500; }
+  .a ul { margin: 0 0 10px 2px; list-style: none; }
+  .a li { position: relative; padding-left: 15px; margin-bottom: 5px; }
+  .a li::before {
+    content: ''; position: absolute; left: 2px; top: 9px;
+    width: 4px; height: 4px; border-radius: 50%; background: #c9c2b2;
+  }
+  .a li .st { color: var(--teal); }
+  .a li .st.wait { color: var(--danger); }
+  .a .quote {
+    border-left: 2px solid var(--brown-line); padding: 2px 0 2px 11px;
+    color: var(--ink2); font-size: 12.5px; margin: 4px 0 10px;
+  }
+
+  /* 待确认卡 */
+  .askcard {
+    max-width: 660px;
+    margin: 4px auto 16px;
+    border: 1px solid var(--brown-line); background: #fff; border-radius: 10px;
+    overflow: hidden;
+  }
+  .askcard .ah {
+    display: flex; align-items: center; gap: 7px;
+    padding: 10px 14px; background: var(--brown-soft); border-bottom: 1px solid #efe6d6;
+  }
+  .askcard .ah .lbl { font-size: 11px; color: var(--brown); font-weight: 500; letter-spacing: .3px; }
+  .askcard .ah .rt { margin-left: auto; font-size: 10.5px; color: var(--ink3); }
+  .askcard .ab { padding: 13px 14px 14px; }
+  .askcard .q { font-size: 13px; margin-bottom: 3px; }
+  .askcard .sub { font-size: 11.5px; color: var(--ink2); margin-bottom: 12px; }
+  .opts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .opt {
+    border: 1px solid var(--line); background: #fff; border-radius: 7px;
+    padding: 8px 13px; font-size: 12.5px; cursor: pointer; text-align: left;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .opt:hover { border-color: var(--brown); background: var(--brown-soft); }
+  .opt b { font-weight: 500; font-size: 12.5px; }
+  .opt i { font-style: normal; font-size: 10.5px; color: var(--ink3); }
+
+  .composer { flex-shrink: 0; padding: 10px 26px 16px; }
+  .cbox {
+    max-width: 660px; margin: 0 auto;
+    border: 1px solid var(--line); background: #fff; border-radius: 10px;
+    padding: 10px 12px; display: flex; align-items: flex-end; gap: 10px;
+  }
+  .cbox .ph { flex: 1; font-size: 13px; color: var(--ink3); padding: 3px 0; }
+  .send { width: 26px; height: 26px; border-radius: 6px; background: var(--brown); display: grid; place-items: center; }
+  .send svg { width: 13px; height: 13px; stroke: #fff; }
+
+  /* 执行详情抽屉 */
+  .drawer {
+    width: 400px; flex-shrink: 0; background: var(--panel);
+    border-left: 1px solid var(--line); display: flex; flex-direction: column;
+  }
+  .dw-head {
+    height: 48px; flex-shrink: 0; display: flex; align-items: center; gap: 8px;
+    padding: 0 14px 0 16px; border-bottom: 1px solid var(--line);
+  }
+  .dw-head .t { font-size: 12.5px; font-weight: 500; }
+  .dw-head .n { font-size: 10.5px; color: var(--ink3); }
+  .dw-body { flex: 1; overflow-y: auto; padding: 12px; }
+  .rm {
+    border: 1px solid var(--line); border-radius: 9px; background: #fff;
+    padding: 11px 12px; margin-bottom: 9px;
+  }
+  .rm .rh { display: flex; align-items: center; gap: 7px; margin-bottom: 7px; }
+  .rm .rn { font-size: 12.5px; font-weight: 500; flex: 1; min-width: 0; }
+  .pill { font-size: 10px; padding: 1px 7px; border-radius: 999px; line-height: 16px; }
+  .p-run { background: #e1f5ee; color: var(--teal); }
+  .p-done { background: #eef1e6; color: #4d6b2a; }
+  .p-wait { background: #fceee9; color: var(--danger); }
+  .p-dead { background: #f3f1ec; color: var(--ink3); }
+  .p-idle { background: #f3f1ec; color: var(--ink2); }
+  .rm .meta { font-size: 11px; color: var(--ink2); line-height: 1.7; }
+  .rm .meta b { color: var(--ink3); font-weight: 400; }
+  .rm .bar2 { height: 3px; border-radius: 2px; background: #f0ece3; margin: 8px 0 6px; overflow: hidden; }
+  .rm .bar2 i { display: block; height: 100%; background: var(--brown); border-radius: 2px; }
+  .rm .acts { display: flex; gap: 6px; margin-top: 9px; }
+  .mini {
+    font-size: 11px; padding: 3px 9px; border-radius: 5px;
+    border: 1px solid var(--line); background: #fff; color: var(--ink2); cursor: pointer;
+  }
+  .mini:hover { border-color: var(--brown-line); background: var(--brown-soft); color: var(--ink); }
+  .mini.danger:hover { border-color: #e2b3a6; background: #fdf3f0; color: var(--danger); }
+  .dw-foot { flex-shrink: 0; border-top: 1px solid var(--line); padding: 9px 16px; font-size: 10.5px; color: var(--ink3); line-height: 1.6; }
+
+  /* 崩溃态 */
+  .rm.dead { border-style: dashed; background: #fcfbf8; }
+  .rm.dead .rn { color: var(--ink2); }
+  .broken { font-size: 11px; color: var(--ink3); }
+
+  /* ── 新建对话弹层 ──────────────────── */
+  .mask {
+    position: absolute; inset: 0; z-index: 40;
+    background: rgba(32,30,26,.34);
+    display: grid; place-items: center;
+  }
+  .dlg {
+    width: 472px; background: #fff; border-radius: 12px; overflow: hidden;
+    box-shadow: 0 26px 64px rgba(0,0,0,.26);
+  }
+  .dlg-h {
+    display: flex; align-items: center; gap: 8px;
+    padding: 14px 16px; border-bottom: 1px solid var(--line-soft);
+  }
+  .dlg-h .t { font-size: 14px; font-weight: 500; }
+  .dlg-h .x {
+    margin-left: auto; width: 26px; height: 26px; display: grid; place-items: center;
+    border-radius: 6px; color: var(--ink3); cursor: pointer;
+  }
+  .dlg-h .x:hover { background: #f2ece0; color: var(--ink); }
+  .dlg-b { padding: 16px; }
+  .fld { margin-bottom: 15px; }
+  .fld:last-child { margin-bottom: 0; }
+  .fld .lb {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 11.5px; color: var(--ink2); margin-bottom: 7px;
+  }
+  .fld .lb .opt { color: var(--ink3); font-size: 10.5px; }
+  .inp {
+    height: 34px; border: 1px solid var(--line); border-radius: 7px;
+    display: flex; align-items: center; padding: 0 10px;
+    font-size: 12.5px; color: var(--ink3); background: #fff;
+  }
+  .sel {
+    height: 36px; border: 1px solid var(--brown-line); border-radius: 7px;
+    display: flex; align-items: center; gap: 8px; padding: 0 10px;
+    background: var(--brown-soft); cursor: pointer;
+  }
+  .sel .nm { font-size: 12.5px; font-weight: 500; }
+  .sel .cur { font-size: 10.5px; color: var(--ink3); }
+  .sel .cv { margin-left: auto; color: var(--ink3); }
+  .dotc { width: 10px; height: 10px; border-radius: 3px; background: #e6dcc8; border: 1px solid #d3bf99; flex-shrink: 0; }
+  .dotc.w2 { background: #dde7f2; border-color: #b7c9de; }
+  .dotc.w3 { background: #e2ebe2; border-color: #bccfbc; }
+  .dd {
+    margin-top: 6px; border: 1px solid var(--line); border-radius: 9px;
+    background: #fff; box-shadow: 0 12px 28px rgba(0,0,0,.10); padding: 5px;
+  }
+  .dd-i {
+    display: flex; align-items: center; gap: 8px; padding: 7px 9px;
+    border-radius: 6px; font-size: 12.5px; cursor: pointer;
+  }
+  .dd-i:hover { background: #f7f4ec; }
+  .dd-i.sel { background: var(--brown-soft); }
+  .dd-i .cur { margin-left: auto; font-size: 10px; color: var(--ink3); }
+  .dd-sep { height: 1px; background: var(--line-soft); margin: 5px 4px; }
+  .dd-new { color: var(--brown); }
+  .dd-new svg { stroke: var(--brown); }
+  .newbox { display: flex; gap: 8px; margin-top: 8px; }
+  .newbox .inp { flex: 1; border-color: var(--brown-line); color: var(--ink); }
+  .hintline { font-size: 10.5px; color: var(--ink3); margin-top: 6px; line-height: 1.6; }
+  .dlg-f {
+    display: flex; align-items: center; gap: 8px; justify-content: flex-end;
+    padding: 12px 16px; border-top: 1px solid var(--line-soft); background: #fdfcf9;
+  }
+  .dlg-f .left { margin-right: auto; font-size: 10.5px; color: var(--ink3); }
+  .btn-p {
+    height: 32px; padding: 0 15px; border-radius: 7px; border: 0;
+    background: var(--brown); color: #fff; font-size: 12.5px; cursor: pointer;
+  }
+  .btn-p:hover { background: #7a5629; }
+  .btn-g {
+    height: 32px; padding: 0 14px; border-radius: 7px;
+    background: #fff; border: 1px solid var(--line); font-size: 12.5px;
+    color: var(--ink2); cursor: pointer;
+  }
+  .btn-g:hover { border-color: var(--brown-line); color: var(--ink); }
+
+  /* ── 新建对话页：chip + 向上弹层 ──── */
+  .backbtn {
+    width: 26px; height: 26px; display: grid; place-items: center;
+    border-radius: 6px; color: var(--ink2); cursor: pointer;
+  }
+  .backbtn:hover { background: #f2ece0; }
+  .empty-mid {
+    flex: 1; display: grid; place-content: center; text-align: center; gap: 7px;
+  }
+  .empty-mid .t1 { font-size: 15px; font-weight: 500; }
+  .empty-mid .t2 { font-size: 12.5px; color: var(--ink2); max-width: 310px; line-height: 1.75; }
+  .chipbar { padding: 0 26px 9px; }
+  .chiprow { max-width: 660px; margin: 0 auto; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .holder { position: relative; }
+  .chip {
+    height: 28px; padding: 0 10px; border-radius: 999px;
+    border: 1px solid var(--line); background: #fff;
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; color: var(--ink2); cursor: pointer; white-space: nowrap;
+  }
+  .chip:hover { border-color: var(--brown-line); background: var(--brown-soft); }
+  .chip.on { border-color: var(--brown-line); background: var(--brown-soft); }
+  .chip .k { font-size: 11px; color: var(--ink3); }
+  .chip b { font-weight: 500; color: var(--ink); }
+  .chip .chev { color: var(--ink3); }
+  .chipnote { font-size: 10.5px; color: var(--ink3); }
+  .popup {
+    position: absolute; left: 0; bottom: calc(100% + 7px); z-index: 12;
+    width: 302px; border: 1px solid var(--line); border-radius: 9px;
+    background: #fff; box-shadow: 0 14px 34px rgba(0,0,0,.13); padding: 5px;
+  }
+  .popup .ph { font-size: 10.5px; color: var(--ink3); padding: 5px 9px 7px; }
+  .inline-new {
+    position: absolute; left: 0; bottom: calc(100% + 7px); z-index: 12;
+    width: 344px; border: 1px solid var(--brown-line); border-radius: 10px;
+    background: #fffdf7; box-shadow: 0 14px 34px rgba(0,0,0,.13); padding: 11px 12px;
+  }
+  .inline-new .hd { display: flex; align-items: center; gap: 6px; margin-bottom: 9px; }
+  .inline-new .hd .t { font-size: 12px; font-weight: 500; }
+  .inline-new .hd .x { margin-left: auto; font-size: 10.5px; color: var(--ink3); }
+  .inline-new .lb { font-size: 10.5px; color: var(--ink2); margin-bottom: 5px; }
+  .inline-new .inp { height: 30px; }
+  .inline-new .modes { display: flex; gap: 6px; margin: 9px 0; }
+  .inline-new .mode {
+    flex: 1; height: 26px; border: 1px solid var(--line); border-radius: 6px;
+    display: grid; place-items: center; font-size: 11px; color: var(--ink2); background: #fff;
+  }
+  .inline-new .mode.on { border-color: var(--brown-line); background: var(--brown-soft); color: var(--brown); }
+  .inline-new .foot { display: flex; align-items: center; gap: 8px; }
+  .inline-new .foot .hint { flex: 1; font-size: 10px; color: var(--ink3); line-height: 1.5; }
+  .inline-new .btn-p { height: 28px; padding: 0 11px; font-size: 11.5px; }
+
+  /* ── 标注 ─────────────────────────── */
+  .anno {
+    position: absolute; width: 204px; z-index: 60;
+    background: #fffdf6; border: 1px dashed #c9a97a; border-radius: 8px;
+    padding: 9px 11px 10px; font-size: 11px; line-height: 1.7; color: #5c564b;
+    box-shadow: 0 8px 22px rgba(60,40,10,.10);
+  }
+  .anno b { display: block; color: var(--brown); font-weight: 500; margin-bottom: 2px; font-size: 11.5px; }
+  .anno .anno-i {
+    position: absolute; left: -9px; top: -9px;
+    width: 18px; height: 18px; border-radius: 50%;
+    background: var(--brown); color: #fff; font-size: 10px; font-weight: 500;
+    display: grid; place-items: center; box-shadow: 0 2px 6px rgba(80,50,10,.3);
+  }
+  .anno-box {
+    position: absolute; z-index: 59; pointer-events: none;
+    border: 1px dashed #c9a97a; border-radius: 7px;
+    background: rgba(201,169,122,.05);
+  }
+  .anno-no {
+    position: absolute; z-index: 61; width: 17px; height: 17px; border-radius: 50%;
+    background: var(--brown); color: #fff; font-size: 10px; font-weight: 500;
+    display: grid; place-items: center; box-shadow: 0 2px 6px rgba(80,50,10,.3);
+  }
+  .app.anno-off .anno, .app.anno-off .anno-box, .app.anno-off .anno-no { display: none; }
+
+  .note {
+    max-width: 1440px; margin: 18px auto 0; padding: 0 6px;
+    color: #9c9587; font-size: 12px; line-height: 1.85;
+  }
+  .note b { color: #cdc7ba; font-weight: 500; }
+  .note code { background: #2c2a26; padding: 1px 5px; border-radius: 3px; color: #cdc7ba; font-size: 11px; }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <span class="hint">房间下沉 · 原型</span>
+  <button data-v="old" class="on">旧版</button>
+  <button data-v="new1">新版 · 正常</button>
+  <button data-v="new2">新版 · 待确认</button>
+  <button data-v="new3">新版 · 执行详情</button>
+  <button data-v="new4">新版 · 拆两列</button>
+  <button data-v="new5">新建对话 · 选工作区</button>
+  <button data-v="new6">新建对话 · 就地建工作区</button>
+  <button class="tog on" id="annoTog">标注 开</button>
+  <span class="cap" id="cap">左栏是房间看板，没有对话列表；点卡片整页跳出对话</span>
+</div>
+
+<div class="stage">
+
+  <!-- ══════════ 旧版 ══════════ -->
+  <div class="app on" data-view="old">
+    <div class="top">
+      <div class="brand"><i class="dot"></i><span>三施智造</span></div>
+      <div class="logo-grid"><i class="sel"></i><i></i><i></i></div>
+      <span class="title">AI 工作台</span>
+      <span class="spacer"></span>
+      <div class="ibtn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/></svg>
+      </div>
+      <div class="ibtn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
+      </div>
+      <button class="newbtn"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>新建对话</button>
+    </div>
+    <div class="body">
+      <aside class="roomboard">
+        <div class="rb-head">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#8b6333" stroke-width="1.8"><path d="M4 20V6a2 2 0 012-2h12a2 2 0 012 2v14"/><path d="M4 20h16M14 20v-6h4v6"/></svg>
+          <span class="t">房间</span><span class="n">3</span>
+          <span class="spacer" style="flex:1"></span>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#9a948a" stroke-width="2"><path d="M21 12a9 9 0 11-3-6.7M21 3v6h-6"/></svg>
+        </div>
+        <div class="rb-body">
+          <div class="rcard">
+            <div class="name">上线客户 A 的 ERP</div>
+            <div class="plate">
+              <div><b>进度：</b>45%</div>
+              <div><b>阶段：</b>方案设计</div>
+              <div><span class="warn">阻塞：等停机窗口</span></div>
+            </div>
+          </div>
+          <div class="rcard">
+            <div class="name">俄语市场拓品</div>
+            <div class="plate">
+              <div><b>进度：</b>30%</div>
+              <div><b>下一步：</b>供应商比价</div>
+            </div>
+          </div>
+          <div class="rcard">
+            <div class="name">客户跟进区</div>
+            <div class="plate">
+              <div><b>状态：</b>已验收</div>
+              <div><b>产出：</b>跟进清单 v3</div>
+            </div>
+          </div>
+        </div>
+        <div class="rb-foot">只看门口状态牌，点开才进房间</div>
+      </aside>
+
+      <section class="chat">
+        <div class="chat-head">
+          <span class="ti">选一个对话开始</span>
+        </div>
+        <div style="flex:1;display:grid;place-items:center;color:#9a948a;font-size:12.5px;text-align:center;line-height:2">
+          没有对话列表<br>
+          <span style="font-size:11.5px">想找回上周聊过的内容，得先去点房间卡片</span>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ══════════ 新版 · 正常 ══════════ -->
+  <div class="app" data-view="new1">
+    <div class="top">
+      <div class="brand"><i class="dot"></i><span>三施智造</span></div>
+      <div class="logo-grid"><i class="sel"></i><i></i><i></i></div>
+      <span class="title">AI 工作台</span>
+      <span class="spacer"></span>
+      <div class="ibtn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/></svg>
+      </div>
+      <div class="ibtn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
+      </div>
+      <button class="newbtn"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>新建对话</button>
+    </div>
+    <div class="body">
+      <aside class="clist">
+        <div class="cl-head">
+          <input placeholder="搜索对话" readonly>
+          <button class="cl-plus" title="新建对话" aria-label="新建对话"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button>
+        </div>
+        <div class="cl-body">
+          <div class="grp">置顶</div>
+          <div class="row sel">
+            <div class="l1">
+              <svg class="pin" viewBox="0 0 24 24" fill="#8b6333"><path d="M12 2l2.4 6.9H21l-5.4 4 2 6.6L12 15.6 6.4 19.5l2-6.6L3 8.9h6.6z"/></svg>
+              <span class="tt">上线客户 A 的 ERP</span>
+              <span class="tm">10:38</span>
+            </div>
+            <div class="pv">数据迁移在等你确认停机窗口</div>
+            <div class="wtag" id="n1-wtag"><i></i>ERP 上线</div>
+          </div>
+          <div class="row">
+            <div class="l1">
+              <svg class="pin" viewBox="0 0 24 24" fill="#8b6333"><path d="M12 2l2.4 6.9H21l-5.4 4 2 6.6L12 15.6 6.4 19.5l2-6.6L3 8.9h6.6z"/></svg>
+              <span class="tt">直接对话</span>
+              <span class="tm">昨天</span>
+            </div>
+            <div class="pv">刚跑完一份报价，发你看看</div>
+            <div class="wtag"><i class="w3"></i>个人</div>
+          </div>
+          <div class="grp">今天</div>
+          <div class="row">
+            <div class="l1"><span class="tt">报价单核对</span><span class="tm">09:12</span></div>
+            <div class="pv">三处单价对不上，已标红</div>
+            <div class="wtag"><i></i>ERP 上线</div>
+          </div>
+          <div class="grp">更早</div>
+          <div class="row">
+            <div class="l1"><span class="run"></span><span class="tt">俄语市场拓品</span><span class="tm">周三</span></div>
+            <div class="pv">供应商比价，先看了 6 家</div>
+            <div class="wtag"><i class="w2"></i>外贸拓品</div>
+          </div>
+          <div class="row">
+            <div class="l1"><span class="tt">客户跟进区</span><span class="tm">周二</span></div>
+            <div class="pv">跟进清单 v3 已归档</div>
+            <div class="wtag"><i class="w2"></i>外贸拓品</div>
+          </div>
+          <div class="row">
+            <div class="l1"><span class="tt">包装设计意见</span><span class="tm">11-14</span></div>
+            <div class="pv">第二版打样照片</div>
+            <div class="wtag"><i class="w2"></i>外贸拓品</div>
+          </div>
+        </div>
+        <div class="cl-foot">6 个对话 · 3 个工作区</div>
+      </aside>
+
+      <section class="chat">
+        <div class="chat-head">
+          <div class="av">总</div>
+          <span class="nm">总调度</span>
+          <span class="dot2">·</span>
+          <span class="ti">上线客户 A 的 ERP</span>
+          <button class="ghost" id="n1-detail">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h10M4 18h7"/></svg>
+            执行详情
+          </button>
+        </div>
+        <div class="msgs">
+          <div class="msg u"><div class="bub">上线客户 A 的 ERP。</div></div>
+          <div class="msg a">
+            <p class="lead">拆成四块在跑：</p>
+            <ul>
+              <li>需求梳理 <span class="st">已完成</span> · 产出 2 份纪要，发现 1 个待确认项</li>
+              <li>方案设计 <span class="st">运行中</span> · 架构师在处理权限模型（3/5）</li>
+              <li>数据迁移 <span class="st wait">等你确认停机窗口</span></li>
+              <li>验收 · 未开始</li>
+            </ul>
+            <p>顺带说一句：客户那边的旧库有一张表字段名是拼音，迁移脚本我按双写做的，先不动它。</p>
+            <div class="quote">我先把能推进的推到前面，卡住的那块等你一句话。</div>
+          </div>
+        </div>
+        <div class="composer">
+          <div class="cbox">
+            <span class="ph">给总调度发消息…</span>
+            <div class="send"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ══════════ 新版 · 待确认 ══════════ -->
+  <div class="app" data-view="new2">
+    <div class="top">
+      <div class="brand"><i class="dot"></i><span>三施智造</span></div>
+      <div class="logo-grid"><i class="sel"></i><i></i><i></i></div>
+      <span class="title">AI 工作台</span>
+      <span class="spacer"></span>
+      <div class="ibtn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/></svg>
+      </div>
+      <div class="ibtn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
+      </div>
+      <button class="newbtn"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>新建对话</button>
+    </div>
+    <div class="body">
+      <aside class="clist">
+        <div class="cl-head"><input placeholder="搜索对话" readonly><button class="cl-plus" title="新建对话" aria-label="新建对话"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button></div>
+        <div class="cl-body">
+          <div class="grp">置顶</div>
+          <div class="row sel">
+            <div class="l1">
+              <svg class="pin" viewBox="0 0 24 24" fill="#8b6333"><path d="M12 2l2.4 6.9H21l-5.4 4 2 6.6L12 15.6 6.4 19.5l2-6.6L3 8.9h6.6z"/></svg>
+              <span class="tt">上线客户 A 的 ERP</span><span class="tm">10:38</span>
+            </div>
+            <div class="pv">数据迁移在等你确认停机窗口</div>
+            <div class="wtag" id="n2-wtag"><i></i>ERP 上线</div>
+          </div>
+          <div class="row">
+            <div class="l1">
+              <svg class="pin" viewBox="0 0 24 24" fill="#8b6333"><path d="M12 2l2.4 6.9H21l-5.4 4 2 6.6L12 15.6 6.4 19.5l2-6.6L3 8.9h6.6z"/></svg>
+              <span class="tt">直接对话</span><span class="tm">昨天</span>
+            </div>
+            <div class="pv">刚跑完一份报价，发你看看</div>
+            <div class="wtag"><i class="w3"></i>个人</div>
+          </div>
+          <div class="grp">今天</div>
+          <div class="row">
+            <div class="l1"><span class="tt">报价单核对</span><span class="tm">09:12</span></div>
+            <div class="pv">三处单价对不上，已标红</div>
+            <div class="wtag"><i></i>ERP 上线</div>
+          </div>
+          <div class="grp">更早</div>
+          <div class="row">
+            <div class="l1"><span class="run"></span><span class="tt">俄语市场拓品</span><span class="tm">周三</span></div>
+            <div class="pv">供应商比价，先看了 6 家</div>
+            <div class="wtag"><i class="w2"></i>外贸拓品</div>
+          </div>
+          <div class="row">
+            <div class="l1"><span class="tt">客户跟进区</span><span class="tm">周二</span></div>
+            <div class="pv">跟进清单 v3 已归档</div>
+            <div class="wtag"><i class="w2"></i>外贸拓品</div>
+          </div>
+        </div>
+        <div class="cl-foot">6 个对话 · 3 个工作区</div>
+      </aside>
+
+      <section class="chat">
+        <div class="chat-head">
+          <div class="av">总</div>
+          <span class="nm">总调度</span>
+          <span class="dot2">·</span>
+          <span class="ti">上线客户 A 的 ERP</span>
+          <button class="ghost">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h10M4 18h7"/></svg>
+            执行详情
+          </button>
+        </div>
+        <div class="msgs">
+          <div class="msg u"><div class="bub">上线客户 A 的 ERP。</div></div>
+          <div class="msg a">
+            <p class="lead">拆成四块在跑：</p>
+            <ul>
+              <li>需求梳理 <span class="st">已完成</span> · 产出 2 份纪要</li>
+              <li>方案设计 <span class="st">运行中</span> · 权限模型 3/5</li>
+              <li id="n2-li-wait">数据迁移 <span class="st wait">等你确认停机窗口</span></li>
+              <li>验收 · 未开始</li>
+            </ul>
+          </div>
+
+          <div class="askcard" id="n2-ask">
+            <div class="ah">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#8b6333" stroke-width="2"><path d="M12 8v5M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>
+              <span class="lbl">需要你拍板</span>
+              <span class="rt">数据迁移 · 已等你 12 分钟</span>
+            </div>
+            <div class="ab">
+              <div class="q">旧系统停机窗口选哪个？</div>
+              <div class="sub">客户只能停一个晚上，选完我就开始迁移，做完会自动回写决策日志。</div>
+              <div class="opts">
+                <button class="opt"><b>周六 22:00 – 02:00</b><i>影响 1 个门店</i></button>
+                <button class="opt"><b>周日 00:00 – 04:00</b><i>影响 0 个门店</i></button>
+                <button class="opt"><b>我再想想</b><i>先跑其它三块</i></button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="composer">
+          <div class="cbox">
+            <span class="ph">给总调度发消息…</span>
+            <div class="send"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ══════════ 新版 · 执行详情 ══════════ -->
+  <div class="app" data-view="new3">
+    <div class="top">
+      <div class="brand"><i class="dot"></i><span>三施智造</span></div>
+      <div class="logo-grid"><i class="sel"></i><i></i><i></i></div>
+      <span class="title">AI 工作台</span>
+      <span class="spacer"></span>
+      <div class="ibtn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/></svg>
+      </div>
+      <div class="ibtn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
+      </div>
+      <button class="newbtn"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>新建对话</button>
+    </div>
+    <div class="body">
+      <aside class="clist">
+        <div class="cl-head"><input placeholder="搜索对话" readonly><button class="cl-plus" title="新建对话" aria-label="新建对话"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button></div>
+        <div class="cl-body">
+          <div class="grp">置顶</div>
+          <div class="row sel">
+            <div class="l1">
+              <svg class="pin" viewBox="0 0 24 24" fill="#8b6333"><path d="M12 2l2.4 6.9H21l-5.4 4 2 6.6L12 15.6 6.4 19.5l2-6.6L3 8.9h6.6z"/></svg>
+              <span class="tt">上线客户 A 的 ERP</span><span class="tm">10:38</span>
+            </div>
+            <div class="pv">数据迁移在等你确认停机窗口</div>
+            <div class="wtag"><i></i>ERP 上线</div>
+          </div>
+          <div class="row">
+            <div class="l1">
+              <svg class="pin" viewBox="0 0 24 24" fill="#8b6333"><path d="M12 2l2.4 6.9H21l-5.4 4 2 6.6L12 15.6 6.4 19.5l2-6.6L3 8.9h6.6z"/></svg>
+              <span class="tt">直接对话</span><span class="tm">昨天</span>
+            </div>
+            <div class="pv">刚跑完一份报价，发你看看</div>
+            <div class="wtag"><i class="w3"></i>个人</div>
+          </div>
+          <div class="grp">今天</div>
+          <div class="row">
+            <div class="l1"><span class="tt">报价单核对</span><span class="tm">09:12</span></div>
+            <div class="pv">三处单价对不上，已标红</div>
+            <div class="wtag"><i></i>ERP 上线</div>
+          </div>
+          <div class="grp">更早</div>
+          <div class="row">
+            <div class="l1"><span class="run"></span><span class="tt">俄语市场拓品</span><span class="tm">周三</span></div>
+            <div class="pv">供应商比价，先看了 6 家</div>
+            <div class="wtag"><i class="w2"></i>外贸拓品</div>
+          </div>
+        </div>
+        <div class="cl-foot">6 个对话 · 3 个工作区</div>
+      </aside>
+
+      <section class="chat">
+        <div class="chat-head">
+          <div class="av">总</div>
+          <span class="nm">总调度</span>
+          <span class="dot2">·</span>
+          <span class="ti">上线客户 A 的 ERP</span>
+        </div>
+        <div class="msgs">
+          <div class="msg u"><div class="bub">上线客户 A 的 ERP。</div></div>
+          <div class="msg a">
+            <p class="lead">拆成四块在跑：</p>
+            <ul>
+              <li>需求梳理 <span class="st">已完成</span> · 产出 2 份纪要</li>
+              <li>方案设计 <span class="st">运行中</span> · 权限模型 3/5</li>
+              <li>数据迁移 <span class="st wait">等你确认停机窗口</span></li>
+              <li>验收 · <span style="color:#9a948a">已中断，等重试</span></li>
+            </ul>
+            <p>验收那块刚才超时了，我停掉了，不影响其它三块。你确认窗口后我一起重试。</p>
+          </div>
+        </div>
+        <div class="composer">
+          <div class="cbox">
+            <span class="ph">给总调度发消息…</span>
+            <div class="send"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="drawer">
+        <div class="dw-head">
+          <span class="t">执行详情</span>
+          <span class="n">4 个</span>
+          <span style="flex:1"></span>
+          <div class="ibtn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </div>
+        </div>
+        <div class="dw-body">
+          <div class="rm">
+            <div class="rh"><span class="rn">需求梳理</span><span class="pill p-done">已完成</span></div>
+            <div class="meta"><b>产出：</b>需求纪要 v1、待确认清单</div>
+            <div class="acts">
+              <button class="mini">查看产出</button>
+              <button class="mini">重跑</button>
+            </div>
+          </div>
+
+          <div class="rm">
+            <div class="rh"><span class="rn">方案设计</span><span class="pill p-run">运行中</span></div>
+            <div class="meta"><b>当前：</b>权限模型 · 第 3 步 / 共 5 步</div>
+            <div class="bar2"><i style="width:60%"></i></div>
+            <div class="meta"><b>已用：</b>4 分 12 秒 · 3.2k tokens</div>
+            <div class="acts">
+              <button class="mini">查看记录</button>
+              <button class="mini">暂停</button>
+            </div>
+          </div>
+
+          <div class="rm">
+            <div class="rh"><span class="rn">数据迁移</span><span class="pill p-wait">等确认</span></div>
+            <div class="meta"><b>卡在：</b>停机窗口未选</div>
+            <div class="meta"><b>脚本：</b>双写模式已就绪（37 张表）</div>
+            <div class="acts">
+              <button class="mini">去回答</button>
+              <button class="mini danger">取消</button>
+            </div>
+          </div>
+
+          <div class="rm dead" id="n3-dead">
+            <div class="rh"><span class="rn">验收</span><span class="pill p-dead">已中断</span></div>
+            <div class="meta broken">超时退出（15 分钟无响应）</div>
+            <div class="meta" style="margin-top:4px">这个房间挂了不影响其它三块，也不影响对话。</div>
+            <div class="acts">
+              <button class="mini">重试</button>
+              <button class="mini danger">删掉</button>
+            </div>
+          </div>
+        </div>
+        <div class="dw-foot">房间跑完自动收起；这里只是下钻查看，不出现在主对话流里。</div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- ══════════ 新版 · 拆两列 ══════════ -->
+  <div class="app" data-view="new4">
+    <div class="top">
+      <div class="brand"><i class="dot"></i><span>三施智造</span></div>
+      <div class="logo-grid"><i class="sel"></i><i></i><i></i></div>
+      <span class="title">AI 工作台</span>
+      <span class="spacer"></span>
+      <div class="ibtn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/></svg>
+      </div>
+      <div class="ibtn">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
+      </div>
+      <button class="newbtn"><svg viewBox="0 0 24 24" fill="none" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>新建对话</button>
+    </div>
+    <div class="body">
+      <aside class="wrail">
+        <div class="wr-head">
+          <span class="t">工作区</span><span class="n">3</span>
+        </div>
+        <div class="wr-body">
+          <div class="wr-item"><span>全部对话</span><b>6</b></div>
+          <div class="wr-div"></div>
+          <div class="wr-item sel"><i></i><span>ERP 上线</span><b>3</b></div>
+          <div class="wr-item"><i class="w2"></i><span>外贸拓品</span><b>2</b></div>
+          <div class="wr-item"><i class="w3"></i><span>个人</span><b>1</b></div>
+          <div class="wr-div"></div>
+          <div class="wr-new">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+            新建工作区
+          </div>
+        </div>
+      </aside>
+
+      <aside class="clist">
+        <div class="cl-head"><input placeholder="搜索对话" readonly><button class="cl-plus" title="新建对话" aria-label="新建对话"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button></div>
+        <div class="cl-body">
+          <div class="grp">ERP 上线 · 3 个</div>
+          <div class="row sel">
+            <div class="l1">
+              <svg class="pin" viewBox="0 0 24 24" fill="#8b6333"><path d="M12 2l2.4 6.9H21l-5.4 4 2 6.6L12 15.6 6.4 19.5l2-6.6L3 8.9h6.6z"/></svg>
+              <span class="tt">上线客户 A 的 ERP</span><span class="tm">10:38</span>
+            </div>
+            <div class="pv">数据迁移在等你确认停机窗口</div>
+          </div>
+          <div class="row">
+            <div class="l1"><span class="tt">报价单核对</span><span class="tm">09:12</span></div>
+            <div class="pv">三处单价对不上，已标红</div>
+          </div>
+          <div class="row">
+            <div class="l1"><span class="tt">客户 A 周会纪要</span><span class="tm">周一</span></div>
+            <div class="pv">三个待办，两条已派给房间</div>
+          </div>
+        </div>
+        <div class="cl-foot">当前工作区 3 个对话</div>
+      </aside>
+
+      <section class="chat">
+        <div class="chat-head">
+          <div class="av">总</div>
+          <span class="nm">总调度</span>
+          <span class="dot2">·</span>
+          <span class="ti">上线客户 A 的 ERP</span>
+          <span class="tag">ERP 上线</span>
+          <button class="ghost">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h10M4 18h7"/></svg>
+            执行详情
+          </button>
+        </div>
+        <div class="msgs">
+          <div class="msg u"><div class="bub">上线客户 A 的 ERP，这周得上。</div></div>
+          <div class="msg a">
+            <p class="lead">拆成四块在跑：</p>
+            <ul>
+              <li>需求梳理 <span class="st">已完成</span> · 产出 2 份纪要</li>
+              <li>方案设计 <span class="st">运行中</span> · 权限模型 3/5</li>
+              <li>数据迁移 <span class="st wait">等你确认停机窗口</span></li>
+              <li>验收 · 未开始</li>
+            </ul>
+            <div class="quote">我先把能推进的推到前面，卡住的那块等你一句话。</div>
+          </div>
+
+          <div class="askcard">
+            <div class="ah">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#8b6333" stroke-width="2"><path d="M12 8v5M12 17h.01"/><circle cx="12" cy="12" r="9"/></svg>
+              <span class="lbl">需要你拍板</span>
+              <span class="rt">数据迁移 · 已等你 12 分钟</span>
+            </div>
+            <div class="ab">
+              <div class="q">旧系统停机窗口选哪个？</div>
+              <div class="sub">客户只能停一个晚上，选完我就开始迁移。</div>
+              <div class="opts">
+                <button class="opt"><b>周六 22:00 – 02:00</b><i>影响 1 个门店</i></button>
+                <button class="opt"><b>周日 00:00 – 04:00</b><i>影响 0 个门店</i></button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="composer">
+          <div class="cbox">
+            <span class="ph">给总调度发消息…</span>
+            <div class="send"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ══════════ 新建对话页 · 工作区标签 ══════════ -->
+  <div class="app" data-view="new5">
+    
+    <div class="body">
+      <aside class="clist">
+        <div class="cl-head"><input placeholder="搜索对话" readonly><button class="cl-plus" title="新建对话" aria-label="新建对话"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button></div>
+        <div class="cl-body">
+          <div class="grp">置顶</div>
+          <div class="row">
+            <div class="l1"><span class="tt">上线客户 A 的 ERP</span><span class="tm">10:38</span></div>
+            <div class="pv">数据迁移在等你确认停机窗口</div>
+            <div class="wtag"><i></i>ERP 上线</div>
+          </div>
+          <div class="grp">更早</div>
+          <div class="row">
+            <div class="l1"><span class="run"></span><span class="tt">俄语市场拓品</span><span class="tm">周三</span></div>
+            <div class="pv">供应商比价，先看了 6 家</div>
+            <div class="wtag"><i class="w2"></i>外贸拓品</div>
+          </div>
+          <div class="row">
+            <div class="l1"><span class="tt">直接对话</span><span class="tm">昨天</span></div>
+            <div class="pv">刚跑完一份报价，发你看看</div>
+            <div class="wtag"><i class="w3"></i>个人</div>
+          </div>
+        </div>
+        <div class="cl-foot">6 个对话 · 3 个工作区</div>
+      </aside>
+
+      <section class="chat">
+        <div class="chat-head">
+          <div class="backbtn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+          </div>
+          <span class="nm">新对话</span>
+          <span class="dot2">·</span>
+          <span class="ti" style="font-size:11.5px">左侧列表仍可用，发出第一句才会保存</span>
+        </div>
+
+        <div class="empty-mid">
+          <p class="t1">说点什么</p>
+          <p class="t2">第一句话发出去之后，这条对话才会出现在左边列表里。</p>
+        </div>
+
+        <div class="chipbar">
+          <div class="chiprow">
+            <div class="holder">
+              <button class="chip on" id="n5-wschip">
+                <i class="dotc"></i>
+                <span class="k">工作区</span>
+                <b>ERP 上线</b>
+                <svg class="chev" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+
+              <div class="popup" id="n5-pop">
+                <div class="ph">选择工作区 · 决定文件落在哪儿</div>
+                <div class="dd-i sel"><i class="dotc"></i>ERP 上线<span class="cur">当前</span></div>
+                <div class="dd-i"><i class="dotc w2"></i>外贸拓品<span class="cur">2 条对话</span></div>
+                <div class="dd-i"><i class="dotc w3"></i>个人<span class="cur">1 条对话</span></div>
+                <div class="dd-sep"></div>
+                <div class="dd-i dd-new" id="n5-new">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke-width="2.2"><path d="M12 5v14M5 12h14"/></svg>
+                  新建工作区…
+                  <span class="cur">留在这一页</span>
+                </div>
+              </div>
+            </div>
+
+            <button class="chip">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="8" width="16" height="12" rx="2"/><circle cx="12" cy="7" r="3"/></svg>
+              <span class="k">专家</span>
+              <b>未绑定</b>
+              <svg class="chev" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <span class="chipnote">该工作区已有 3 条对话</span>
+          </div>
+        </div>
+
+        <div class="composer">
+          <div class="cbox">
+            <span class="ph">给总调度发消息…</span>
+            <div class="send"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ══════════ 新建对话页 · 就地建工作区 ══════════ -->
+  <div class="app" data-view="new6">
+    
+    <div class="body">
+      <aside class="clist">
+        <div class="cl-head"><input placeholder="搜索对话" readonly><button class="cl-plus" title="新建对话" aria-label="新建对话"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button></div>
+        <div class="cl-body">
+          <div class="grp">置顶</div>
+          <div class="row">
+            <div class="l1"><span class="tt">上线客户 A 的 ERP</span><span class="tm">10:38</span></div>
+            <div class="pv">数据迁移在等你确认停机窗口</div>
+            <div class="wtag"><i></i>ERP 上线</div>
+          </div>
+          <div class="grp">更早</div>
+          <div class="row">
+            <div class="l1"><span class="run"></span><span class="tt">俄语市场拓品</span><span class="tm">周三</span></div>
+            <div class="pv">供应商比价，先看了 6 家</div>
+            <div class="wtag"><i class="w2"></i>外贸拓品</div>
+          </div>
+        </div>
+        <div class="cl-foot">6 个对话 · 3 个工作区</div>
+      </aside>
+
+      <section class="chat">
+        <div class="chat-head">
+          <div class="backbtn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
+          </div>
+          <span class="nm">新对话</span>
+          <span class="dot2">·</span>
+          <span class="ti" style="font-size:11.5px">左侧列表仍可用，发出第一句才会保存</span>
+        </div>
+
+        <div class="empty-mid">
+          <p class="t1">说点什么</p>
+          <p class="t2">第一句话发出去之后，这条对话才会出现在左边列表里。</p>
+        </div>
+
+        <div class="chipbar">
+          <div class="chiprow">
+            <div class="holder">
+              <button class="chip on" id="n6-wschip">
+                <i class="dotc" style="background:#fff;border-style:dashed"></i>
+                <span class="k">工作区</span>
+                <b>新建工作区</b>
+                <svg class="chev" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+
+              <div class="inline-new" id="n6-inline">
+                <div class="hd">
+                  <span class="dotc" style="background:#fff;border-style:dashed"></span>
+                  <span class="t">新建工作区</span>
+                  <span class="x">不离开这一页</span>
+                </div>
+                <div class="lb">工作区名称</div>
+                <div class="inp">客户 B 的 ERP</div>
+                <div class="modes">
+                  <div class="mode on">容器执行</div>
+                  <div class="mode">本机执行</div>
+                </div>
+                <div class="foot">
+                  <span class="hint">建好自动选中，对话落在里面</span>
+                  <button class="btn-p">建好并选用</button>
+                </div>
+              </div>
+            </div>
+
+            <button class="chip">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="8" width="16" height="12" rx="2"/><circle cx="12" cy="7" r="3"/></svg>
+              <span class="k">专家</span>
+              <b>未绑定</b>
+              <svg class="chev" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <span class="chipnote">新工作区 · 还没有对话</span>
+          </div>
+        </div>
+
+        <div class="composer">
+          <div class="cbox">
+            <span class="ph">给总调度发消息…</span>
+            <div class="send"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+
+</div>
+
+<div class="note">
+  <b>旧版</b>：房间 = 工作区，靠 STATUS.md 识别；左栏 300px 看板取代对话列表，点卡片整页跳走。<br>
+  <b>新版</b>：房间 = <code>agents.kind='spawn'</code> 的执行记录，挂在当前对话下。正常时界面上没有任何房间入口，只有调度者的叙述；卡住时在对话流里浮一张卡；想看细节点顶栏「执行详情」。<br>
+  <b>工作区</b>：不占栏位，降到每行对话下面一行小字（<code>useFlatConversations</code> 本来就带 <code>workspaceName</code>，只是没渲染）。哪天要拆两列，把标签提出来当分组即可，接口一行不改——第五个视图就是拆开后的样子。<br>
+  <b>待确认</b>：唯一的一条新增通道。它承载的不是新信息，而是旧版看板状态牌上那行红字（<code>RoomBoard.tsx</code> 的 <code>isAttention()</code> 命中即标红）。看板一删，红字没地方待，才必须搬进对话流。<br>
+  <b>新建对话</b>：不弹窗、不离开页面。就是两栏——左边对话列表，右边新建对话页；输入框上方加一个「工作区」标签，默认当前工作区，下拉可选已有工作区，最后一项就地展开建新的。接口现成：<code>createConversation(jid, name)</code> 的第一个参数就是归属工作区；页面里已有 <code>CreateContainerDialog</code>，只是当前没有按钮打开它（<code>createOpen</code> 恒为 false）。
+</div>
+
+<script>
+  const caps = {
+    old:   '左栏是房间看板，没有对话列表；点卡片整页跳出对话',
+    new1:  '房间在对话里，界面上找不到任何房间入口；工作区降成一行小字',
+    new2:  '旧版看板上那行红字，变成对话流里一张能点的卡',
+    new3:  '右侧抽屉是下钻视图；房间崩了只崩这一张',
+    new4:  '同一份数据，把行内标签提出来就是两列——不用改接口',
+    new5:  '新建对话页底部多一个「工作区」标签：默认当前工作区，下拉里最后一项是新建',
+    new6:  '选新建后就地展开一行表单，建完自动选中——不弹窗、不离开新建对话页'
+  };
+
+  /* 标注：目标元素 → 说明。放不下右边就放左边。 */
+  const ANNOS = {
+    new1: [
+      { sel: '#n1-wtag', text: '<b>工作区降到这一行小字</b>数据还在（已有 workspaceName 字段），只是不再占一栏。想拆两列时把它提出来当分组，接口不用动。' },
+      { sel: '#n1-detail', text: '<b>唯一能看见房间的入口</b>做得很轻。正常人不该点它——需要你决策的事会自己在对话流里浮出来。' }
+    ],
+    new2: [
+      { sel: '#n2-li-wait', text: '<b>这句只是通知</b>往下滚两屏就看不见了。四个房间同时有事时，更分不清谁在等什么。' },
+      { sel: '#n2-ask', text: '<b>旧版看板那行红字，搬到这里</b>同一件事：数据迁移卡在停机窗口。区别是它能点——选完收回，选择进决策日志。' },
+      { sel: '#n2-wtag', text: '<b>工作区小标签</b>一行对话只标一个来源，不占宽度。拆两列时它就是分组依据。' }
+    ],
+    new5: [
+      { sel: '#n5-wschip', pos: { l: 1200, t: 570 }, text: '<b>输入框上方多一个工作区标签</b>默认跟着当前工作区走，不想改就直接说话。发出首句才真正建对话，不会堆空壳。' },
+      { sel: '#n5-new', pos: { l: 1200, t: 700 }, text: '<b>下拉最后一项是新建</b>选中就在这一页展开表单，不跳走、不丢已经填好的内容。' }
+    ],
+    new6: [
+      { sel: '#n6-inline', text: '<b>建工作区就在这一页完成</b>名字填好、建完自动选中，对话直接落在里面。左侧栏那个「+ 新建工作区」不用再点一次。' }
+    ]
+  };
+
+  const btns = document.querySelectorAll('.bar button[data-v]');
+  const apps = document.querySelectorAll('.app');
+  const cap = document.getElementById('cap');
+  const annoTog = document.getElementById('annoTog');
+  let annoOn = true;
+  let scaleNow = 1;
+
+  btns.forEach(b => b.addEventListener('click', () => setView(b.dataset.v)));
+
+  /* 左栏「+」和顶栏「新建对话」都进新建对话页 */
+  document.querySelectorAll('.newbtn, .cl-plus').forEach(b => {
+    b.addEventListener('click', () => setView('new5'));
+  });
+
+  function setView(v) {
+    btns.forEach(x => x.classList.toggle('on', x.dataset.v === v));
+    apps.forEach(a => a.classList.toggle('on', a.dataset.view === v));
+    cap.textContent = caps[v] || '';
+    renderAnnos();
+  }
+
+  annoTog.addEventListener('click', () => {
+    annoOn = !annoOn;
+    annoTog.classList.toggle('on', annoOn);
+    annoTog.textContent = annoOn ? '标注 开' : '标注 关';
+    apps.forEach(a => a.classList.toggle('anno-off', !annoOn));
+  });
+
+  function clearAnnos() {
+    document.querySelectorAll('.anno, .anno-box, .anno-no').forEach(e => e.remove());
+  }
+
+  function renderAnnos() {
+    clearAnnos();
+    const app = document.querySelector('.app.on');
+    const list = ANNOS[app.dataset.view] || [];
+    if (!list.length) return;
+
+    const ar = app.getBoundingClientRect();
+    const s = scaleNow || 1;
+    const W = 204, GAP = 22, APPW = 1440, APPH = 880;
+    const placed = [];
+
+    list.forEach((cfg, i) => {
+      const el = app.querySelector(cfg.sel);
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      const x = (r.left - ar.left) / s;
+      const y = (r.top - ar.top) / s;
+      const w = r.width / s;
+      const h = r.height / s;
+
+      const box = document.createElement('div');
+      box.className = 'anno-box';
+      box.style.cssText = `left:${x - 3}px;top:${y - 3}px;width:${w + 6}px;height:${h + 6}px`;
+      app.appendChild(box);
+
+      const no = document.createElement('div');
+      no.className = 'anno-no';
+      no.textContent = String(i + 1);
+      no.style.cssText = `left:${x - 13}px;top:${y - 13}px`;
+      app.appendChild(no);
+
+      const card = document.createElement('div');
+      card.className = 'anno';
+      card.innerHTML = `<span class="anno-i">${i + 1}</span>` + cfg.text;
+      app.appendChild(card);
+      const ch = card.offsetHeight;
+
+      let left, top;
+      if (cfg.pos) {
+        left = cfg.pos.l; top = cfg.pos.t;
+      } else if (y < 120) {
+        /* 顶栏目标：右对齐目标，放到它下方，避开按钮本身 */
+        left = Math.max(8, Math.min(APPW - W - 8, x + w - W));
+        top = y + h + 14;
+      } else if (x + w + GAP + W + 8 <= APPW) {
+        left = x + w + GAP; top = y - 6;
+      } else if (x - GAP - W >= 8) {
+        left = x - GAP - W; top = y - 6;
+      } else {
+        left = 300; top = y + h + GAP;
+      }
+
+      /* 不压左侧栏（工作区栏 220 / 对话列表 268） */
+      if (left < 296) left = 300;
+
+      /* 与已放卡片重叠时向下让位 */
+      let guard = 0;
+      while (guard++ < 12) {
+        const p = placed.find(q => !(left + W <= q.l || left >= q.l + W || top + ch <= q.t || top >= q.t + q.h));
+        if (!p) break;
+        top = p.t + p.h + 10;
+      }
+      top = Math.max(8, Math.min(APPH - ch - 8, top));
+
+      card.style.cssText = `left:${left}px;top:${top}px`;
+      placed.push({ l: left, t: top, w: W, h: ch });
+    });
+  }
+
+  function fit() {
+    const avail = window.innerWidth - 40;
+    const scale = Math.min(1, avail / 1440);
+    scaleNow = scale;
+    document.querySelectorAll('.app').forEach(a => {
+      a.style.transform = `scale(${scale})`;
+      a.style.marginBottom = scale < 1 ? `${(scale - 1) * 880}px` : '0';
+    });
+    renderAnnos();
+  }
+  window.addEventListener('resize', fit);
+  fit();
+</script>
+</body>
+</html>
