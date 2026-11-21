@@ -311,8 +311,11 @@ export function ChatPage() {
     <div
       data-neo-workbench={uiStyle === 'neo' ? '' : undefined}
       data-classic-chat=""
-      className="h-full flex bg-muted/30"
+      className="h-full flex flex-col bg-muted/30"
     >
+      {/* neo 皮肤把 [data-neo-workbench] 强制成 column（neo-business.css），
+          所以横向结构必须由这层内层容器承担，不能直接挂在根节点上。 */}
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
       {/* 经典版桌面工作区栏。
           结构只由「工作台版本」决定，不再看 uiStyle 视觉皮肤：否则 classic 皮肤
           靠全局侧栏、neo 皮肤靠页面内栏，任意一条改动都会让工作区入口再次消失。
@@ -713,6 +716,7 @@ export function ChatPage() {
           </div>
         </div>
       )}
+      </div>
       {/* 房间列表已并入 WorkbenchPage 的唯一导航（2026-11-09）。
           本页是 /chat-classic 的备用页面，保持原样、不再插入房间栏，
           避免与 /chat 出现两套不同形态的导航。 */}
