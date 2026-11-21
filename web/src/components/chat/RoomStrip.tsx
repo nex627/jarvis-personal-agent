@@ -11,12 +11,12 @@
  */
 import { useEffect, useState } from 'react';
 import { ChevronRight, Layers3 } from 'lucide-react';
-import { useRoomsV2Store } from '../../stores/rooms-v2';
+import { useRoomsV2Store, EMPTY_ROOMS } from '../../stores/rooms-v2';
 import { RoomAskCard } from './RoomCard';
 import { RoomDrawer } from './RoomDrawer';
 
 export function RoomStrip({ groupJid }: { groupJid: string }) {
-  const rooms = useRoomsV2Store((s) => s.roomsByJid[groupJid] ?? []);
+  const rooms = useRoomsV2Store((s) => s.roomsByJid[groupJid] ?? EMPTY_ROOMS);
   const loading = useRoomsV2Store((s) => s.loadingByJid[groupJid] ?? false);
   const fetchRooms = useRoomsV2Store((s) => s.fetchRooms);
   const [drawerOpen, setDrawerOpen] = useState(false);

@@ -25,6 +25,13 @@ interface RoomsV2State {
   clearRooms: (jid: string) => void;
 }
 
+/**
+ * Stable empty array. Zustand v5 uses useSyncExternalStore: a selector that
+ * returns a fresh `?? []` on every call makes getSnapshot unstable and throws
+ * React #185 (max update depth). Always hand back this same reference.
+ */
+export const EMPTY_ROOMS: RoomView[] = [];
+
 export const useRoomsV2Store = create<RoomsV2State>((set) => ({
   roomsByJid: {},
   loadingByJid: {},
