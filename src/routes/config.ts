@@ -2442,7 +2442,15 @@ configRoutes.route('/', brandAssetRoutes);
  */
 configRoutes.get('/features', authMiddleware, (c) => {
   const raw = (process.env.ROOM_V2 || '').trim().toLowerCase();
-  let roomV2 = false;
+  // Deploy-time kill switch without recreating the container: presence of a
+  // flag file turns roomV2 on. `rm /app/room-v2.on` reverts instantly (docs/113 回滚第1级).
+  let flagFileOn = false;
+  try {
+    flagFileOn = fs.existsSync(path.resolve('room-v2.on'));
+  } catch {
+    flagFileOn = false;
+  }
+  let roomV2 = flagFileOn;
   if (raw === 'on') {
     roomV2 = true;
   } else if (raw === 'whitelist') {
