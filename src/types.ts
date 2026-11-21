@@ -928,6 +928,7 @@ export interface SubAgent {
     | 'feishu_thread'
     | 'auto_im'
     | 'channel_direct'
+    | 'room'
     | null;
   thread_id?: string | null;
   root_message_id?: string | null;

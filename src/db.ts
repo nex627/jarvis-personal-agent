@@ -16336,6 +16336,26 @@ export function listAgentsByJid(chatJid: string): SubAgent[] {
   return rows.map(mapAgentRow);
 }
 
+/**
+ * Rooms attached to a conversation = its spawn records (docs/113).
+ * A spawn links back to its parent conversation two ways:
+ *   chat_jid          = homeChatJid (web:xxx), for web-originated spawns
+ *   spawned_from_jid  = the exact jid results are injected back into
+ * Matching both covers web + IM origins, and historical spawns whose
+ * source_kind is null (no dedicated room-creation entry yet).
+ */
+export function listRoomsByConversation(chatJid: string): SubAgent[] {
+  const rows = db
+    .prepare(
+      `SELECT * FROM agents
+       WHERE kind = 'spawn'
+         AND (chat_jid = ? OR spawned_from_jid = ?)
+       ORDER BY created_at DESC`,
+    )
+    .all(chatJid, chatJid) as Array<Record<string, unknown>>;
+  return rows.map(mapAgentRow);
+}
+
 export function updateAgentStatus(
   id: string,
   status: AgentStatus,
@@ -16551,7 +16571,8 @@ function mapAgentRow(row: Record<string, unknown>): SubAgent {
             | 'native_thread'
             | 'feishu_thread'
             | 'auto_im'
-            | 'channel_direct')
+            | 'channel_direct'
+            | 'room')
         : null,
     thread_id: typeof row.thread_id === 'string' ? row.thread_id : null,
     root_message_id:
