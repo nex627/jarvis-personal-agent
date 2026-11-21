@@ -14,7 +14,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Bot, Check, ChevronDown, Settings2 } from 'lucide-react';
+import { ArrowLeft, Bot, Check, ChevronDown, Folder, Plus, Settings2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useChatStore } from '../stores/chat';
 import { useAgentProfilesStore } from '../stores/agent-profiles';
@@ -214,8 +214,55 @@ export function NewConversationPage({
         </div>
       </div>
 
-      {/* 专家选择：去掉「工作区」概念后，只保留「找谁聊」（docs/86 v3） */}
+      {/* 输入区上方的 chip（docs/113 定稿）：
+          ① 工作区 —— 默认当前，可切已有，最后一项就地新建；
+          ② 专家   —— 找谁聊。两者都不弹独立对话框，就地完成。 */}
       <div className="mx-auto flex w-full max-w-4xl flex-wrap items-center gap-1.5 px-4 pb-1.5">
+        {/* 工作区 chip：决定这条对话建到哪儿 */}
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              disabled={sending}
+              data-workspace-picker
+              className="inline-flex h-7 max-w-[16rem] items-center gap-1.5 rounded-full border border-border bg-background px-2.5 text-[12px] text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground disabled:opacity-50"
+            >
+              <Folder className="h-3 w-3 shrink-0 opacity-70" />
+              <span className="opacity-60">工作区</span>
+              <span className="min-w-0 truncate font-medium text-foreground/90">
+                {picked?.name ?? '未选择'}
+              </span>
+              <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent side="top" align="start" className="w-72 p-1">
+            <div className="max-h-64 overflow-y-auto">
+              {workspaces.map((w) => (
+                <button
+                  key={w.jid}
+                  type="button"
+                  onClick={() => setPickedJid(w.jid)}
+                  className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[12.5px] transition-colors hover:bg-accent ${
+                    w.jid === pickedJid ? 'text-foreground' : 'text-muted-foreground'
+                  }`}
+                >
+                  <span className="min-w-0 flex-1 truncate">{w.name}</span>
+                  {w.jid === pickedJid && <Check className="h-3.5 w-3.5 shrink-0 text-primary" />}
+                </button>
+              ))}
+            </div>
+            <div className="mt-1 border-t border-border pt-1">
+              <button
+                type="button"
+                onClick={() => setCreateOpen(true)}
+                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[12.5px] text-primary transition-colors hover:bg-accent"
+              >
+                <Plus className="h-3.5 w-3.5 shrink-0" />
+                <span>新建工作区…</span>
+              </button>
+            </div>
+          </PopoverContent>
+        </Popover>
 
         {/* 专家：主操作 = 切到该专家自己的工作区（v5 原逻辑）；
             次级操作 = 把当前工作区改绑到该专家（会改工作区全局配置，文案写明） */}

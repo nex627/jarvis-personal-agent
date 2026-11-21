@@ -27,6 +27,8 @@ import {
 } from '../ui/dropdown-menu';
 import { ChatView } from '../chat/ChatView';
 import { RoomBoard } from '../chat/RoomBoard';
+import { ConversationList } from './ConversationList';
+import { useFeatureFlag } from '../../hooks/useFeatureFlag';
 import { NewConversationPage } from '../../pages/NewConversationPage';
 import { RenameDialog } from '../chat/RenameDialog';
 import { ImBindingDialog } from '../chat/ImBindingDialog';
@@ -72,7 +74,9 @@ export function AiWorkbench({
   const groups = useChatStore((s) => s.groups);
   const deleteAgentAction = useChatStore((s) => s.deleteAgentAction);
 
-  const { items } = useFlatConversations();
+  const { items, loading: flatLoading, togglePin } = useFlatConversations();
+  /** docs/113：新形态下左栏换成扁平对话列表，房间沉到对话里。off 时保留旧看板做回滚。 */
+  const roomV2 = useFeatureFlag('roomV2');
   const [localJid, setLocalJid] = useState<string | null>(null);
   /** 嵌入式无宿主 onNewConversation 时，模块自己进入新建态，按钮不会点了没反应 */
   const [internalNew, setInternalNew] = useState(false);
@@ -151,6 +155,21 @@ export function AiWorkbench({
     }
   };
 
+  /** 左栏对话列表的行尾菜单（docs/113 附录B：现有重命名/绑定/删除/置顶功能不丢） */
+  const listMenuHandlers = useMemo(
+    () => ({
+      onTogglePin: (item: FlatConversation) => togglePin(item),
+      onRename: (item: FlatConversation) => setRenameTarget(item),
+      onBind: (item: FlatConversation) => setBindTarget(item),
+      onDelete: (item: FlatConversation) => {
+        if (item.agentId) setSessionDelete(item);
+        else openDelete(item.groupJid, item.workspaceName);
+      },
+      onRebuild: (item: FlatConversation) => openClear(item.groupJid, item.workspaceName),
+    }),
+    [togglePin, openDelete, openClear],
+  );
+
   const chatViewRef = useRef<HTMLDivElement>(null);
   useSwipeBack(chatViewRef, handleBack);
 
@@ -171,12 +190,29 @@ export function AiWorkbench({
       data-workbench-agent={scope.agentId ?? ''}
       className="flex h-full min-h-0 bg-background"
     >
-      {/* 房间栏放在对话左侧（2026-11-20）：先看门口状态牌，再进对话。 */}
-      <RoomBoard
-        groups={groups}
-        onOpenRoom={(jid, folder) => onOpenRoom?.(jid, folder)}
-        onCreateConversation={handleNewConversation}
-      />
+      {/* docs/113：新形态左栏 = 扁平对话列表（工作区降行内小标签，房间沉到对话里）。
+          roomV2 off 时保留旧房间看板做回滚，不改数据、随时可切回。 */}
+      {roomV2 ? (
+        <div
+          data-flat-conversation-rail
+          className="hidden w-[268px] shrink-0 border-r border-border md:flex md:flex-col"
+        >
+          <ConversationList
+            items={items}
+            loading={flatLoading}
+            activeKey={activeJid}
+            onSelect={(item) => choose(item.groupJid)}
+            onCreate={handleNewConversation}
+            menuHandlers={listMenuHandlers}
+          />
+        </div>
+      ) : (
+        <RoomBoard
+          groups={groups}
+          onOpenRoom={(jid, folder) => onOpenRoom?.(jid, folder)}
+          onCreateConversation={handleNewConversation}
+        />
+      )}
 
       <div ref={chatViewRef} className="flex min-h-0 min-w-0 flex-1 flex-col">
         {!showNew && (

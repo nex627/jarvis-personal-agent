@@ -13,6 +13,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { LayoutPanelLeft } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useChatLayout, type ChatLayout } from '../../hooks/useChatLayout';
+import { useFeatureFlag } from '../../hooks/useFeatureFlag';
 
 const LABELS: Record<ChatLayout, string> = {
   classic: '经典版',
@@ -27,8 +28,12 @@ interface Props {
 
 export function ChatLayoutToggle({ variant = 'segmented', className }: Props) {
   const { layout, setLayout } = useChatLayout();
+  const roomV2 = useFeatureFlag('roomV2');
   const location = useLocation();
   const navigate = useNavigate();
+
+  // docs/113：新形态只有一个版本，没有切换器。off 时组件照常出现（回滚路径）。
+  if (roomV2) return null;
 
   const applyLayout = (next: ChatLayout) => {
     if (next === layout) return;

@@ -14,6 +14,7 @@ import { MobileHomePage } from './pages/MobileHomePage';
 import { MobileMePage } from './pages/MobileMePage';
 import { useMediaQuery } from './hooks/useMediaQuery';
 import { useChatLayout } from './hooks/useChatLayout';
+import { useFeatureFlag } from './hooks/useFeatureFlag';
 import { APP_BASE, shouldUseHashRouter } from './utils/url';
 import { shouldPreloadChatRoute } from './utils/chat-route-preload';
 import { Toaster } from '@/components/ui/sonner';
@@ -79,7 +80,12 @@ function ChatRouteFallback() {
  */
 function ChatHomeRoute() {
   const { layout } = useChatLayout();
+  const roomV2 = useFeatureFlag('roomV2');
   const { groupFolder } = useParams<{ groupFolder?: string }>();
+
+  // docs/113：roomV2 on 时只有一种形态（房间版工作台，左栏已换成对话列表），
+  // 忽略旧的 layout 偏好；关 flag 则完整回到经典版/房间版切换（回滚路径）。
+  if (roomV2) return <WorkbenchPage />;
 
   if (layout === 'classic') {
     // 经典版没有「未创建的草稿对话」这个概念：新建对话由当前工作区的
@@ -97,7 +103,18 @@ function ChatHomeRoute() {
  */
 function RoomHomeRoute() {
   const { layout } = useChatLayout();
+  const roomV2 = useFeatureFlag('roomV2');
   const { folder } = useParams<{ folder?: string }>();
+
+  // docs/113：新形态没有「进房间」这个动作，roomV2 on 直链落回对话。
+  if (roomV2) {
+    return (
+      <Navigate
+        to={folder ? `/chat/${encodeURIComponent(folder)}` : '/chat'}
+        replace
+      />
+    );
+  }
 
   if (layout === 'classic') {
     return (
