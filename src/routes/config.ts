@@ -2431,6 +2431,37 @@ configRoutes.delete(
 configRoutes.route('/', brandAssetRoutes);
 
 // Public endpoint — no auth required (like /api/auth/status)
+/**
+ * Feature flags for the frontend. Kept on the backend (not VITE_*) so a flag
+ * can be flipped with an env var + restart, without rebuilding the bundle.
+ * Fail-closed: any error / missing field -> false (docs/113 网 3).
+ *
+ * ROOM_V2=on            -> globally on
+ * ROOM_V2=whitelist     -> on only for users in ROOM_V2_USERS (csv username)
+ * unset / anything else -> off
+ */
+configRoutes.get('/features', authMiddleware, (c) => {
+  const raw = (process.env.ROOM_V2 || '').trim().toLowerCase();
+  let roomV2 = false;
+  if (raw === 'on') {
+    roomV2 = true;
+  } else if (raw === 'whitelist') {
+    try {
+      const user = c.get('user') as { username?: string } | undefined;
+      const allow = new Set(
+        (process.env.ROOM_V2_USERS || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+      );
+      roomV2 = !!(user?.username && allow.has(user.username));
+    } catch {
+      roomV2 = false;
+    }
+  }
+  return c.json({ roomV2 });
+});
+
 configRoutes.get('/appearance/public', (c) => {
   try {
     const config = getAppearanceConfig();
