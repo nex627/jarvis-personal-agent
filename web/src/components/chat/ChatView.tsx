@@ -33,10 +33,13 @@ import { PromptDialog } from '@/components/common/PromptDialog';
 import {
   ArrowLeft,
   Link,
+  Loader2,
   Monitor,
   Moon,
+  PanelLeft,
   PanelRightClose,
   PanelRightOpen,
+  Plus,
   Settings2,
   Sun,
   WifiOff,
@@ -124,7 +127,8 @@ export function ChatView({ groupJid, onBack, headerLeft, localDocumentSlot, hide
     };
   }, []);
   const [renameTarget, setRenameTarget] = useState<{
-    agentId: string;
+    /** null 表示主对话；主对话与工作区是同一实体，改名走 renameFlow。 */
+    agentId: string | null;
     name: string;
   } | null>(null);
   const [imStatus, setImStatus] = useState<Record<string, boolean> | null>(
@@ -143,6 +147,7 @@ export function ChatView({ groupJid, onBack, headerLeft, localDocumentSlot, hide
 
   // Individual selectors: avoid re-renders from unrelated store changes (e.g. streaming)
   const sessionPanelOpen = useSessionPanelStore((s) => s.open);
+  const toggleSessionPanel = useSessionPanelStore((s) => s.toggle);
   const group = useChatStore((s) => s.groups[groupJid]);
   const groupMessages = useChatStore((s) => s.messages[groupJid]);
   const isWaiting = useChatStore((s) => !!s.waiting[groupJid]);
@@ -208,6 +213,7 @@ export function ChatView({ groupJid, onBack, headerLeft, localDocumentSlot, hide
   const agentStreaming = useChatStore((s) => s.agentStreaming);
   const createConversation = useChatStore((s) => s.createConversation);
   const renameConversation = useChatStore((s) => s.renameConversation);
+  const renameFlow = useChatStore((s) => s.renameFlow);
   const loadAgentMessages = useChatStore((s) => s.loadAgentMessages);
   const hydrateAgentMessages = useChatStore((s) => s.hydrateAgentMessages);
   const refreshAgentMessages = useChatStore((s) => s.refreshAgentMessages);
@@ -715,17 +721,21 @@ export function ChatView({ groupJid, onBack, headerLeft, localDocumentSlot, hide
     setMobileTerminal(false);
   }, [canUseTerminal]);
 
+  const openMobileSessionList = useCallback(() => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('agent');
+        next.set('sessions', '1');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [setSearchParams]);
+
   const handleBackAction = () => {
     if (!mobileSessionsVisible) {
-      setSearchParams(
-        (prev) => {
-          const next = new URLSearchParams(prev);
-          next.delete('agent');
-          next.set('sessions', '1');
-          return next;
-        },
-        { replace: true },
-      );
+      openMobileSessionList();
       return;
     }
     onBack?.();
@@ -739,13 +749,6 @@ export function ChatView({ groupJid, onBack, headerLeft, localDocumentSlot, hide
       canModify={canModifyWorkspaceConfig}
       isTopicWorkspace={isTopicWorkspace}
       title={group.is_my_home ? '对话' : group.name}
-      headerExtra={
-        // 桌面端经典版没有顶部横条，切换器的唯一常驻位置就在这一行。
-        // 房间版（hideSessionSidebar）由 WorkbenchHeader 承担，这里不再重复。
-        hideSessionSidebar ? undefined : (
-          <ChatLayoutToggle variant="compact" />
-        )
-      }
       mainLabel={
         group.is_my_home ? `${agentProfileLabel} 对话` : `${group.name} 对话`
       }
@@ -756,6 +759,13 @@ export function ChatView({ groupJid, onBack, headerLeft, localDocumentSlot, hide
       }}
       onCreateSession={() => void handleCreateSession()}
       isCreatingSession={creatingSession}
+      onRenameMain={
+        canModifyWorkspaceConfig && !group.is_my_home
+          ? () => {
+              setRenameTarget({ agentId: null, name: group.name });
+            }
+          : undefined
+      }
       onRenameSession={(id, currentName) => {
         setRenameTarget({ agentId: id, name: currentName });
       }}
@@ -813,9 +823,15 @@ export function ChatView({ groupJid, onBack, headerLeft, localDocumentSlot, hide
           mobileSessionsVisible ? 'hidden md:flex' : 'flex',
         )}
       >
-        {/* Header */}
-{/* 【T20①】桌面删横条（功能迁左侧栏）；移动端保留原样（返回键+头部信息） */}
-        <div data-chat-header className="hidden md:hidden items-center gap-3 px-6 py-2 max-md:px-4 max-md:py-1.5 max-md:flex max-md:bg-background/60 max-md:backdrop-blur-xl max-md:saturate-[1.8] max-md:border-border/40">
+        {/* Header：经典版常驻「当前工作区 + 对话列表开关 + 新建对话」。
+            房间版/AiWorkbench（hideSessionSidebar）自己有顶栏，这里隐藏，避免重复。 */}
+        <div
+          data-chat-header
+          className={cn(
+            'flex shrink-0 items-center gap-2 border-b border-border/60 bg-background/70 px-4 py-1.5 backdrop-blur-xl md:py-2',
+            hideSessionSidebar && 'hidden',
+          )}
+        >
           {onBack && (
             <button
               onClick={handleBackAction}
@@ -838,7 +854,7 @@ export function ChatView({ groupJid, onBack, headerLeft, localDocumentSlot, hide
                     ·
                   </span>
                   <span
-                    className={`hidden shrink-0 items-center rounded-full border px-2.5 py-0.5 text-[10px] font-medium sm:inline-flex ${group.execution_mode === 'host' ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/30 dark:text-amber-300 dark:border-amber-800' : 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/30 dark:text-sky-300 dark:border-sky-800'}`}
+                    className={`hidden shrink-0 items-center rounded-full border px-2.5 py-0.5 text-[10px] font-medium lg:inline-flex ${group.execution_mode === 'host' ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/30 dark:text-amber-300 dark:border-amber-800' : 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/30 dark:text-sky-300 dark:border-sky-800'}`}
                   >
                     {group.execution_mode === 'host' ? '宿主机' : 'Docker'}
                   </span>
@@ -889,8 +905,50 @@ export function ChatView({ groupJid, onBack, headerLeft, localDocumentSlot, hide
                 )}
             </div>
           </div>
+          {/* 手机：进入本工作区的对话列表。桌面：展开/收起左侧对话栏。
+              两个入口都常驻顶栏，不依赖工作区栏是否存在。 */}
+          <button
+            type="button"
+            onClick={openMobileSessionList}
+            className="grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground md:hidden"
+            title="对话列表"
+            aria-label="打开对话列表"
+          >
+            <PanelLeft className="size-4" />
+          </button>
+          <button
+            type="button"
+            onClick={toggleSessionPanel}
+            aria-pressed={sessionPanelOpen}
+            title={sessionPanelOpen ? '收起对话列表' : '展开对话列表'}
+            aria-label={sessionPanelOpen ? '收起对话列表' : '展开对话列表'}
+            className="hidden size-9 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground md:grid"
+          >
+            <PanelLeft className="size-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleCreateSession()}
+            disabled={creatingSession}
+            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-60"
+            title="新建对话"
+            aria-label={creatingSession ? '正在新建对话' : '新建对话'}
+          >
+            {creatingSession ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Plus className="size-4" />
+            )}
+            <span className="hidden xl:inline">新建对话</span>
+          </button>
+
+          {/* 手机端的版本切换。桌面端由工作区栏头部的分段控件承担。 */}
+          <span className="md:hidden">
+            <ChatLayoutToggle variant="compact" />
+          </span>
+
           {currentContextWaiting && (
-            <span className="hidden h-8 shrink-0 items-center gap-1.5 rounded-md bg-emerald-50 px-2.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 sm:inline-flex">
+            <span className="hidden h-8 shrink-0 items-center gap-1.5 rounded-md bg-emerald-50 px-2.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 lg:inline-flex">
               <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
               运行中
             </span>
@@ -899,7 +957,7 @@ export function ChatView({ groupJid, onBack, headerLeft, localDocumentSlot, hide
             <button
               type="button"
               onClick={() => setShowInteractionModeDialog(true)}
-              className="inline-flex h-11 w-11 items-center justify-center gap-1.5 rounded-lg text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer sm:h-9 sm:w-auto sm:px-2.5"
+              className="hidden h-9 w-9 shrink-0 items-center justify-center gap-1.5 rounded-lg text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer sm:inline-flex sm:w-auto sm:px-2.5"
               title="对话设置"
               aria-label="对话设置"
             >
@@ -911,17 +969,17 @@ export function ChatView({ groupJid, onBack, headerLeft, localDocumentSlot, hide
             <button
               type="button"
               onClick={() => setBindingAgentId(WORKSPACE_BINDING)}
-              className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
+              className="hidden min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer lg:inline-flex"
               title="管理话题群绑定"
               aria-label="管理话题群绑定"
             >
               <Link className="h-4 w-4" />
-              <span className="hidden sm:inline">渠道绑定</span>
+              <span className="hidden xl:inline">渠道绑定</span>
             </button>
           )}
           <button
             onClick={toggleTheme}
-            className="hidden min-h-9 min-w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex cursor-pointer"
+            className="hidden min-h-9 min-w-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:flex cursor-pointer"
             title={
               theme === 'light'
                 ? '切换到暗色模式'
@@ -1264,8 +1322,12 @@ export function ChatView({ groupJid, onBack, headerLeft, localDocumentSlot, hide
         placeholder="输入新名称"
         defaultValue={renameTarget?.name ?? ''}
         onConfirm={(name) => {
-          if (renameTarget)
-            renameConversation(groupJid, renameTarget.agentId, name);
+          if (!renameTarget) return;
+          if (renameTarget.agentId) {
+            void renameConversation(groupJid, renameTarget.agentId, name);
+          } else {
+            void renameFlow(groupJid, name);
+          }
         }}
         onClose={() => setRenameTarget(null)}
       />

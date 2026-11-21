@@ -13,6 +13,7 @@ import {
   ClipboardCheck,
   FolderKanban,
   LogOut,
+  PanelLeft,
   Plus,
   Sparkles,
   UserCog,
@@ -47,6 +48,8 @@ import {
 import { useDeleteWorkspace } from '../hooks/useDeleteWorkspace';
 import { useBusinessStore } from '../stores/business';
 import { NeoWorkspaceHeader } from '../components/chat/NeoWorkspaceHeader';
+import { ChatLayoutToggle } from '../components/chat/ChatLayoutToggle';
+import { useSessionPanelStore } from '../stores/session-panel';
 
 const TASK_KIND_LABEL = {
   work: '待办',
@@ -161,6 +164,8 @@ export function ChatPage() {
     [agentSections],
   );
   const hasAnyGroup = agentSections.length > 0;
+  const workspaceCount = Object.keys(groups).length;
+  const sessionPanelOpen = useSessionPanelStore((s) => s.open);
 
   // Sync URL param to store selection. No auto-redirect to home container —
   // users land on the welcome screen and choose a container manually.
@@ -303,9 +308,102 @@ export function ChatPage() {
   };
 
   return (
-    <div data-neo-workbench={uiStyle === 'neo' ? '' : undefined} className="h-full flex bg-muted/30">
-      {/* 桌面端工作区切换已迁移到左侧导航；移动端没有侧栏，保留精简入口 */}
-      {uiStyle === 'neo' && (
+    <div
+      data-neo-workbench={uiStyle === 'neo' ? '' : undefined}
+      data-classic-chat=""
+      className="h-full flex bg-muted/30"
+    >
+      {/* 经典版桌面工作区栏。
+          结构只由「工作台版本」决定，不再看 uiStyle 视觉皮肤：否则 classic 皮肤
+          靠全局侧栏、neo 皮肤靠页面内栏，任意一条改动都会让工作区入口再次消失。
+          （全局侧栏在 /chat* 下已不再挂工作区列表，见 UnifiedSidebar。）
+          移动端隐藏，走下面的整屏列表。 */}
+      <aside
+        data-classic-workspace-rail
+        aria-label="工作区列表"
+        className="hidden h-full w-[220px] shrink-0 flex-col border-r border-border/70 bg-surface/40 md:flex"
+      >
+        <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-3">
+          <BriefcaseBusiness className="size-4 text-[#8b6333]" />
+          <span className="text-[13px] font-semibold">工作区</span>
+          <span className="text-[11px] text-muted-foreground">
+            {workspaceCount}
+          </span>
+          <div className="ml-auto flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => useSessionPanelStore.getState().toggle()}
+              aria-pressed={sessionPanelOpen}
+              title={sessionPanelOpen ? '收起对话列表' : '展开对话列表'}
+              aria-label={sessionPanelOpen ? '收起对话列表' : '展开对话列表'}
+              className="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <PanelLeft className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              title="新建工作区"
+              aria-label="新建工作区"
+              className="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <Plus className="size-3.5" />
+            </button>
+          </div>
+        </div>
+
+        {/* 第二行：版本切换。220px 放不下完整分段控件，单独占一行，
+            保证经典版里一眼能看到「房间版」入口。 */}
+        <div className="shrink-0 border-b border-border/70 px-3 py-2">
+          <ChatLayoutToggle className="w-full justify-center" />
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+          {!hasAnyGroup ? (
+            <div className="px-3 py-8 text-center text-[11.5px] leading-relaxed text-muted-foreground">
+              暂无工作区
+              <br />
+              点右上角 + 新建
+            </div>
+          ) : (
+            <>
+              {agentPartitions.primary && (
+                <section aria-labelledby="classic-primary-agent-heading">
+                  <h2
+                    id="classic-primary-agent-heading"
+                    className="px-3 pb-1 pt-1 text-[10px] font-medium tracking-[0.08em] text-muted-foreground"
+                  >
+                    默认服务 · {agentPartitions.primary.name}
+                  </h2>
+                  {renderMobilePrimaryAgentWorkspaces(agentPartitions.primary)}
+                </section>
+              )}
+              {agentPartitions.custom.length > 0 && (
+                <section
+                  aria-labelledby="classic-custom-agent-heading"
+                  className="mt-3 border-t border-border/60 pt-2"
+                >
+                  <h2
+                    id="classic-custom-agent-heading"
+                    className="px-3 pb-1 pt-1 text-[10px] font-medium tracking-[0.08em] text-muted-foreground"
+                  >
+                    其他数字员工
+                  </h2>
+                  {agentPartitions.custom.map(renderMobileAgentSection)}
+                </section>
+              )}
+            </>
+          )}
+        </div>
+
+        <div className="shrink-0 border-t border-border/60 px-3 py-2 text-[10.5px] leading-relaxed text-muted-foreground">
+          工作区保存对话、资料和记忆
+        </div>
+      </aside>
+
+      {/* 手机端工作区入口。进入某个工作区后不再重复一条顶部条：
+          当前工作区名称、返回和对话列表开关由 ChatView 顶栏承担。 */}
+      {uiStyle === 'neo' && !groupFolder && (
         <div className="md:hidden">
           <NeoWorkspaceHeader groups={groups} activeJid={activeGroupJid} onCreate={() => setCreateOpen(true)} onSelect={(jid,folder) => { selectGroup(jid); navigate(`/chat/${folder}`); }} onRename={(jid,name) => setRenameState({open:true,jid,name})} onClear={openClear} onDelete={openDelete} onPin={(jid) => void togglePin(jid)} />
         </div>

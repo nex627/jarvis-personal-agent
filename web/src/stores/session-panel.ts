@@ -1,8 +1,15 @@
-// 会话侧边栏全局状态 — 左侧栏顶部按钮跨组件控制右侧【直接对话】面板显隐。
-// UnifiedSidebar 的开关按钮与 ChatView 的会话面板分属不同组件树层级，
-// 经此 store 联动（与 resource-panel 同模式）。
+// 对话列表（ChatView 左侧会话栏）的全局显隐状态。
+//
+// 经典版桌面是四层横向结构：全局业务导航 + 工作区栏 + 对话列表 + 对话区。
+// 窄桌面同时展开三层会把对话区压到无法阅读，所以：
+//   · ≥1280px 默认展开；
+//   · 768–1279px 默认收起，但 ChatView 顶栏和工作区栏始终保留开关；
+//   · 用户手动选择后写入 localStorage，刷新/重进工作台保持。
+// SSR 无 window 时按展开处理。
 
 import { create } from 'zustand';
+
+const STORAGE_KEY = 'sanshi-session-panel-open';
 
 interface SessionPanelState {
   open: boolean;
@@ -10,18 +17,37 @@ interface SessionPanelState {
   setOpen: (v: boolean) => void;
 }
 
-/**
- * 会话面板的默认展开状态（桌面优先）。
- *
- * 窄桌面（768~1023px）时左侧导航 + 会话面板会把对话列挤压到无法阅读，
- * 故默认收起；≥1024px 宽屏保持默认展开（与历史行为一致）。
- * 该值仅作组件初始值：用户手动展开/收起后不会被覆盖，也不监听 resize
- * 强制收起（保持实现简单，避免打断用户操作）。SSR 无 window 时按展开处理。
- */
-const defaultOpen = typeof window !== 'undefined' ? window.innerWidth >= 1024 : true;
+function readInitialOpen(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    if (saved === '1') return true;
+    if (saved === '0') return false;
+  } catch {
+    /* 隐私模式下读取失败，退回按宽度判断 */
+  }
+  return window.innerWidth >= 1280;
+}
+
+function persistOpen(open: boolean) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, open ? '1' : '0');
+  } catch {
+    /* 写失败不影响本次会话内的开合 */
+  }
+}
 
 export const useSessionPanelStore = create<SessionPanelState>((set) => ({
-  open: defaultOpen,
-  toggle: () => set((s) => ({ open: !s.open })),
-  setOpen: (v) => set({ open: v }),
+  open: readInitialOpen(),
+  toggle: () =>
+    set((state) => {
+      const open = !state.open;
+      persistOpen(open);
+      return { open };
+    }),
+  setOpen: (open) => {
+    persistOpen(open);
+    set({ open });
+  },
 }));

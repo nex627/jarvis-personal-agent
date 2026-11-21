@@ -507,8 +507,10 @@ export function UnifiedSidebar() {
             </>}
           </div>
 
-          {/* 新版工作区管理属于工作台，不挂载到全局导航。 */}
-          {uiStyle !== 'neo' &&
+          {/* 工作区列表属于工作台，不挂在全局业务导航里。
+              neo 皮肤原本就不渲染；classic 老皮肤保留给非 /chat 页面，
+              进入经典版工作台后由页面内固定工作区栏接管，避免两列重复。 */}
+          {uiStyle !== 'neo' && !location.pathname.startsWith('/chat') &&
           <div className="border-t border-navy-900/[0.06] px-3 pt-3 pb-2 flex-shrink-0 max-h-[38%] flex flex-col">
             <div className="space-y-1.5 pb-2 flex-shrink-0">
               <button
