@@ -43,25 +43,37 @@ try {
   await page.goto(BASE + '/chat/main', { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForTimeout(3500);
 
-  // 4) 常驻入口：data-room-strip 存在且含「执行详情」字样（无子任务时应正是纯"执行详情"）
-  const strip = page.locator('[data-room-strip]');
-  const stripCount = await strip.count();
-  check(`${LABEL}: 对话内存在房间渲染层`, stripCount > 0, `count=${stripCount}`);
-  const stripText = stripCount > 0 ? (await strip.first().innerText()) : '';
-  check(`${LABEL}: 无子任务时常驻显示「执行详情」`, /执行详情/.test(stripText), JSON.stringify(stripText.trim()));
+  // 4) 右上角入口（桌面）：WorkbenchHeader 内 title=执行详情 的图标按钮
+  const header = page.locator('[data-workbench-header]');
+  const topBtn = header.locator('button[title="执行详情"]');
+  const topCount = await topBtn.count();
+  check(`${LABEL}: 右上角有执行详情按钮`, topCount > 0, `count=${topCount}`);
+  const topVisible = topCount > 0 && await topBtn.first().isVisible();
+  check(`${LABEL}: 桌面顶栏按钮可见`, topVisible);
+  if (topVisible) {
+    const box = await topBtn.first().boundingBox();
+    const vp = page.viewportSize();
+    // 右上角 = 横向位于视口右半、纵向位于顶部 100px 内
+    const isTopRight = box && vp && box.x > vp.width / 2 && box.y < 100;
+    check(`${LABEL}: 按钮位于右上角`, Boolean(isTopRight),
+      box ? `x=${Math.round(box.x)} y=${Math.round(box.y)} (视口 ${vp.width}×${vp.height})` : 'no box');
+  }
 
-  // 5) 点开抽屉 → 空状态文案
-  if (stripCount > 0) {
-    const trigger = strip.first().locator('button[title="查看执行详情"]');
-    const btnCount = await trigger.count();
-    check(`${LABEL}: 执行详情入口可点击`, btnCount > 0, `btn=${btnCount}`);
-    if (btnCount > 0) {
-      await trigger.first().click();
-      await page.waitForTimeout(800);
-      const bodyText = await page.locator('body').innerText();
-      check(`${LABEL}: 抽屉「执行详情」标题`, /执行详情/.test(bodyText));
-      check(`${LABEL}: 空状态文案可见`, /当前对话没有并行执行的子任务|调度者在处理任务时/.test(bodyText));
-    }
+  // 5) 底部行在桌面应隐藏（仅窄屏保留）
+  const bottomRow = page.locator('[data-room-strip] button[title="查看执行详情"]');
+  const bottomVisible = (await bottomRow.count()) > 0 && await bottomRow.first().isVisible();
+  check(`${LABEL}: 桌面底部行已隐藏`, !bottomVisible, `bottomVisible=${bottomVisible}`);
+
+  // 6a) 抽屉关闭态截图（看清右上角按钮与底部行隐藏）
+  await page.screenshot({ path: `D:/dev/sanshi-base-dev/.shots/roomstrip-${LABEL}-closed.png`, fullPage: false });
+
+  // 6) 点右上角按钮 → 抽屉空状态
+  if (topVisible) {
+    await topBtn.first().click();
+    await page.waitForTimeout(800);
+    const bodyText = await page.locator('body').innerText();
+    check(`${LABEL}: 抽屉「执行详情」标题`, /执行详情/.test(bodyText));
+    check(`${LABEL}: 空状态文案可见`, /当前对话没有并行执行的子任务|调度者在处理任务时/.test(bodyText));
   }
 
   check(`${LABEL}: 无 JS 崩溃`, crashes.length === 0, crashes.slice(0, 2).join(' | '));

@@ -21,6 +21,10 @@ export interface RoomView {
 interface RoomsV2State {
   roomsByJid: Record<string, RoomView[]>;
   loadingByJid: Record<string, boolean>;
+  /** docs/113 14:12：抽屉开合提升到 store，让顶栏右上角按钮与窄屏底部行共享同一个抽屉 */
+  drawerJid: string | null;
+  openDrawer: (jid: string) => void;
+  closeDrawer: () => void;
   fetchRooms: (jid: string) => Promise<void>;
   clearRooms: (jid: string) => void;
 }
@@ -35,6 +39,9 @@ export const EMPTY_ROOMS: RoomView[] = [];
 export const useRoomsV2Store = create<RoomsV2State>((set) => ({
   roomsByJid: {},
   loadingByJid: {},
+  drawerJid: null,
+  openDrawer: (jid: string) => set({ drawerJid: jid }),
+  closeDrawer: () => set({ drawerJid: null }),
 
   fetchRooms: async (jid: string) => {
     if (!jid) return;

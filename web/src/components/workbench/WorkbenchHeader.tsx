@@ -35,6 +35,8 @@ interface Props {
   onBack?: () => void;
   /** 右侧额外操作（「更多」菜单等），由页面注入 */
   actions?: React.ReactNode;
+  /** docs/113：右上角「执行详情」入口（房间层），由 AiWorkbench 在 roomV2 时注入 */
+  roomAction?: React.ReactNode;
 }
 
 /** 头像：有图用图，没图用 emoji，都没有就取名字首字 —— 保证任何数据都能出一个块 */
@@ -61,6 +63,7 @@ export function WorkbenchHeader({
   agent,
   onBack,
   actions,
+  roomAction,
 }: Props) {
   const { theme, toggleTheme } = useThemeToggle();
   const railOpen = useResourcePanelStore((s) => s.open);
@@ -151,6 +154,7 @@ export function WorkbenchHeader({
         >
           {railOpen ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
         </button>
+        {roomAction}
         {actions}
       </div>
     </header>

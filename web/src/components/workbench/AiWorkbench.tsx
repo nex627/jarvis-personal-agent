@@ -14,9 +14,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
-import { MoreHorizontal, Pencil, RotateCcw, Trash2 } from 'lucide-react';
+import { Layers3, MoreHorizontal, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import { useChatStore } from '../../stores/chat';
 import { useBusinessStore } from '../../stores/business';
+import { useRoomsV2Store, EMPTY_ROOMS } from '../../stores/rooms-v2';
 import { useFlatConversations, type FlatConversation } from '../../hooks/useFlatConversations';
 import { WorkbenchHeader } from './WorkbenchHeader';
 import {
@@ -91,6 +92,31 @@ export function AiWorkbench({
   const showNew = isNewConversation || internalNew;
   const activeJidRef = useRef<string | null>(null);
   activeJidRef.current = activeJid;
+
+  /** docs/113 14:12：右上角「执行详情」入口，开合状态与 RoomStrip 底部行共享 */
+  const openRoomDrawer = useRoomsV2Store((s) => s.openDrawer);
+  const activeRooms = useRoomsV2Store((s) =>
+    s.roomsByJid[activeJid ?? ''] ?? EMPTY_ROOMS,
+  );
+  const activeRoomCount = activeRooms.filter(
+    (r) => r.status === 'running' || r.status === 'idle',
+  ).length;
+  const roomAction = roomV2 && activeJid ? (
+    <button
+      type="button"
+      className="nb-icon-btn relative"
+      title="执行详情"
+      aria-label="执行详情"
+      onClick={() => openRoomDrawer(activeJid)}
+    >
+      <Layers3 size={16} />
+      {activeRoomCount > 0 && (
+        <span className="absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-medium leading-none text-primary-foreground">
+          {activeRoomCount}
+        </span>
+      )}
+    </button>
+  ) : null;
 
   const choose = useCallback(
     (jid: string | null) => {
@@ -218,6 +244,7 @@ export function AiWorkbench({
         {!showNew && (
           <div className="hidden shrink-0 md:block">
             <WorkbenchHeader
+              roomAction={roomAction}
               title={activeItem?.title ?? null}
               workspaceName={activeItem?.workspaceName ?? null}
               isHome={!!activeItem?.isHome}
