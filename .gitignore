@@ -44,3 +44,5 @@ Thumbs.db
 dist-base-test/
 dist-base-test-next/
 dist-bt-*/
+# 本地 8787 构建产物（org=sanshi 根路径，docs/113）
+dist-local-*/
