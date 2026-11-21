@@ -513,11 +513,13 @@ import type {
   WhatsAppConnectConfig,
 } from './im-manager.js';
 import {
+  type GroupQueue,
   type IpcDeliveryReceipt,
   type IpcDeliveryTarget,
   type MessageRetrySnapshot,
   type IpcPrePublishAdmission,
 } from './group-queue.js';
+import { scheduleInterruptIdleWatchdog } from './interrupt-idle-watchdog.js';
 import { shutdownAllQueues, tenantQueue } from './tenant-queue.js';
 import { TenantMap, TenantSet, perTenant, tenantRecord } from './tenant-collections.js';
 import {
@@ -1289,6 +1291,64 @@ let stuckRunnerCheckCounter = 0;
 // `oom_exits:<folder>` 本来就是按租户存的，这里补齐右侧。
 const consecutiveOomExits = tenantRecord<number>();
 const OOM_AUTO_RESET_THRESHOLD = 2;
+
+/**
+ * docs/115 §5.2 / §5.3: release one query after a terminal output.
+ *
+ * Both output paths — main chat (`wrappedOnOutput`) and sub-agent
+ * (`handleAgentOutput`) — MUST go through here: they each own a
+ * `markRunnerQueryIdle({ preserveIpcDebt })` call, so fixing only one leaves the
+ * other self-locking.
+ *
+ * Order is load-bearing: settle the receipts the interrupt frame itself
+ * cancelled BEFORE `markRunnerQueryIdle`, so the `preserveIpcDebt` check sees
+ * reality instead of the receipt the frame just cancelled (docs/115 §3).
+ */
+function releaseQueryAfterTerminalOutput(
+  queue: GroupQueue,
+  groupJid: string,
+  output: ContainerOutput,
+  isInterruptStatus: boolean,
+  logContext: Record<string, unknown>,
+): void {
+  if (isInterruptStatus && output.ipcReceipts?.length) {
+    const settled = queue.settleCancelledIpcDeliveries(
+      groupJid,
+      output.ipcReceipts,
+    );
+    if (settled > 0) {
+      logger.info(
+        { ...logContext, groupJid, settled },
+        'Settled cancelled IPC receipts on interrupt',
+      );
+    }
+  }
+  // Capture the identity before markRunnerQueryIdle clears it; the watchdog
+  // needs the exact query the runner declared idle.
+  const interruptedQueryId =
+    isInterruptStatus && output.queryIdle === true
+      ? queue.getActiveQueryId(groupJid)
+      : null;
+  const preserveIpcDebt =
+    output.sourceKind === 'truncation_continue' ||
+    output.sourceKind === 'auto_continue';
+  queue.markRunnerQueryIdle(groupJid, { preserveIpcDebt });
+  if (!interruptedQueryId) return;
+  // The runner already said this query ended; if the same one is still in flight
+  // later, the state machine contradicts itself (not a long task). Deliberately
+  // no `agentId !== null` exclusion — that exclusion is what let docs/115 hang
+  // for 30 minutes waiting on the warm-runner timeout.
+  const watchdog = scheduleInterruptIdleWatchdog(groupJid, interruptedQueryId, {
+    getActiveQueryId: (jid) => queue.getActiveQueryId(jid),
+    forceIdle: (jid) => queue.markRunnerQueryIdle(jid),
+    onForce: ({ queryId }) =>
+      logger.warn(
+        { ...logContext, groupJid, queryId },
+        'Interrupt idle watchdog: runner reported idle but query is still in flight; forcing idle',
+      ),
+  });
+  watchdog.unref?.();
+}
 
 // Per-folder reply route updater: lets sendMessage callers update the
 // reply routing of a running processGroupMessages without killing the process.
@@ -10294,10 +10354,9 @@ async function runAgent(
       output.queryIdle === true ||
       (isInterruptStatus && output.queryIdle !== false)
     ) {
-      const preserveIpcDebt =
-        output.sourceKind === 'truncation_continue' ||
-        output.sourceKind === 'auto_continue';
-      queue.markRunnerQueryIdle(chatJid, { preserveIpcDebt });
+      releaseQueryAfterTerminalOutput(queue, chatJid, output, isInterruptStatus, {
+        chatJid,
+      });
     }
     // 仅从成功的输出中更新 session ID；
     // error 输出可能携带 stale ID，会覆盖流式传递的有效 session
@@ -17063,10 +17122,10 @@ async function processAgentConversation(
         output.streamEvent.statusText === 'interrupted' &&
         output.queryIdle !== false)
     ) {
-      const preserveIpcDebt =
-        output.sourceKind === 'truncation_continue' ||
-        output.sourceKind === 'auto_continue';
-      queue.markRunnerQueryIdle(virtualJid, { preserveIpcDebt });
+      releaseQueryAfterTerminalOutput(queue, virtualJid, output, isInterruptStatus, {
+        chatJid,
+        agentId,
+      });
     }
 
     // #549: a provider switch surfaced as a failure clears the agent session so

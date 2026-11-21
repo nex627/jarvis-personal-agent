@@ -1167,6 +1167,57 @@ export class GroupQueue {
     return committed;
   }
 
+  /**
+   * Settle IPC receipts a runner explicitly cancelled (the `ipcReceipts` of an
+   * interrupt frame) — docs/115.
+   *
+   * An interrupt frame reports the very receipts it just cancelled, but the
+   * host's ack gate requires `inputTurnCompleted === true`, which interrupt
+   * frames never carry. Without this, those receipts look like unpaid debt and
+   * `markRunnerQueryIdle({ preserveIpcDebt: true })` bails out forever, leaving
+   * `queryInFlight` stuck (the self-lock in docs/115 §3).
+   *
+   * The messages were NOT processed, so they must stay replayable from the DB
+   * cursor: drop the in-memory debt and the runner-visible copies, but never
+   * call the commit callback (which advances cursors). That is why this is a
+   * separate method instead of reusing `acknowledgeIpcDeliveries`.
+   *
+   * @returns how many pending receipts were actually settled.
+   */
+  settleCancelledIpcDeliveries(
+    groupJid: string,
+    receipts: readonly IpcDeliveryReceipt[],
+  ): number {
+    const state = this.resolveActiveState(groupJid);
+    if (!state?.active || receipts.length === 0) return 0;
+    if (!state.pendingIpcDeliveries) return 0;
+    const deliveryIds = new Set<string>();
+    for (const receipt of receipts) {
+      const pending = state.pendingIpcDeliveries.get(receipt.deliveryId);
+      if (!pending) continue;
+      // Identity check: only settle the exact turn this receipt describes, so a
+      // recycled deliveryId can never clear an unrelated pending message.
+      if (pending.chatJid !== receipt.chatJid) continue;
+      if (pending.cursor.timestamp !== receipt.cursor.timestamp) continue;
+      if (pending.cursor.id !== receipt.cursor.id) continue;
+      deliveryIds.add(receipt.deliveryId);
+    }
+    if (deliveryIds.size === 0) return 0;
+    // Best effort: the DB cursor is the source of truth for replay, so a failed
+    // unlink must not block the queue from going idle.
+    if (!this.discardDeliveryIpcFiles(state, deliveryIds)) {
+      logger.warn(
+        { groupJid, deliveryIds: [...deliveryIds] },
+        'Failed to remove cancelled IPC delivery files; messages stay replayable',
+      );
+    }
+    for (const deliveryId of deliveryIds) {
+      state.pendingIpcDeliveries.delete(deliveryId);
+      state.acknowledgedIpcDeliveryIds.delete(deliveryId);
+    }
+    return deliveryIds.size;
+  }
+
   markRunnerQueryIdle(
     groupJid: string,
     options?: { preserveIpcDebt?: boolean },
