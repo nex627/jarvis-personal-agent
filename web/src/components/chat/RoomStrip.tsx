@@ -1,13 +1,15 @@
 /**
- * In-conversation room layer (docs/113 batch 3).
+ * In-conversation room layer (docs/113 batch 3, 11:38 revised).
  *
  * Rendered inside the main conversation flow, NEVER pushed into the messages
- * array. Default footprint is one thin line only when rooms are active; when
- * there are no rooms it renders nothing at all (user sees zero "room" UI).
+ * array. A single thin "执行详情" trigger line is ALWAYS present (light entry,
+ * docs/113 变更记录 11:38); expanding it opens the drawer, which shows either
+ * the running sub-tasks or an empty state. This is deliberately kept as the
+ * only always-on footprint — no room list, no jump action, no panel.
  *
- * - running rooms   -> one thin status line + a light "执行详情" trigger
+ * - any state       -> one thin "执行详情" trigger (label adapts to room count)
  * - needs_attention -> an inline ask card floating above the composer
- * - no rooms        -> null
+ * - flag off        -> component is not mounted at all (ChatView gate) => zero UI
  */
 import { useEffect, useState } from 'react';
 import { ChevronRight, Layers3 } from 'lucide-react';
@@ -25,27 +27,32 @@ export function RoomStrip({ groupJid }: { groupJid: string }) {
     fetchRooms(groupJid);
   }, [groupJid, fetchRooms]);
 
-  if (!loading && rooms.length === 0) return null;
-
   const active = rooms.filter(
     (r) => r.status === 'running' || r.status === 'idle',
   ).length;
   const asks = rooms.filter((r) => r.needs_attention && r.status !== 'completed');
 
+  // Label adapts: running rooms show the live count; otherwise a neutral,
+  // always-present "执行详情" so the drawer is discoverable even when empty.
+  const triggerLabel =
+    active > 0
+      ? `${active} 个子任务进行中`
+      : rooms.length > 0
+        ? `执行详情 · ${rooms.length} 个子任务`
+        : '执行详情';
+
   return (
     <div data-room-strip className="px-3">
-      {active > 0 && (
-        <button
-          type="button"
-          onClick={() => setDrawerOpen(true)}
-          className="mb-1 flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-[11px] text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
-          title="查看执行详情"
-        >
-          <Layers3 className="h-3 w-3" />
-          <span>{active} 个子任务进行中</span>
-          <ChevronRight className="ml-auto h-3 w-3" />
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={() => setDrawerOpen(true)}
+        className="mb-1 flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left text-[11px] text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
+        title="查看执行详情"
+      >
+        <Layers3 className="h-3 w-3" />
+        <span>{triggerLabel}</span>
+        <ChevronRight className="ml-auto h-3 w-3" />
+      </button>
       {asks.map((room) => (
         <RoomAskCard key={room.id} room={room} />
       ))}
