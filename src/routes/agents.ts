@@ -818,8 +818,10 @@ router.delete('/:jid/agents/:agentId', authMiddleware, async (c) => {
     /* ignore */
   }
 
-  // Delete virtual chat messages for conversation agents
-  if (agent.kind === 'conversation') {
+  // Delete virtual chat messages for conversation + spawn agents.
+  // Rooms are stored as kind='spawn'; without this, a deleted room leaves its
+  // virtual conversation messages orphaned in messages/chats (docs/113 附录 A).
+  if (agent.kind === 'conversation' || agent.kind === 'spawn') {
     const virtualChatJid = `${jid}#agent:${agentId}`;
     deleteMessagesForChatJid(virtualChatJid);
 
