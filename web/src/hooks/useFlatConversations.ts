@@ -134,6 +134,16 @@ export function useFlatConversations(): {
   const agents = useChatStore((s) => s.agents);
   const loadAgents = useChatStore((s) => s.loadAgents);
   const loading = useChatStore((s) => s.loading);
+  /**
+   * 🔴 2026-11-21 修「生成中」永久转圈（docs/114）：子会话是否在跑，只看权威
+   * `activeRuns`（由服务端 active_run_snapshot 推送，key = `${jid}#agent:${id}`），
+   * 不再信 `agents[].status` —— 后者在 runner 挂起 / 异常中断时会残留 running
+   * 僵尸值，导致列表永久转圈（测试服实测 2 条僵尸对应 2 行永久转）。
+   * 权威快照里没有 = 没在跑，即使 DB status 是 running 也不转。
+   * 首屏 WS 未连、快照未到时 activeRuns 为空，真在跑的子会话会短暂不转，
+   * 快照到达后即正确——比永久误转可接受。
+   */
+  const activeRuns = useChatStore((s) => s.activeRuns);
   const togglePinServer = useChatStore((s) => s.togglePin);
   const runnerStates = useGroupsStore((s) => s.runnerStates);
   /**
@@ -212,7 +222,9 @@ export function useFlatConversations(): {
             Date.parse(
               a.last_active_at || a.latest_message?.timestamp || a.created_at || '',
             ) || 0,
-          running: a.status === 'running' || runnerStates[jid] === 'running',
+          // docs/114：子会话转圈只认权威 activeRuns（僵尸 status 不算）；
+          // 主会话仍走 runnerStates（其已有 syncRunnerStates 权威兜底）。
+          running: !!activeRuns[key] || runnerStates[jid] === 'running',
         });
       }
     }
@@ -222,7 +234,7 @@ export function useFlatConversations(): {
       return b.ts - a.ts;
     });
     return out;
-  }, [groups, agents, runnerStates, localPinned]);
+  }, [groups, agents, runnerStates, activeRuns, localPinned]);
 
   /**
    * 置顶开关。

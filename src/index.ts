@@ -205,6 +205,7 @@ import {
   updateAgentLastImJid,
   updateAgentInfo,
   archiveInactiveConversationAgents,
+  reconcileStaleRunningAgents,
   deleteCompletedAgents,
   deleteImGroupRecord,
   getRunningTaskAgentsByChat,
@@ -19460,6 +19461,18 @@ function recoverPendingMessages(): void {
  * After restart, running conversation agents have dead processes.
  * Reset their status and re-trigger processing if they have pending messages.
  */
+/**
+ * docs/114：服务端权威「正在跑」的虚拟 jid 集合（queryInFlight && queryId）。
+ * 供启动恢复与定时巡检把「DB 标 running 但无活跃 run」的僵尸归位 idle。
+ * 判据只用权威 run，不用 elapsed time —— 长任务不会被误杀。
+ */
+function authoritativeRunningJids(): string[] {
+  return queue
+    .getStatus()
+    .groups.filter((g) => g.queryInFlight && g.queryId)
+    .map((g) => g.jid);
+}
+
 function recoverConversationAgents(): void {
   // Archive long-inactive sessions first so restart recovery only walks the
   // genuinely live set; production grew this monotonically (51 → 73 in three
@@ -19473,6 +19486,17 @@ function recoverConversationAgents(): void {
     logger.info(
       { archived, retentionDays: CONVERSATION_AGENT_ARCHIVE_DAYS },
       'Recovery: archived inactive conversation agents',
+    );
+  }
+  // docs/114：启动即按权威 run 归位僵尸 running（天级归档管不到运行期新僵尸）。
+  // 刚启动时 queue 尚无活跃 run，此时仍标 running 的均为上次进程遗留的僵尸。
+  const startupReconciled = reconcileStaleRunningAgents(
+    authoritativeRunningJids(),
+  );
+  if (startupReconciled > 0) {
+    logger.info(
+      { reconciled: startupReconciled },
+      'Recovery: reconciled stale running conversation agents to idle',
     );
   }
   const agents = listActiveConversationAgents();
@@ -22555,9 +22579,14 @@ async function main(): Promise<void> {
           );
           const cleaned = deleteCompletedAgents(tenMinutesAgo);
           const prunedCursors = pruneCursorState();
-          if (cleaned > 0 || archived > 0 || prunedCursors > 0) {
+          // docs/114：每 10 分钟按权威 run 归位运行期产生的僵尸 running
+          // （runner 挂起 / finally 丢失时 DB 留 running、queue 却无活跃 run）。
+          const reconciled = reconcileStaleRunningAgents(
+            authoritativeRunningJids(),
+          );
+          if (cleaned > 0 || archived > 0 || prunedCursors > 0 || reconciled > 0) {
             logger.info(
-              { cleaned, archived, prunedCursors },
+              { cleaned, archived, prunedCursors, reconciled },
               'Periodic cleanup: removed completed agents',
             );
           }

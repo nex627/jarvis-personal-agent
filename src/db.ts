@@ -16466,6 +16466,39 @@ export function archiveInactiveConversationAgents(
   return result.changes;
 }
 
+/**
+ * 把「DB 标 running、但服务端已无对应活跃 run」的 conversation agent 归位 idle。
+ * docs/114：runner 挂起 / 异常中断时 processAgentConversation 的 finally 可能执行不到，
+ * 留下 status='running' 僵尸（前端据此永久显示「生成中」转圈）。启动恢复用天级阈值、
+ * 且只在开机跑一次，管不到运行期新产生的僵尸；这里按权威 run 集合精确归位。
+ *
+ * @param authoritativeRunningJids 服务端 queue 里 queryInFlight && queryId 的虚拟 jid 集合
+ *                                 （形如 `web:main#agent:<id>`）
+ * @returns 归位条数
+ *
+ * 判定用 `#agent:<id>` 后缀匹配（与 chat.ts handleActiveRunSnapshot 同款），
+ * 不依赖 chat_jid 前缀格式，避免 normalizeHomeJid 差异导致误判。
+ * 只处理 kind='conversation' && status='running'；归位成 idle 保留会话可继续对话。
+ */
+export function reconcileStaleRunningAgents(
+  authoritativeRunningJids: readonly string[],
+): number {
+  const rows = db
+    .prepare(
+      "SELECT id, chat_jid FROM agents WHERE kind = 'conversation' AND status = 'running'",
+    )
+    .all() as Array<{ id: string; chat_jid: string }>;
+  let reconciled = 0;
+  for (const row of rows) {
+    const suffix = `#agent:${row.id}`;
+    const isActive = authoritativeRunningJids.some((jid) => jid.endsWith(suffix));
+    if (isActive) continue;
+    updateAgentStatus(row.id, 'idle');
+    reconciled += 1;
+  }
+  return reconciled;
+}
+
 export function getRunningTaskAgentsByChat(chatJid: string): SubAgent[] {
   const rows = db
     .prepare(

@@ -73,6 +73,34 @@ import {
 
 const router = new Hono<{ Variables: Variables }>();
 
+/**
+ * docs/114：从 queue 取权威「正在跑」的虚拟 jid 集合（queryInFlight && queryId）。
+ * 投影未初始化（getWebDeps 为 null）时返回 null，调用方据此跳过校正（fail-safe）。
+ */
+function authoritativeRunningJids(): string[] | null {
+  const deps = getWebDeps();
+  if (!deps) return null;
+  const status = deps.queue.getStatus();
+  return status.groups
+    .filter((g) => g.queryInFlight && g.queryId)
+    .map((g) => g.jid);
+}
+
+/**
+ * docs/114：僵尸 running 校正。DB 里 status='running' 但权威 run 集合里没有对应
+ * `#agent:<id>` 的，说明是 runner 挂起/异常遗留，对外按 idle 返回，避免前端永久转圈。
+ * 只读投影，不改库（真正归位由后台 reconcileStaleRunningAgents 做）。
+ */
+function effectiveAgentStatus<T extends string>(
+  rawStatus: T,
+  agentId: string,
+  authoritative: readonly string[] | null,
+): T {
+  if (rawStatus !== 'running' || authoritative === null) return rawStatus;
+  const active = authoritative.some((jid) => jid.endsWith(`#agent:${agentId}`));
+  return active ? rawStatus : ('idle' as T);
+}
+
 type ChannelChatInfo = NativeContextMetadata & {
   avatar?: string;
   name?: string;
@@ -306,13 +334,15 @@ router.get('/:jid/agents', authMiddleware, async (c) => {
     .filter((a) => a.kind === 'conversation')
     .map((a) => `${jid}#agent:${a.id}`);
   const latestByChatJid = getLatestMessagePreviewPerChat(virtualChatJids);
+  // docs/114：僵尸 running 对外按 idle 返回（后台会真正归位 DB）
+  const authoritative = authoritativeRunningJids();
   return c.json({
     agents: agents.map((a) => {
       const base = {
         id: a.id,
         name: a.name,
         prompt: a.prompt,
-        status: a.status,
+        status: effectiveAgentStatus(a.status, a.id, authoritative),
         kind: a.kind,
         created_at: a.created_at,
         completed_at: a.completed_at,
@@ -361,6 +391,8 @@ router.get('/:jid/sessions', authMiddleware, async (c) => {
   const agents = listAgentsByJid(jid).filter((a) => a.kind === 'conversation');
   const virtualChatJids = agents.map((a) => `${jid}#agent:${a.id}`);
   const latestByChatJid = getLatestMessagePreviewPerChat(virtualChatJids);
+  // docs/114：僵尸 running 对外按 idle 返回
+  const authoritative = authoritativeRunningJids();
 
   return c.json({
     sessions: [
@@ -386,7 +418,7 @@ router.get('/:jid/sessions', authMiddleware, async (c) => {
           id: a.id,
           name: a.name,
           prompt: a.prompt,
-          status: a.status,
+          status: effectiveAgentStatus(a.status, a.id, authoritative),
           kind: 'conversation',
           chat_jid: jid,
           is_main: false,
