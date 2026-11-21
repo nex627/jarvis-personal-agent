@@ -1334,8 +1334,12 @@ export function MessageInput({
             </div>
           )}
 
-          {/* Textarea — 第1行（容器最上方） */}
-          <div className="relative px-4 pt-4 pb-2">
+          {/* Textarea — 第1行（容器最上方）
+              docs/113 变更记录 14:58：neo 下由 neo-business.css 的
+              [data-ui-style="neo"] [data-chat-input-body] 清零水平 padding，
+              使输入文字起点与消息内容起点对齐（原 px-4 多缩 16px）。
+              classic 不命中该规则，仍走 px-4，输入卡片内边距不变。 */}
+          <div data-chat-input-body className="relative px-4 pt-4 pb-2">
             {/* 召唤浮层 */}
             {showSummon && (
               <SummonPicker

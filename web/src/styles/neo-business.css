@@ -107,6 +107,11 @@
 [data-ui-style="neo"] [data-chat-message="user"] > div { max-width: 85%; }
 [data-ui-style="neo"] [data-chat-message="user"] p { overflow-wrap: anywhere; }
 [data-ui-style="neo"] [data-chat-input] { background: var(--card); padding: 12px 0 18px; }
+/* docs/113 14:58：输入框文字与对话内容左右对齐。
+   textarea 直接父级原有 px-4（16px），在 neo 下造成输入文字比消息文字右缩 16px；
+   data-chat-column 的外层 padding 已保证对齐，这里清零内层水平 padding。
+   classic 不命中本规则（无 data-ui-style="neo" 祖先），仍走 px-4，行为不变。 */
+[data-ui-style="neo"] [data-chat-input-body] { padding-inline: 0; }
 [data-ui-style="neo"] [data-chat-input] > div { max-width: 850px; }
 [data-ui-style="neo"] [data-chat-input] textarea { font-size: 14px; line-height: 1.8; }
 [data-ui-style="neo"] .nb-crm-header { padding: 24px 28px 0; }
