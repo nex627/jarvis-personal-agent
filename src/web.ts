@@ -149,6 +149,8 @@ import type {
   UserRole,
   MessageCursor,
   RunFinishReason,
+  HeldReason,
+  ActiveRunSnapshot,
 } from './types.js';
 import {
   WEB_PORT,
@@ -1840,6 +1842,11 @@ function setupWebSocket(server: any): WebSocketServer {
         const jid = normalizeRuntimeJid(g.jid);
         const allowed = getGroupAllowedUserIds(baseJid);
         if (allowed === null || !allowed.has(userId)) continue;
+        // docs/132 P1: guard the held projection against a stale run before it
+        // is attached to the snapshot; a reconnect must not resurrect an old
+        // run's held state (E_SNAPSHOT_CONFLICT).
+        const held = heldRuns.get(jid);
+        if (held && g.queryId && held.runId !== g.queryId) clearHeldRun(jid, held.runId);
         // A pending message/retry timer has no exact attempt identity yet, so
         // it cannot be a `runs` entry: emitting runId:null would create a wait
         // state that can never receive a matching run_finished terminal. It
@@ -1850,11 +1857,13 @@ function setupWebSocket(server: any): WebSocketServer {
           continue;
         }
         const hasStreamSnapshot = streamingSnapshots.has(jid);
+        const heldSnapshot = heldSnapshotFor(jid);
         runs.push({
           chatJid: jid,
           runId: g.queryId,
           startedAt: new Date(g.queryStartedAt ?? Date.now()).toISOString(),
           phase: hasStreamSnapshot ? 'running' : 'preparing',
+          ...(heldSnapshot ? { held: heldSnapshot } : {}),
         });
       }
       try {
@@ -2828,6 +2837,24 @@ const streamingSnapshots = new TenantMap<StreamingSnapshotEntry>();
  * deliberately separate from process lifecycle: a conversation process may
  * stay warm while no query is active. */
 const activeLogicalRuns = new TenantMap<{ runId: string; startedAt: number }>();
+/**
+ * docs/132 P1/P2: server-owned held sub-state per exact run. Keyed by the same
+ * normalized runtime JID as `activeLogicalRuns` + runId, so a late `held` for a
+ * superseded attempt is rejected. `timer` is the 45s upstream-stall watchdog
+ * (P2); it is cleared by continued/finished/interrupted, never by WS reconnect.
+ */
+interface HeldRunState {
+  runId: string;
+  reason: HeldReason;
+  heldAt: number;
+  seq: number;
+  pendingBgTasks?: number;
+  /** docs/132 P2: assigned by armHeldStallWatchdog; null until then. */
+  timer: ReturnType<typeof setTimeout> | null;
+}
+const heldRuns = new TenantMap<HeldRunState>();
+/** docs/132 P2: 45s with no continued/finished while held ⇒ force terminal. */
+const HELD_STALL_MS = 45_000;
 const streamRunFence = perTenant(() => new RunStreamFence(), 'stream-run-fence');
 /** runner idle 后的墓碑标记：阻止迟到 stream 事件重建已清理的快照。
  * key 为完整 normalizedJid（主 jid 或 `web:folder#agent:id` 虚拟 jid），
@@ -3613,6 +3640,7 @@ export function broadcastRunFinished(
   );
 
   if (current?.runId !== runId) return;
+  clearHeldRun(jid, runId);
   activeLogicalRuns.delete(jid);
   streamRunFence.finish(jid, runId);
   streamingSnapshots.delete(jid);
@@ -3624,6 +3652,151 @@ export function broadcastRunFinished(
       snapshotTombstones.delete(key);
     }
   }
+}
+
+/** Cancel + remove a held projection only if it still names `runId`. */
+function clearHeldRun(jid: string, runId: string): HeldRunState | undefined {
+  const held = heldRuns.get(jid);
+  if (!held || held.runId !== runId) return undefined;
+  if (held.timer) clearTimeout(held.timer);
+  heldRuns.delete(jid);
+  return held;
+}
+
+/** Read-only projection used by the reconnect snapshot. */
+function heldSnapshotFor(jid: string): ActiveRunSnapshot['held'] | undefined {
+  const held = heldRuns.get(jid);
+  if (!held) return undefined;
+  return {
+    reason: held.reason,
+    heldAt: new Date(held.heldAt).toISOString(),
+    seq: held.seq,
+    ...(held.pendingBgTasks !== undefined
+      ? { pendingBgTasks: held.pendingBgTasks }
+      : {}),
+  };
+}
+
+/**
+ * docs/132 P1/P2: a run is still alive but holding its reply open. Publishes a
+ * `run_held` event (server clock), keeps the authoritative run in activeLogicalRuns
+ * untouched (R3), and arms/refreshes the 45s upstream-stall watchdog (P2).
+ *
+ * Repeated held fragments for the SAME run bump `seq` and re-arm the watchdog —
+ * this is the `continued` semantics from the contract, folded into one event so
+ * there is a single message type driving the client timer.
+ */
+export function broadcastRunHeld(
+  chatJid: string,
+  runId: string,
+  reason: HeldReason,
+  pendingBgTasks?: number,
+): void {
+  const baseJid = stripRuntimeJidSuffix(chatJid);
+  const jid = normalizeRuntimeJid(chatJid);
+  const active = activeLogicalRuns.get(jid);
+  // R4 / E_RUN_UNKNOWN: never create a ghost held state for a run we don't own.
+  if (active?.runId !== runId) return;
+  const allowedUserIds = getGroupAllowedUserIds(baseJid);
+
+  const previous = heldRuns.get(jid);
+  const seq = previous?.runId === runId ? previous.seq + 1 : 1;
+  if (previous?.timer) clearTimeout(previous.timer);
+
+  const heldAt = Date.now();
+  const held: HeldRunState = {
+    runId,
+    reason,
+    heldAt,
+    seq,
+    ...(pendingBgTasks !== undefined ? { pendingBgTasks } : {}),
+    timer: null,
+  };
+  heldRuns.set(jid, held);
+
+  safeBroadcast(
+    {
+      type: 'run_held',
+      chatJid: jid,
+      runId,
+      heldAt: new Date(heldAt).toISOString(),
+      reason,
+      ...(pendingBgTasks !== undefined ? { pendingBgTasks } : {}),
+    },
+    isHostGroupJid(baseJid),
+    allowedUserIds,
+  );
+
+  armHeldStallWatchdog(jid, runId, held);
+}
+
+/**
+ * docs/132 P1: an actual continuation fragment arrived for a held run. Bumps
+ * the held sequence and pushes `run_continued` with a SERVER timestamp. The
+ * client resets its "waiting" text from this event, never from a local clock
+ * that WS churn would zero out (E_WS_RECONNECT / R6).
+ */
+export function broadcastRunContinued(
+  chatJid: string,
+  runId: string,
+  sourceKind?: string,
+): void {
+  const baseJid = stripRuntimeJidSuffix(chatJid);
+  const jid = normalizeRuntimeJid(chatJid);
+  const active = activeLogicalRuns.get(jid);
+  if (active?.runId !== runId) return;
+  const held = heldRuns.get(jid);
+  if (!held || held.runId !== runId) return;
+  const allowedUserIds = getGroupAllowedUserIds(baseJid);
+
+  const continuedAt = Date.now();
+  held.seq += 1;
+  held.heldAt = continuedAt;
+  if (held.timer) clearTimeout(held.timer);
+  armHeldStallWatchdog(jid, runId, held);
+
+  safeBroadcast(
+    {
+      type: 'run_continued',
+      chatJid: jid,
+      runId,
+      continuedAt: new Date(continuedAt).toISOString(),
+      seq: held.seq,
+      ...(sourceKind ? { sourceKind } : {}),
+    },
+    isHostGroupJid(baseJid),
+    allowedUserIds,
+  );
+}
+
+/**
+ * docs/132 P2: re-arm the stall watchdog from the SERVER's heldAt. The callback
+ * re-checks (a) the held projection still names this run and (b) the run is
+ * still authoritative, then hands off to the engine's onHeldStall callback for
+ * DB rewrite + queue release. Broadcast failure-safe: timeout runs without ALS
+ * context, so it is wrapped in runForEachTenant (safeBroadcast is fail-closed).
+ */
+function armHeldStallWatchdog(jid: string, runId: string, held: HeldRunState): void {
+  if (held.timer) clearTimeout(held.timer);
+  held.timer = setTimeout(() => {
+    runForEachTenant('held-stall-watchdog', () => {
+      const current = heldRuns.get(jid);
+      if (!current || current.runId !== runId) return;
+      // A newer attempt superseded this one — never finalize the wrong run.
+      if (activeLogicalRuns.get(jid)?.runId !== runId) {
+        clearHeldRun(jid, runId);
+        return;
+      }
+      const deps = getWebDeps();
+      const finalized = deps?.onHeldStall?.(jid, runId) === true;
+      if (!finalized) {
+        // No engine handler (e.g. test fixture): at minimum drop the ghost held
+        // projection so the client never shows an endless "continuing" spinner.
+        clearHeldRun(jid, runId);
+      }
+    });
+  }, HELD_STALL_MS);
+  held.timer.unref?.();
 }
 
 export function broadcastDockerPullLog(line: string): void {

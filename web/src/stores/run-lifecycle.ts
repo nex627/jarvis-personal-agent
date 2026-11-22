@@ -1,8 +1,19 @@
+/** docs/132 P1: server-owned held sub-state carried by run_held/snapshot. */
+export interface ClientHeldState {
+  reason: 'bg_tasks' | 'truncated';
+  /** SERVER clock (ISO) — never overwritten on WS reconnect (E_WS_RECONNECT). */
+  heldSince: string;
+  seq: number;
+  pendingBgTasks?: number;
+}
+
 export interface ClientActiveRun {
   chatJid: string;
   runId: string;
   startedAt: string;
   phase: 'preparing' | 'running';
+  /** Present only while the run is holding its reply open; child of running. */
+  held?: ClientHeldState;
 }
 
 export type ClientActiveRuns = Record<string, ClientActiveRun>;
@@ -39,20 +50,57 @@ export function applyRunFinished(
   return { runs, applied: true };
 }
 
+/** Wire shape of a snapshot run: held carries the server's `heldAt` field. */
+export interface SnapshotRun {
+  chatJid: string;
+  runId: string;
+  startedAt: string;
+  phase: 'preparing' | 'running';
+  held?: {
+    reason: ClientHeldState['reason'];
+    heldAt: string;
+    seq: number;
+    pendingBgTasks?: number;
+  };
+}
+
 /** Reconnect snapshots are authoritative for server-owned query attempts. */
 export function runsFromAuthoritativeSnapshot(
-  runs: ClientActiveRun[],
+  runs: SnapshotRun[],
 ): ClientActiveRuns {
   return Object.fromEntries(
     runs
       .filter(
-        (run): run is ClientActiveRun =>
+        (run): run is SnapshotRun =>
           typeof run?.chatJid === 'string' &&
           run.chatJid.length > 0 &&
           typeof run.runId === 'string' &&
           run.runId.length > 0,
       )
-      .map((run) => [run.chatJid, run]),
+      // docs/132 P1: map the wire field `heldAt` → client field `heldSince`.
+      // The timestamp comes from the server snapshot, so WS reconnect cannot
+      // zero the held clock (E_WS_RECONNECT / R6).
+      .map((run): [string, ClientActiveRun] => {
+        const wireHeld = run.held;
+        const held: ClientHeldState | undefined = wireHeld?.heldAt
+          ? {
+              reason: wireHeld.reason,
+              heldSince: wireHeld.heldAt,
+              seq: wireHeld.seq,
+              ...(wireHeld.pendingBgTasks !== undefined
+                ? { pendingBgTasks: wireHeld.pendingBgTasks }
+                : {}),
+            }
+          : undefined;
+        const clientRun: ClientActiveRun = {
+          chatJid: run.chatJid,
+          runId: run.runId,
+          startedAt: run.startedAt,
+          phase: run.phase,
+          ...(held ? { held } : {}),
+        };
+        return [run.chatJid, clientRun];
+      }),
   );
 }
 

@@ -87,9 +87,35 @@ export function AppLayout() {
       }
       useChatStore.getState().handleRunStarted(data.chatJid, data.runId);
     });
+    // docs/132 P1: held / continued are child states of the active run — the
+    // store handlers are runId-fenced and never create a run (E_RUN_UNKNOWN).
+    const unsubHeld = wsManager.on('run_held', (data: any) => {
+      if (!data.chatJid || !data.runId || !data.heldAt || !data.reason) return;
+      useChatStore
+        .getState()
+        .handleRunHeld(
+          data.chatJid,
+          data.runId,
+          data.reason,
+          data.heldAt,
+          data.pendingBgTasks,
+        );
+    });
+    const unsubContinued = wsManager.on('run_continued', (data: any) => {
+      if (!data.chatJid || !data.runId || !data.continuedAt) return;
+      useChatStore
+        .getState()
+        .handleRunContinued(data.chatJid, data.runId, data.continuedAt);
+    });
     const unsubFinished = wsManager.on('run_finished', (data: any) => {
       if (!data.chatJid || !data.runId) return;
-      useChatStore.getState().handleRunFinished(data.chatJid, data.runId);
+      if (data.reason === 'upstream_stalled') {
+        useChatStore
+          .getState()
+          .handleRunInterrupted(data.chatJid, data.runId, data.reason);
+      } else {
+        useChatStore.getState().handleRunFinished(data.chatJid, data.runId);
+      }
       // 防御（2026-11-05 修 D1）：正常运行结束由服务端补发 `runner_state:idle` 来清转圈，
       // 但那条一旦漏收，行内转圈就会永久留着。这里在「该会话已无活跃运行」时兜底清掉。
       // 有排队/下一轮时 `run_started` 会立刻把它设回 running，不会误清。
@@ -145,6 +171,8 @@ export function AppLayout() {
     return () => {
       unsubRunner();
       unsubStarted();
+      unsubHeld();
+      unsubContinued();
       unsubFinished();
       unsubSnapshot();
       unsubConnected();

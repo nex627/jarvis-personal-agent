@@ -963,13 +963,30 @@ export interface ActiveRunSnapshot {
   // never receive a matching run_finished terminal. Queued chats travel in
   // `queuedChatJids` on the snapshot message instead.
   phase: 'preparing' | 'running';
+  /**
+   * docs/132 P1: server-owned held sub-state. Reconnect snapshots carry it so
+   * the client can keep counting from the SERVER's heldAt instead of a local
+   * timestamp that WS churn resets (the 14:33 empty-spinner bug). Absent means
+   * the run is not held; `held` remains a child of `running`, never a terminal.
+   */
+  held?: {
+    reason: HeldReason;
+    heldAt: string;
+    seq: number;
+    pendingBgTasks?: number;
+  };
 }
+
+/** docs/132 P1: why a run is temporarily holding its reply open. */
+export type HeldReason = 'bg_tasks' | 'truncated';
 
 export type RunFinishReason =
   | 'completed'
   | 'released'
   | 'runner_exit'
-  | 'stopped';
+  | 'stopped'
+  /** docs/132 P2: held run produced no continuation within the watchdog window. */
+  | 'upstream_stalled';
 
 // WebSocket message types
 export type WsMessageOut =
@@ -1041,6 +1058,24 @@ export type WsMessageOut =
       runId: string;
       finishedAt: string;
       reason: RunFinishReason;
+    }
+  | {
+      /** docs/132 P1: run is alive but holding its reply (truncation/bg tasks). */
+      type: 'run_held';
+      chatJid: string;
+      runId: string;
+      heldAt: string;
+      reason: HeldReason;
+      pendingBgTasks?: number;
+    }
+  | {
+      /** docs/132 P1: same run produced another held fragment; reset the client timer. */
+      type: 'run_continued';
+      chatJid: string;
+      runId: string;
+      continuedAt: string;
+      seq: number;
+      sourceKind?: string;
     }
   | {
       type: 'active_run_snapshot';

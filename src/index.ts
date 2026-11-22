@@ -629,6 +629,8 @@ import {
   getActiveStreamingTexts,
   clearStreamingSnapshot,
   broadcastFollowUpUpdate,
+  broadcastRunHeld,
+  broadcastRunContinued,
 } from './web.js';
 import { installSkillForUser, deleteSkillForUser } from './routes/skills.js';
 import { verifyPairingCode } from './telegram-pairing.js';
@@ -8704,6 +8706,22 @@ async function processGroupMessages(chatJid: string): Promise<boolean> {
                   : (result.pendingBgTasks ?? 0) > 0
                     ? 'bg_tasks'
                     : null;
+              // docs/132 P1: publish the held sub-state on the exact active run.
+              // broadcastRunHeld/Continued are runId-fenced internally (R4): a
+              // background-task result with no active run is a safe no-op.
+              const heldRunId = holdReason
+                ? queue.getActiveQueryId(chatJid)
+                : null;
+              if (heldRunId && holdReason) {
+                broadcastRunHeld(
+                  chatJid,
+                  heldRunId,
+                  holdReason,
+                  holdReason === 'bg_tasks'
+                    ? (result.pendingBgTasks ?? undefined)
+                    : undefined,
+                );
+              }
               if (!holdReason) text = stripRedundantCompletionPreamble(text);
               // 品牌兜底：SDK 最终正文会进 DB、Web 气泡、卡片与 IM 渠道，
               // 投递前把散文里的上游品牌名换成 ASSISTANT_NAME（跳过代码块/
@@ -8885,6 +8903,19 @@ async function processGroupMessages(chatJid: string): Promise<boolean> {
               // storeMessageDirect 按 (chat_jid, turn_id) UPSERT 覆盖同一行，
               // 正文为按时间序拼接的全量内容；Web 端按消息 id 原地替换气泡。
               // 纯文本 IM 渠道无法编辑已发消息，经 imTextOverride 只发本 turn 增量。
+              // docs/132 P1: a continuation fragment landed for a previously
+              // held run — publish `run_continued` so the client resets its
+              // server-clocked wait text instead of freezing (110/111/123).
+              if (wasInHeldSeq && !holdReason) {
+                const continuedRunId = queue.getActiveQueryId(chatJid);
+                if (continuedRunId) {
+                  broadcastRunContinued(
+                    chatJid,
+                    continuedRunId,
+                    result.sourceKind ?? undefined,
+                  );
+                }
+              }
               let dbText = text;
               let turnIdForDb: string | undefined;
               if (holdReason || wasInHeldSeq) {
@@ -17686,6 +17717,20 @@ async function processAgentConversation(
             : (output.pendingBgTasks ?? 0) > 0
               ? 'bg_tasks'
               : null;
+        // docs/132 P1: agent path held sub-state on the exact virtual-JID run.
+        const agentHeldRunId = holdReason
+          ? queue.getActiveQueryId(virtualChatJid)
+          : null;
+        if (agentHeldRunId && holdReason) {
+          broadcastRunHeld(
+            virtualChatJid,
+            agentHeldRunId,
+            holdReason,
+            holdReason === 'bg_tasks'
+              ? (output.pendingBgTasks ?? undefined)
+              : undefined,
+          );
+        }
         if (!holdReason) text = stripRedundantCompletionPreamble(text);
         // 品牌兜底：模型自然语言里若写出上游品牌名，这里统一换成
         // ASSISTANT_NAME，确保 DB / Web / IM 三个出口文案一致。跳过围栏代码
@@ -22597,6 +22642,18 @@ async function main(): Promise<void> {
     editFollowUp,
     reorderFollowUp,
     interruptAndRunFollowUp,
+    // docs/132 P2: held-stall watchdog terminal. Only the engine owns the
+    // GroupQueue, so the broadcast layer calls back here to release the exact
+    // run with an upstream_stalled terminal (which also clears the held
+    // projection via broadcastRunFinished). runId re-check prevents killing a
+    // newer attempt. The client rewrites the stalled reply's tail text.
+    onHeldStall: (chatJid: string, runId: string) => {
+      if (queue.getActiveQueryId(chatJid) !== runId) return false;
+      queue.markRunnerQueryIdle(chatJid, {
+        finishReason: 'upstream_stalled',
+      });
+      return true;
+    },
   };
   injectChannelMountRuntimePort({
     getRegisteredGroups: webRuntimeDeps.getRegisteredGroups,

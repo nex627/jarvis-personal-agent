@@ -274,6 +274,14 @@ export interface WebDeps {
     agentId: string,
     name: string,
   ) => void;
+  /**
+   * docs/132 P2: invoked by the held-stall watchdog when a held run produced no
+   * continuation within HELD_STALL_MS. The engine owns DB row rewriting and
+   * queue release because only it knows the held turn's msgId/turnId. The
+   * callback must be idempotent and must re-check runId before touching state.
+   * Return true when it actually finalized the run.
+   */
+  onHeldStall?: (chatJid: string, runId: string) => boolean;
 }
 
 export type Variables = {

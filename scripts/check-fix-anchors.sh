@@ -28,6 +28,11 @@ SRC_ANCHORS=(
   "117-steer-abort-watchdog|container/agent-runner/src/steer-abort-watchdog.ts|__FILE__"
   "129-continuesAfterCompaction|container/agent-runner/src/index.ts|continuesAfterCompaction"
   "129-mayContinueAfterSuspectTruncation|container/agent-runner/src/index.ts|mayContinueAfterSuspectTruncation"
+  "132-run_held|src/types.ts|run_held"
+  "132-run_held-broadcast|src/web.ts|broadcastRunHeld"
+  "132-upstream_stalled|src/group-queue.ts|upstream_stalled"
+  "132-heldSince|web/src/stores/run-lifecycle.ts|heldSince"
+  "132-onHeldStall|src/web-context.ts|onHeldStall"
 )
 DIST_ANCHORS=(
   "117-steer_abort_timeout|/app/container/agent-runner/dist/|steer_abort_timeout"
@@ -37,6 +42,9 @@ DIST_ANCHORS=(
   "129-continuesAfterCompaction|/app/container/agent-runner/dist/|continuesAfterCompaction"
   "129-mayContinueAfterSuspectTruncation|/app/container/agent-runner/dist/|mayContinueAfterSuspectTruncation"
   "110-compact_partial(engine)|/app/dist/|compact_partial"
+  "132-run_held(engine)|/app/dist/|run_held"
+  "132-upstream_stalled(engine)|/app/dist/|upstream_stalled"
+  "132-heldSince(web)|/app/web/dist/assets/|heldSince"
 )
 
 fail=0
@@ -73,8 +81,12 @@ check_container() {
       echo "RUNNER|$kw|$n"
     done
     test -f /app/container/agent-runner/dist/steer-abort-watchdog.js && echo "FILE|watchdog|1" || echo "FILE|watchdog|0"
-    n=$(grep -l "compact_partial" /app/dist/*.js 2>/dev/null | wc -l)
-    echo "ENGINE|compact_partial|$n"
+    for kw in compact_partial run_held upstream_stalled; do
+      n=$(grep -l "$kw" /app/dist/*.js 2>/dev/null | wc -l)
+      echo "ENGINE|$kw|$n"
+    done
+    n=$(grep -l "heldSince" /app/web/dist/assets/*.js 2>/dev/null | wc -l)
+    echo "WEB|heldSince|$n"
   ' 2>/dev/null)
   if [ -z "$out" ]; then
     echo "  ❌ 无法读取容器 $container（是否运行？）"; fail=1; return
@@ -98,6 +110,12 @@ check_test() {
         echo \"RUNNER|\$kw|\$n\"
       done
       test -f /app/container/agent-runner/dist/steer-abort-watchdog.js && echo \"FILE|watchdog|1\" || echo \"FILE|watchdog|0\"
+      for kw in compact_partial run_held upstream_stalled; do
+        n=\$(grep -l \"\$kw\" /app/dist/*.js 2>/dev/null | wc -l)
+        echo \"ENGINE|\$kw|\$n\"
+      done
+      n=\$(grep -l \"heldSince\" /app/web/dist/assets/*.js 2>/dev/null | wc -l)
+      echo \"WEB|heldSince|\$n\"
     '" 2>/dev/null)
   if [ -z "$out" ]; then
     echo "  ❌ 无法读取测试服容器（ssh/docker 是否可用？）"; fail=1; return

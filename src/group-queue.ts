@@ -118,7 +118,9 @@ export type QueryFinishReason =
   | 'completed'
   | 'released'
   | 'runner_exit'
-  | 'stopped';
+  | 'stopped'
+  /** docs/132 P2: held run stalled past the watchdog; force a terminal. */
+  | 'upstream_stalled';
 
 const MAX_RETRIES = 5;
 const BASE_RETRY_MS = 5000;
@@ -1220,7 +1222,7 @@ export class GroupQueue {
 
   markRunnerQueryIdle(
     groupJid: string,
-    options?: { preserveIpcDebt?: boolean },
+    options?: { preserveIpcDebt?: boolean; finishReason?: QueryFinishReason },
   ): void {
     const state = this.resolveActiveState(groupJid);
     if (!state?.active || !state.queryInFlight) return;
@@ -1251,7 +1253,11 @@ export class GroupQueue {
     // Publish the terminal event before the legacy idle callback. The callback
     // may synchronously reserve/announce the next queued query; ordering the
     // old terminal first prevents a late idle from clearing that new run.
-    this.announceQueryFinish(groupJid, completedQueryId, 'completed');
+    this.announceQueryFinish(
+      groupJid,
+      completedQueryId,
+      options?.finishReason ?? 'completed',
+    );
     try {
       this.onQueryIdleFn?.(groupJid, completedQueryId);
     } catch (err) {

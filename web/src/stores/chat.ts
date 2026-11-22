@@ -39,6 +39,7 @@ import {
   shouldDiscardStreamForAuthoritativeRun,
   waitKeysForQueuedChats,
   type ClientActiveRuns,
+  type ClientHeldState,
 } from './run-lifecycle';
 import { extractErrorMessage } from '../utils/error';
 
@@ -215,6 +216,13 @@ export interface ActiveRunSnapshotData {
   runId: string;
   startedAt: string;
   phase: 'preparing' | 'running';
+  /** docs/132 P1: server-owned held sub-state from the reconnect snapshot. */
+  held?: {
+    reason: 'bg_tasks' | 'truncated';
+    heldAt: string;
+    seq: number;
+    pendingBgTasks?: number;
+  };
 }
 
 export interface StreamingState {
@@ -578,6 +586,22 @@ interface ChatState {
   handleRunnerState: (chatJid: string, state: string) => void;
   handleRunStarted: (chatJid: string, runId?: string | null) => void;
   handleRunFinished: (chatJid: string, runId: string) => void;
+  /** docs/132 P1: run is alive but holding; server-clocked sub-state. */
+  handleRunHeld: (
+    chatJid: string,
+    runId: string,
+    reason: 'bg_tasks' | 'truncated',
+    heldAt: string,
+    pendingBgTasks?: number,
+  ) => void;
+  /** docs/132 P1: continuation fragment landed; reset held clock. */
+  handleRunContinued: (chatJid: string, runId: string, continuedAt: string) => void;
+  /** docs/132 P2: terminal from upstream-stall watchdog. */
+  handleRunInterrupted: (
+    chatJid: string,
+    runId: string,
+    reason: string,
+  ) => void;
   handleActiveRunSnapshot: (
     runs: ActiveRunSnapshotData[],
     queuedChatJids?: string[],
@@ -4550,6 +4574,80 @@ export const useChatStore = create<ChatState>((set, get) => ({
         pendingThinkingDuration: nextPendingThinkingDuration,
       };
     });
+  },
+
+  // docs/132 P1: held is a CHILD of the active run — never create a run here.
+  // E_RUN_UNKNOWN: an event for a run we don't own is dropped (no ghost spinner).
+  handleRunHeld: (chatJid, runId, reason, heldAt, pendingBgTasks) => {
+    if (!shouldApplyRunScopedPayload(get().activeRuns, chatJid, runId)) return;
+    set((s) => {
+      const current = s.activeRuns[chatJid];
+      if (!current) return s;
+      const prevHeld = current.held;
+      const seq = prevHeld && Date.parse(prevHeld.heldSince) <= Date.parse(heldAt)
+        ? prevHeld.seq + 1
+        : 1;
+      const held: ClientHeldState = {
+        reason,
+        heldSince: heldAt,
+        seq,
+        ...(pendingBgTasks !== undefined ? { pendingBgTasks } : {}),
+      };
+      return { activeRuns: { ...s.activeRuns, [chatJid]: { ...current, held } } };
+    });
+  },
+
+  // docs/132 P1: reset the held clock from the SERVER timestamp on each
+  // continuation. Late/out-of-order events (older heldAt) are ignored (E_EVENT_LATE).
+  handleRunContinued: (chatJid, runId, continuedAt) => {
+    if (!shouldApplyRunScopedPayload(get().activeRuns, chatJid, runId)) return;
+    set((s) => {
+      const current = s.activeRuns[chatJid];
+      if (!current?.held) return s;
+      if (Date.parse(current.held.heldSince) >= Date.parse(continuedAt)) return s;
+      return {
+        activeRuns: {
+          ...s.activeRuns,
+          [chatJid]: {
+            ...current,
+            held: { ...current.held, heldSince: continuedAt, seq: current.held.seq + 1 },
+          },
+        },
+      };
+    });
+  },
+
+  // docs/132 P2: upstream-stall terminal. Delegate to the same teardown as a
+  // normal finish so activeRuns/waiting/streaming are cleared by one code path.
+  handleRunInterrupted: (chatJid, runId, reason) => {
+    if (!shouldApplyRunScopedPayload(get().activeRuns, chatJid, runId)) return;
+    // docs/132 P2: rewrite the stalled reply's tail text in the local projection
+    // (契约 §三 允许前端 UI 根据 interrupted 决定文案). The engine has already
+    // released the queue; only the visible "压缩中/续写中" notice needs replacing.
+    if (reason === 'upstream_stalled') {
+      const baseJid = chatJid.includes('#agent:')
+        ? chatJid.slice(0, chatJid.indexOf('#agent:'))
+        : chatJid;
+      set((s) => {
+        const list = s.messages[baseJid];
+        if (!list?.length) return s;
+        const idx = [...list.keys()]
+          .reverse()
+          .find((i) => list[i].is_from_me && list[i].sender !== '__system__');
+        if (idx === undefined) return s;
+        const msg = list[idx];
+        const rewritten = msg.content.replace(
+          /(?:⚠️\s*)?(?:上下文压缩中[^\n]*|回复在生成中被上游截断[^\n]*|正在自动续写[^\n]*)/g,
+          '⚠️ 上游断流，已停止，可重发',
+        );
+        if (rewritten === msg.content) return s;
+        const next = [...list];
+        next[idx] = { ...msg, content: rewritten };
+        return { messages: { ...s.messages, [baseJid]: next } };
+      });
+    }
+    // Teardown is identical to a normal finish so there is one clearing path.
+    get().handleRunFinished(chatJid, runId);
   },
 
   handleActiveRunSnapshot: (runs, queuedChatJids = []) => {

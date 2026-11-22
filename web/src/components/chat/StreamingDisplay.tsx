@@ -862,26 +862,44 @@ export function StreamingDisplay({
   // docs/118：压缩续写期间回合仍然开着，但可能几分钟没有任何可见输出，界面只剩
   // 一个空 spinner，用户会以为又卡死。这里只把文案换成带时长的压缩提示；
   // 不改 waiting / activeRuns / 孤立回收阈值，也不动 WS 契约。
+  //
+  // docs/132 P1：当服务端通过 run_held / active_run_snapshot 提供了 held 子状态时，
+  // 计时改以服务端的 heldSince 为准（E_WS_RECONNECT：WS 重连/本地 waiting 抖动
+  // 都不重置它，这正是 14:33 那次空转的根因）。没有 held 状态时（旧服务端或普通
+  // 慢回复）保留原本地计时作为兼容兜底。
+  const heldState = useChatStore((s) => s.activeRuns[runtimeJid]?.held);
   const [quietSeconds, setQuietSeconds] = useState(0);
+  const [heldSeconds, setHeldSeconds] = useState(0);
   useEffect(() => {
     if (!isWaiting) {
       setQuietSeconds(0);
+      setHeldSeconds(0);
       return;
     }
-    const tick = () =>
+    const tick = () => {
       setQuietSeconds(
         Math.max(
           0,
           Math.floor((Date.now() - lastStreamActivityRef.current) / 1000),
         ),
       );
+      if (heldState) {
+        const since = Date.parse(heldState.heldSince);
+        if (Number.isFinite(since)) {
+          setHeldSeconds(Math.max(0, Math.floor((Date.now() - since) / 1000)));
+        }
+      } else {
+        setHeldSeconds(0);
+      }
+    };
     tick();
     const interval = window.setInterval(tick, 1000);
     return () => window.clearInterval(interval);
-  }, [isWaiting, runtimeJid]);
+  }, [isWaiting, runtimeJid, heldState?.heldSince]);
+  const effectiveSeconds = heldState ? heldSeconds : quietSeconds;
   const quietLabel =
-    quietSeconds >= COMPACTING_HINT_AFTER_S
-      ? `上下文压缩中，稍后继续 · 已等待 ${quietSeconds}s`
+    effectiveSeconds >= COMPACTING_HINT_AFTER_S
+      ? `上下文压缩中，稍后继续 · 已等待 ${effectiveSeconds}s`
       : '正在准备回复…';
 
   useEffect(() => {
@@ -1125,7 +1143,7 @@ export function StreamingDisplay({
                   {quietLabel}
                 </span>
               </div>
-              {quietSeconds >= STUCK_HINT_AFTER_S && (
+              {effectiveSeconds >= STUCK_HINT_AFTER_S && (
                 <p className="mt-2 text-xs text-muted-foreground/80">
                   长时间没有输出，可以点停止后重发。
                 </p>

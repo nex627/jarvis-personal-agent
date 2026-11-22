@@ -163,8 +163,18 @@ export function MessageList({
   const serverRunActive = useChatStore((s) =>
     activeRunKey ? Boolean(s.activeRuns[activeRunKey]) : false,
   );
+  // docs/132 P1：首选服务端 run_held/snapshot 带来的 heldSince（服务端时钟，
+  // WS 重连不归零）。HELD_NOTICE_PATTERN 文本判定降级为旧服务端兜底（R2）。
+  const serverHeldSince = useChatStore((s) => {
+    const held = activeRunKey ? s.activeRuns[activeRunKey]?.held : undefined;
+    if (!held) return null;
+    const since = Date.parse(held.heldSince);
+    return Number.isFinite(since) ? since : null;
+  });
   const heldTailSince = useMemo(() => {
     if (!serverRunActive) return null;
+    if (serverHeldSince !== null) return serverHeldSince;
+    // 旧服务端兜底：正文文本提示 + activeRuns 闸门（docs/121/123）。
     if (!lastReplyIsHeldPartial(messages)) return null;
     for (let i = messages.length - 1; i >= 0; i -= 1) {
       const message = messages[i];
@@ -173,7 +183,7 @@ export function MessageList({
       return Number.isFinite(startedAt) ? startedAt : Date.now();
     }
     return Date.now();
-  }, [messages, serverRunActive]);
+  }, [messages, serverRunActive, serverHeldSince]);
   const thinkingCache = useChatStore((s) => s.thinkingCache ?? {});
   const thinkingDurationCache = useChatStore(
     (s) => s.thinkingDurationCache ?? {},
