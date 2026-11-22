@@ -35,6 +35,7 @@ function toastWriteResult(
   toast.warning(w.join('；'), { duration: 8000 });
 }
 import {
+  ChevronRight,
   Plus,
   Pencil,
   Trash2,
@@ -45,9 +46,7 @@ import {
   Receipt,
   X,
   HandCoins,
-  LayoutDashboard,
   ShoppingCart,
-  Warehouse,
   Wallet,
   Download,
   Upload,
@@ -57,7 +56,6 @@ import {
   RefreshCw,
   ArrowRightLeft,
   MoreHorizontal,
-  Factory,
   PackageCheck,
   ClipboardList,
   Truck,
@@ -68,10 +66,7 @@ import {
 import { api } from '../api/client';
 import { useUiStyle } from '../hooks/useUiStyle';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import {
-  NeoModuleNav,
-  NeoContentFrame,
-} from '../components/common/NeoModuleNav';
+import { NeoContentFrame } from '../components/common/NeoModuleNav';
 import { downloadFromUrl } from '../utils/download';
 // 报价单抬头（示例数据）与外贸订单中心的报价单 / PI 打印共用同一份常量与样式
 import {
@@ -491,125 +486,6 @@ function PoolActions({
   );
 }
 
-/** 经典版左侧导航分组：与 Neo 版 rail 的分组口径保持一致（总览单列，其余五组）。 */
-const ERP_SIDE_NAV: Array<{
-  key: string;
-  label: string;
-  items: Array<{ key: string; label: string; icon: typeof LayoutDashboard }>;
-}> = [
-  {
-    key: 'basic',
-    label: '基础资料',
-    items: [
-      { key: 'partners', label: '供应商', icon: Users },
-      { key: 'products', label: '产品', icon: Package },
-      { key: 'prices', label: '供应商价格', icon: Coins },
-    ],
-  },
-  {
-    key: 'purchases',
-    label: '采购',
-    items: [{ key: 'purchases', label: '采购订单', icon: ShoppingCart }],
-  },
-  {
-    // 2026-11-05 演示脚本 B 方案：排产单来自 Odoo mrp.production。
-    // 单列一组而不是塞进「采购」：排产是生产计划，采购是它的下游动作，
-    // 合并会让「谁该催谁」在侧栏里就分不清。
-    key: 'production',
-    label: '生产',
-    items: [{ key: 'manufacturing', label: '排产单', icon: Factory }],
-  },
-  {
-    // 分组名不能也叫「库存」：这一组只有一个子项，经典版侧栏会连着显示
-    // 「库存 / 库存」两行，看着像重复项。分组叫「仓储」即可（Neo 版走
-    // erpGroups + erpTools，不受此处影响）。
-    key: 'stock',
-    label: '仓储',
-    items: [
-      { key: 'stock', label: '库存', icon: Warehouse },
-      // 入库单据视角：库存是「还剩多少」，入库单是「哪批货到没到」，催单看后者
-      { key: 'pickings', label: '入库单', icon: PackageCheck },
-    ],
-  },
-  {
-    key: 'finance',
-    label: '财务',
-    items: [
-      { key: 'invoices', label: '发票', icon: Receipt },
-      { key: 'payments', label: '收付款', icon: Wallet },
-    ],
-  },
-];
-
-/** 经典版侧栏导航项：受控按钮，样式与页面其余卡片一致。 */
-function ErpSideNavButton({
-  active,
-  icon: Icon,
-  label,
-  onClick,
-}: {
-  active: boolean;
-  icon: typeof LayoutDashboard;
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-current={active ? 'page' : undefined}
-      className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors ${
-        active
-          ? 'bg-primary/10 font-medium text-primary'
-          : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-      }`}
-    >
-      <Icon className="size-4 shrink-0" />
-      <span className="truncate">{label}</span>
-    </button>
-  );
-}
-
-/** 经典版左侧分组导航栏（窄屏折叠为横向滚动条） */
-function ErpSideNav({
-  tab,
-  onChange,
-}: {
-  tab: string;
-  onChange: (key: string) => void;
-}) {
-  return (
-    <nav
-      aria-label="ERP 业务分类"
-      className="w-full shrink-0 rounded-xl border border-border bg-card p-2 lg:sticky lg:top-4 lg:w-52"
-    >
-      <ErpSideNavButton
-        active={tab === 'dashboard'}
-        icon={LayoutDashboard}
-        label="总览"
-        onClick={() => onChange('dashboard')}
-      />
-      {ERP_SIDE_NAV.map((group) => (
-        <div key={group.key} className="mt-2 border-t border-border/60 pt-1.5">
-          <div className="px-2.5 pb-1 pt-1 text-[11px] font-medium text-muted-foreground">
-            {group.label}
-          </div>
-          <div className="space-y-0.5">
-            {group.items.map((item) => (
-              <ErpSideNavButton
-                key={item.key}
-                active={tab === item.key}
-                icon={item.icon}
-                label={item.label}
-                onClick={() => onChange(item.key)}
-              />
-            ))}
-          </div>
-        </div>
-      ))}
-    </nav>
-  );
-}
 
 /** tab ←→ 独立 URL 的映射（对应悬浮栏的六个标签） */
 const ERP_TAB_PATH: Record<string, string> = {
@@ -619,6 +495,9 @@ const ERP_TAB_PATH: Record<string, string> = {
   purchases: '/erp/purchases',
   stock: '/erp/stock',
   manufacturing: '/erp/manufacturing',
+  // 【docs/143】这两个不进悬浮栏（原型归财务板块），由总览页的「财务单据」入口进来
+  invoices: '/erp/invoices',
+  payments: '/erp/payments',
 };
 
 export function ErpPage() {
@@ -650,8 +529,14 @@ export function ErpPage() {
       return;
     }
     const target = ERP_TAB_PATH[tab];
-    // 采购的三个视图共用 purchases 标签，子路径由页面内切换按钮自己导航，这里不覆盖
-    if (tab === 'purchases' && pathname.startsWith('/erp/purchases')) return;
+    // 采购 / 产品 / 库存都有页内子视图，共用同一个标签；
+    // 子路径由页面内的视图条自己导航，这里不能覆盖回父路径（否则点进去就弹回来）
+    if (
+      (tab === 'purchases' && pathname.startsWith('/erp/purchases')) ||
+      (tab === 'products' && pathname.startsWith('/erp/products')) ||
+      (tab === 'stock' && pathname.startsWith('/erp/stock'))
+    )
+      return;
     if (target && target !== pathname) navigate(target, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
@@ -676,31 +561,9 @@ export function ErpPage() {
     )
       setTab(requestedTab);
   }, [uiStyle, requestedTab]);
-  const erpGroups = [
-    { key: 'dashboard', label: '总览', tabs: ['dashboard'] },
-    {
-      key: 'basic',
-      label: '基础资料',
-      tabs: ['partners', 'products', 'prices'],
-    },
-    { key: 'purchases', label: '采购', tabs: ['purchases'] },
-    { key: 'production', label: '生产', tabs: ['manufacturing'] },
-    { key: 'stock', label: '仓储', tabs: ['stock', 'pickings'] },
-    { key: 'finance', label: '财务', tabs: ['invoices', 'payments'] },
-  ];
-  const activeErpGroup = erpGroups.find((g) => g.tabs.includes(tab))!;
-  const erpTools = [
-    { key: 'dashboard', label: 'ERP总览', icon: LayoutDashboard },
-    { key: 'partners', label: '供应商', icon: Users },
-    { key: 'products', label: '产品管理', icon: Package },
-    { key: 'prices', label: '供应商价格', icon: Coins },
-    { key: 'purchases', label: '采购管理', icon: ShoppingCart },
-    { key: 'manufacturing', label: '排产单', icon: Factory },
-    { key: 'stock', label: '库存管理', icon: Warehouse },
-    { key: 'pickings', label: '入库单', icon: PackageCheck },
-    { key: 'invoices', label: '发票管理', icon: Receipt },
-    { key: 'payments', label: '收付款管理', icon: Wallet },
-  ];
+  // 【docs/143】页内子视图：靠 URL 判断，不用额外 state（刷新/直链都能落到正确视图）
+  const productView = pathname === '/erp/products/prices' ? 'prices' : 'products';
+  const stockView = pathname === '/erp/stock/pickings' ? 'pickings' : 'stock';
   const [partners, setPartners] = useState<Partner[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
 
@@ -733,131 +596,100 @@ export function ErpPage() {
       data-neo-phase2={uiStyle === 'neo' ? 'erp' : undefined}
       className="p-4 space-y-4"
     >
-      {/* 标题已上移到悬浮栏（板块名「采购与库存」+ 六个页签），此处不再放 h1；
-          页内左侧导航暂时保留 —— 它还有「供应商价格 / 入库单 / 发票 / 收付款」四个
-          悬浮栏没有的入口，见 docs/138 的待收敛项。 */}
-      <Tabs
-        value={tab}
-        onValueChange={setTab}
-        className={uiStyle === 'neo' ? 'nb-erp-shell' : undefined}
-      >
-        {/* 左右分栏不能写在 Tabs 根节点上：tabs.tsx 的根自带 data-horizontal:flex-col，
-            与 lg:flex-row 同为 (0,1,0) 权重、编译后位置更靠后，会把 lg:flex-row 压掉，
-            经典版就会变成导航与内容竖排堆叠。套一层普通 div 后才正常生效。 */}
-        <div
-          className={
-            uiStyle === 'neo'
-              ? 'contents'
-              : 'flex flex-col gap-4 lg:flex-row lg:items-start'
-          }
-        >
-          {uiStyle === 'neo' ? (
-            <NeoModuleNav
-              rail
-              label="ERP业务分类"
-              value={tab}
-              onChange={setTab}
-              groups={erpGroups.map((group) => ({
-                ...group,
-                items: erpTools.filter((tool) => group.tabs.includes(tool.key)),
-              }))}
-            />
-          ) : (
-            <ErpSideNav tab={tab} onChange={setTab} />
-          )}
-          {/* 经典版内容列；Neo 版用 contents 保持原有 nb-module-content 栅格不变 */}
-          <div className={uiStyle === 'neo' ? 'contents' : 'min-w-0 flex-1'}>
-            <NeoContentFrame enabled={uiStyle === 'neo'}>
-              {uiStyle === 'neo' && (
-                <div className="nb-section-heading">
-                  <span>{activeErpGroup.label}</span>
-                  <h2>{erpTools.find((tool) => tool.key === tab)?.label}</h2>
-                  <p>在当前业务区完成查询和操作，单据沿用原有流程。</p>
-                </div>
-              )}
-              <TabsContent value="dashboard">
-                <DashboardTab />
-              </TabsContent>
-              <TabsContent value="partners">
-                <PartnersTab partners={partners} reload={loadPartners} />
-              </TabsContent>
-              <TabsContent value="products">
-                <ProductsTab
-                  products={products}
-                  userId={user?.id ?? ''}
-                  isAdmin={user?.role === 'admin'}
-                  reload={loadProducts}
-                />
-              </TabsContent>
-              <TabsContent value="quotations">
-                <QuotationsTab
-                  partners={partners}
-                  products={products}
-                  userId={user?.id ?? ''}
-                  isAdmin={user?.role === 'admin'}
-                  classic={uiStyle !== 'neo'}
-                />
-              </TabsContent>
-              <TabsContent value="prices">
+      {/* 标题与板块切换都在悬浮栏（「采购与库存」+ 六个页签）。
+          【docs/143】页内**不放垂直导航** —— 原型全站没有垂直导航，板块切换只在顶栏；
+          需要多个视图的页面用横向 view-tabs（与「采购管理」三视图同款）。 */}
+      <Tabs value={tab} onValueChange={setTab}>
+        <NeoContentFrame enabled={uiStyle === 'neo'}>
+          <TabsContent value="dashboard">
+            <DashboardTab />
+          </TabsContent>
+          <TabsContent value="partners">
+            <PartnersTab partners={partners} reload={loadPartners} />
+          </TabsContent>
+          <TabsContent value="products">
+            <div className="space-y-3 pt-3">
+              <ErpViewTabs items={PRODUCT_VIEWS} value={productView} />
+              {productView === 'prices' ? (
                 <SupplierPricesTab
                   partners={partners}
                   products={products}
                   userId={user?.id ?? ''}
                   isAdmin={user?.role === 'admin'}
                 />
-              </TabsContent>
-              <TabsContent value="orders">
-                <OrdersTab
-                  partners={partners}
+              ) : (
+                <ProductsTab
                   products={products}
                   userId={user?.id ?? ''}
                   isAdmin={user?.role === 'admin'}
+                  reload={loadProducts}
                 />
-              </TabsContent>
-              <TabsContent value="purchases">
-                <PurchaseOrdersTab
-                  partners={partners}
-                  products={products}
-                  userId={user?.id ?? ''}
-                  isAdmin={user?.role === 'admin'}
-                  view={
-                    pathname === '/erp/purchases/plan'
-                      ? 'plan'
-                      : pathname === '/erp/purchases/receipts'
-                        ? 'receipts'
-                        : 'orders'
-                  }
-                />
-              </TabsContent>
-              <TabsContent value="stock">
+              )}
+            </div>
+          </TabsContent>
+          <TabsContent value="quotations">
+            <QuotationsTab
+              partners={partners}
+              products={products}
+              userId={user?.id ?? ''}
+              isAdmin={user?.role === 'admin'}
+              classic={uiStyle !== 'neo'}
+            />
+          </TabsContent>
+          <TabsContent value="orders">
+            <OrdersTab
+              partners={partners}
+              products={products}
+              userId={user?.id ?? ''}
+              isAdmin={user?.role === 'admin'}
+            />
+          </TabsContent>
+          <TabsContent value="purchases">
+            <PurchaseOrdersTab
+              partners={partners}
+              products={products}
+              userId={user?.id ?? ''}
+              isAdmin={user?.role === 'admin'}
+              view={
+                pathname === '/erp/purchases/plan'
+                  ? 'plan'
+                  : pathname === '/erp/purchases/receipts'
+                    ? 'receipts'
+                    : 'orders'
+              }
+            />
+          </TabsContent>
+          <TabsContent value="stock">
+            <div className="space-y-3 pt-3">
+              <ErpViewTabs items={STOCK_VIEWS} value={stockView} />
+              {stockView === 'pickings' ? (
+                <PickingsTab />
+              ) : (
                 <StockTab
                   userId={user?.id ?? ''}
                   isAdmin={user?.role === 'admin'}
                 />
-              </TabsContent>
-              <TabsContent value="manufacturing">
-                <ManufacturingTab />
-              </TabsContent>
-              <TabsContent value="pickings">
-                <PickingsTab />
-              </TabsContent>
-              <TabsContent value="invoices">
-                <InvoicesTab
-                  partners={partners}
-                  products={products}
-                  userId={user?.id ?? ''}
-                  isAdmin={user?.role === 'admin'}
-                />
-              </TabsContent>
-              <TabsContent value="payments">
-                <PaymentsTab
-                  userId={user?.id ?? ''}
-                  isAdmin={user?.role === 'admin'}
-                />
-              </TabsContent>
-            </NeoContentFrame>
-          </div>
-        </div>
+              )}
+            </div>
+          </TabsContent>
+          <TabsContent value="manufacturing">
+            <ManufacturingTab />
+          </TabsContent>
+          <TabsContent value="invoices">
+            <InvoicesTab
+              partners={partners}
+              products={products}
+              userId={user?.id ?? ''}
+              isAdmin={user?.role === 'admin'}
+            />
+          </TabsContent>
+          <TabsContent value="payments">
+            <PaymentsTab
+              userId={user?.id ?? ''}
+              isAdmin={user?.role === 'admin'}
+            />
+          </TabsContent>
+    </NeoContentFrame>
       </Tabs>
     </div>
   );
@@ -1496,7 +1328,7 @@ function ProductsTab({
   };
 
   return (
-    <div className="space-y-3 pt-3">
+    <div className="space-y-3">
       <div className="flex items-center gap-2">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
@@ -2934,11 +2766,14 @@ function KpiCard({
   hint,
   hintTone = 'muted',
   children,
+  onClick,
 }: {
   label: string;
   hint?: ReactNode;
   hintTone?: 'muted' | 'red' | 'green';
   children: ReactNode;
+  /** 原型 `kpi()` 的 navPath：整张卡可点，右侧出现箭头提示 */
+  onClick?: () => void;
 }) {
   const hintCls =
     hintTone === 'red'
@@ -2946,12 +2781,27 @@ function KpiCard({
       : hintTone === 'green'
         ? 'text-emerald-600'
         : 'text-muted-foreground';
-  return (
-    <div className="rounded-lg border border-border p-4">
-      <p className="text-xs font-medium text-muted-foreground">{label}</p>
+  const body = (
+    <>
+      <p className="flex items-center gap-1 text-xs font-medium text-muted-foreground">
+        {label}
+        {onClick && <ChevronRight className="size-3 opacity-60" />}
+      </p>
       <div className="mt-2 space-y-0.5">{children}</div>
       {hint != null && <p className={`mt-2 text-xs ${hintCls}`}>{hint}</p>}
-    </div>
+    </>
+  );
+  if (!onClick) {
+    return <div className="rounded-lg border border-border p-4">{body}</div>;
+  }
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="rounded-lg border border-border p-4 text-left transition-colors hover:border-primary/40 hover:bg-muted/40"
+    >
+      {body}
+    </button>
   );
 }
 
@@ -3329,6 +3179,7 @@ function CompareBars({
 
 function DashboardTab() {
   const { uiStyle } = useUiStyle();
+  const navigate = useNavigate();
   const [statsError, setStatsError] = useState('');
   const [stats, setStats] = useState<ErpStats | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
@@ -3481,6 +3332,7 @@ function DashboardTab() {
         </KpiCard>
         <KpiCard
           label="应收余额"
+          onClick={() => navigate('/erp/invoices')}
           hint={
             stats.overdue_invoices > 0
               ? `⚠ 逾期发票 ${stats.overdue_invoices} 张，请尽快跟进`
@@ -3490,7 +3342,11 @@ function DashboardTab() {
         >
           <AmountLines amounts={stats.receivable} />
         </KpiCard>
-        <KpiCard label="应付余额" hint="供应商未结货款">
+        <KpiCard
+          label="应付余额"
+          onClick={() => navigate('/erp/payments')}
+          hint="供应商未结货款"
+        >
           <AmountLines amounts={stats.payable} />
         </KpiCard>
         <KpiCard
@@ -3902,6 +3758,51 @@ const PURCHASES_VIEWS: { key: PurchasesView; label: string; to: string }[] = [
   { key: 'orders', label: '采购订单', to: '/erp/purchases' },
   { key: 'plan', label: '采购计划', to: '/erp/purchases/plan' },
   { key: 'receipts', label: '到货入库', to: '/erp/purchases/receipts' },
+];
+
+/**
+ * 【docs/143】页内视图条。原型没有垂直导航，需要多个视图的页面统一用这套横向按钮，
+ * 与「采购管理」三视图同款；每个视图都有独立 URL，切换走整页导航。
+ */
+function ErpViewTabs({
+  items,
+  value,
+}: {
+  items: { key: string; label: string; to: string }[];
+  value: string;
+}) {
+  const navigate = useNavigate();
+  return (
+    <div className="inline-flex overflow-hidden rounded-lg border border-border">
+      {items.map((v) => (
+        <button
+          key={v.key}
+          type="button"
+          onClick={() => navigate(v.to)}
+          aria-current={value === v.key ? 'page' : undefined}
+          className={`px-3 py-1.5 text-xs font-medium transition-colors ${
+            value === v.key
+              ? 'bg-primary text-primary-foreground'
+              : 'bg-background text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          {v.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** 产品与价格：原型 productsPage 的 viewTabs（产品 / 供应商价格） */
+const PRODUCT_VIEWS = [
+  { key: 'products', label: '产品', to: '/erp/products' },
+  { key: 'prices', label: '供应商价格', to: '/erp/products/prices' },
+];
+
+/** 库存：库存台账 / 入库单（入库单是库存变动的来源单据，同属仓储） */
+const STOCK_VIEWS = [
+  { key: 'stock', label: '库存台账', to: '/erp/stock' },
+  { key: 'pickings', label: '入库单', to: '/erp/stock/pickings' },
 ];
 
 /**
@@ -4724,24 +4625,9 @@ function PurchaseOrdersTab({
   return (
     <div className="space-y-3 pt-3">
       {/* 【docs/142 P0】采购管理三视图，对应原型 purchaseListPage 的 viewTabs。
-          各有独立 URL，切换走整页导航，顶栏「采购管理」标签保持选中。 */}
-      <div className="inline-flex overflow-hidden rounded-lg border border-border">
-        {PURCHASES_VIEWS.map((v) => (
-          <button
-            key={v.key}
-            type="button"
-            onClick={() => navigate(v.to)}
-            aria-current={view === v.key ? 'page' : undefined}
-            className={`px-3 py-1.5 text-xs font-medium transition-colors ${
-              view === v.key
-                ? 'bg-primary text-primary-foreground'
-                : 'bg-background text-muted-foreground hover:text-foreground'
-            }`}
-          >
-            {v.label}
-          </button>
-        ))}
-      </div>
+          各有独立 URL，切换走整页导航，顶栏「采购管理」标签保持选中。
+          【docs/143】改用通用视图条，与产品、库存两页同款。 */}
+      <ErpViewTabs items={PURCHASES_VIEWS} value={view} />
 
       {view === 'plan' ? (
         <ProcurementPlanView
@@ -5224,7 +5110,7 @@ function StockTab({ userId, isAdmin }: { userId: string; isAdmin: boolean }) {
   };
 
   return (
-    <div className="space-y-3 pt-3">
+    <div className="space-y-3">
       <div className="flex items-center gap-2">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
@@ -7059,16 +6945,39 @@ function SupplierPricesTab({
     }
   };
 
+  // Odoo 价格表接口只回 partner_id / product_id，**不回名称**（2026-11-22 实测），
+  // 直接用会整列显示「—」。供应商与产品本页已加载，按 id 本地回填。
+  const productById = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
+  const partnerById = useMemo(() => new Map(partners.map((p) => [p.id, p])), [partners]);
+  // Odoo 的 spec 是富文本（`<p>…</p>`），直接塞进表格会露出标签
+  const plain = (v?: string | null) =>
+    (v || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  const rows = useMemo(
+    () =>
+      prices.map((p) => {
+        const prod = p.product_id ? productById.get(p.product_id) : undefined;
+        const part = p.partner_id ? partnerById.get(p.partner_id) : undefined;
+        return {
+          ...p,
+          product_name: p.product_name || prod?.name || '',
+          product_sku: p.product_sku || p.sku || prod?.sku || '',
+          spec_text: plain(p.spec_text) || plain(prod?.spec) || '',
+          partner_name: p.partner_name || part?.name || '',
+        };
+      }),
+    [prices, productById, partnerById],
+  );
+
   const filtered = useMemo(() => {
     const term = q.trim().toLowerCase();
-    if (!term) return prices;
-    return prices.filter(
+    if (!term) return rows;
+    return rows.filter(
       (p) =>
         (p.product_name || '').toLowerCase().includes(term) ||
         (p.partner_name || '').toLowerCase().includes(term) ||
         (p.spec_text || '').toLowerCase().includes(term),
     );
-  }, [prices, q]);
+  }, [rows, q]);
 
   return (
     <div className="space-y-3 pt-3">
@@ -7129,14 +7038,16 @@ function SupplierPricesTab({
                       </div>
                     </td>
                     <td className="px-3 py-2">{p.partner_name || '—'}</td>
-                    <td className="px-3 py-2 text-muted-foreground">
-                      {p.spec_text || '—'}
+                    <td className="max-w-[220px] px-3 py-2 text-muted-foreground">
+                      <div className="truncate" title={p.spec_text || undefined}>
+                        {p.spec_text || '—'}
+                      </div>
                     </td>
                     <td className="px-3 py-2 tabular-nums">
                       {fmtMoney(p.unit_price, p.currency)}
                     </td>
                     <td className="px-3 py-2 text-muted-foreground">
-                      {p.valid_from || '…'} ~ {p.valid_until || '长期'}
+                      {p.valid_from || '即日'} ~ {p.valid_until || '长期'}
                     </td>
                     <td className="px-3 py-2">
                       <Badge variant="outline" className={st.cls}>
@@ -7697,7 +7608,7 @@ function PickingsTab() {
   }, [load]);
 
   return (
-    <div className="space-y-3 pt-3">
+    <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative max-w-xs flex-1">
           <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />

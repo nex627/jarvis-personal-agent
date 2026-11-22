@@ -876,15 +876,22 @@ const appRoutes = createRoutesFromElements(
       />
       {/* 【docs/137 第四轮】采购与库存：同上，五个子标签共用 ErpPage，按 pathname 选 tab。
           【docs/142 P0】采购管理再拆三个视图（原型 purchaseListPage 的 viewTabs）：
-          采购订单 / 采购计划 / 到货入库，各有独立 URL。 */}
+          采购订单 / 采购计划 / 到货入库，各有独立 URL。
+          【docs/143】产品与价格拆两视图（产品 / 供应商价格），库存拆两视图
+          （库存台账 / 入库单）；发票与收付款只在 ERP 内可达（原型归财务板块，
+          但财务台账还没有开票 CRUD，见 docs/143 §4）。 */}
       {[
         '/erp/suppliers',
         '/erp/products',
+        '/erp/products/prices',
         '/erp/purchases',
         '/erp/purchases/plan',
         '/erp/purchases/receipts',
         '/erp/stock',
+        '/erp/stock/pickings',
         '/erp/manufacturing',
+        '/erp/invoices',
+        '/erp/payments',
       ].map(
         (path) => (
           <Route
