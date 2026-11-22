@@ -19,8 +19,12 @@ import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
 export interface PageShellProps {
-  /** 主标题（每页唯一 h1） */
-  title: string;
+  /**
+   * 主标题（每页唯一 h1）。
+   * 业务经营板块（docs/137）把标题上移到了悬浮栏的「板块名 + 页签」，
+   * 这些页面不传 title —— 传了就是两个标题并排，用户会以为进错了页。
+   */
+  title?: string;
   /** 副标题（标题下方一行小字，可选） */
   subtitle?: string;
   /** 标题右侧的徽标（如 A 包数据源三态 Badge），可选 */
@@ -93,12 +97,14 @@ export function PageShell({
           )}
         >
           {leading}
-          <div className="flex min-w-0 items-center gap-2">
-            <h1 className="truncate text-lg font-semibold text-foreground">
-              {title}
-            </h1>
-            {badge}
-          </div>
+          {(title || badge) && (
+            <div className="flex min-w-0 items-center gap-2">
+              {title && (
+                <h1 className="truncate text-lg font-semibold text-foreground">{title}</h1>
+              )}
+              {badge}
+            </div>
+          )}
           {subtitle && (
             <p className="hidden min-w-0 truncate text-xs text-muted-foreground sm:block">
               {subtitle}

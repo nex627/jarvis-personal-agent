@@ -795,6 +795,19 @@ const appRoutes = createRoutesFromElements(
           </Suspense>
         }
       />
+      {/* 【docs/137 第四轮】订单与交付：每个标签一个独立 URL，全部渲染 OrderCenterPage，
+          由它按 pathname 决定 tab（询盘 / 报价 / 销售订单 / 工作台）。 */}
+      {['/orders/inquiries', '/orders/quotes', '/orders/sales'].map((path) => (
+        <Route
+          key={path}
+          path={path}
+          element={
+            <Suspense fallback={<ShellFallback />}>
+              <OrderCenterPage />
+            </Suspense>
+          }
+        />
+      ))}
       <Route
         path="/documents"
         element={
@@ -819,6 +832,20 @@ const appRoutes = createRoutesFromElements(
           </Suspense>
         }
       />
+      {/* 【docs/137 第四轮】采购与库存：同上，五个子标签共用 ErpPage，按 pathname 选 tab。 */}
+      {['/erp/suppliers', '/erp/products', '/erp/purchases', '/erp/stock', '/erp/manufacturing'].map(
+        (path) => (
+          <Route
+            key={path}
+            path={path}
+            element={
+              <Suspense fallback={<ShellFallback />}>
+                <ErpPage />
+              </Suspense>
+            }
+          />
+        ),
+      )}
       <Route
         path="/skills"
         element={<Navigate to="/capabilities/skills" replace />}

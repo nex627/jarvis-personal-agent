@@ -63,7 +63,7 @@ import {
 
 import { api } from '../api/client';
 import { useUiStyle } from '../hooks/useUiStyle';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   NeoModuleNav,
   NeoContentFrame,
@@ -80,7 +80,6 @@ import {
   fmtMoney as fmtAmount,
 } from '../utils/quotation-print';
 import { useAuthStore } from '../stores/auth';
-import { PageHeader } from '@/components/common/PageHeader';
 import { EmptyState } from '@/components/common/EmptyState';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -88,6 +87,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
+import { usePageActions } from '@/stores/page-actions';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -604,10 +604,40 @@ function ErpSideNav({
   );
 }
 
+/** tab ←→ 独立 URL 的映射（对应悬浮栏的六个标签） */
+const ERP_TAB_PATH: Record<string, string> = {
+  dashboard: '/erp',
+  partners: '/erp/suppliers',
+  products: '/erp/products',
+  purchases: '/erp/purchases',
+  stock: '/erp/stock',
+  manufacturing: '/erp/manufacturing',
+};
+
 export function ErpPage() {
   const { user } = useAuthStore();
   const [tab, setTab] = useState('dashboard');
   const { uiStyle } = useUiStyle();
+  // 【docs/137 第四轮】悬浮栏六个标签是独立 URL（/erp、/erp/suppliers …）。
+  // 双向同步，规则与 OrderCenterPage 一致。
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  // URL → tab
+  useEffect(() => {
+    const next = Object.entries(ERP_TAB_PATH).find(([, p]) => p === pathname)?.[0];
+    if (next) setTab(next);
+  }, [pathname]);
+  // tab → URL：跳过挂载那一轮（理由同 OrderCenterPage）
+  const tabSyncedRef = useRef(false);
+  useEffect(() => {
+    if (!tabSyncedRef.current) {
+      tabSyncedRef.current = true;
+      return;
+    }
+    const target = ERP_TAB_PATH[tab];
+    if (target && target !== pathname) navigate(target, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
   const [searchParams] = useSearchParams();
   const requestedTab = searchParams.get('view');
   useEffect(() => {
@@ -686,10 +716,9 @@ export function ErpPage() {
       data-neo-phase2={uiStyle === 'neo' ? 'erp' : undefined}
       className="p-4 space-y-4"
     >
-      <PageHeader
-        title="ERP系统"
-        subtitle="供应商 / 产品 / 采购 / 库存 / 发票 / 收付款 —— 销售订单请到「订单中心」"
-      />
+      {/* 标题已上移到悬浮栏（板块名「采购与库存」+ 六个页签），此处不再放 h1；
+          页内左侧导航暂时保留 —— 它还有「供应商价格 / 入库单 / 发票 / 收付款」四个
+          悬浮栏没有的入口，见 docs/138 的待收敛项。 */}
       <Tabs
         value={tab}
         onValueChange={setTab}
@@ -844,6 +873,8 @@ function PartnersTab({ partners, reload }: { partners: Partner[]; reload: () => 
   const [editing, setEditing] = useState<Partial<Partner> | null>(null);
   const [removing, setRemoving] = useState<Partner | null>(null);
   const [saving, setSaving] = useState(false);
+  // 悬浮栏「新建供应商」直接开本页的对话框（docs/137 第四轮）
+  usePageActions('erp-partners', { 'new-partner': () => setEditing({ ...EMPTY_PARTNER }) });
 
   const filtered = useMemo(() => {
     // 先按类型收窄：本页只列供应商（含「客户+供应商」），客户去 CRM 看
@@ -1295,6 +1326,8 @@ function ProductsTab({
 }) {
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState<Partial<Product> | null>(null);
+  // 悬浮栏「新增产品」
+  usePageActions('erp-products', { 'new-product': () => setEditing({ ...EMPTY_PRODUCT }) });
   const [removing, setRemoving] = useState<Product | null>(null);
   const [saving, setSaving] = useState(false);
   const importInputRef = useRef<HTMLInputElement>(null);
@@ -3877,6 +3910,8 @@ function PurchaseOrdersTab({
   }, [load]);
 
   const openCreate = () => setEditing(EMPTY_PO());
+  // 悬浮栏「新建采购单」直接开本页对话框
+  usePageActions('erp-purchases', { 'new-purchase': openCreate });
 
   const openEdit = async (po: PurchaseOrder) => {
     try {

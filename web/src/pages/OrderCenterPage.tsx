@@ -1,8 +1,8 @@
 // 外贸订单中心 — 按交接方案 §3.1 建设的前端业务中心。
 // 默认读真实 API；只有显式示例模式才展示 trade-order-demo.ts 的示例数据。
 // AI 按钮通过现有数字员工桥生成方案草稿，不直接执行任何业务动作。
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useUiStyle } from '../hooks/useUiStyle';
 import { NeoModuleNav } from '../components/common/NeoModuleNav';
 import { NeoOrderOverview } from '../components/NeoOrderOverview';
@@ -323,11 +323,41 @@ function hitVoidScope(
 
 // ---------- 页面 ----------
 
+/** tab ←→ 独立 URL 的映射（只映射悬浮栏上有的四个标签，其余 tab 保持页内状态） */
+const ORDER_TAB_PATH: Record<string, string> = {
+  overview: '/orders',
+  inquiries: '/orders/inquiries',
+  quotations: '/orders/quotes',
+  orders: '/orders/sales',
+};
+
 export function OrderCenterPage() {
   const navigate = useNavigate();
 
   const [tab, setTab] = useState('overview');
   const { uiStyle } = useUiStyle();
+  // 【docs/137 第四轮】悬浮栏四个标签是独立 URL（/orders、/orders/inquiries、
+  // /orders/quotes、/orders/sales）。这里双向同步：URL → tab（直开/刷新），
+  // tab → URL（页内切换时地址栏与悬浮栏选中态跟着走）。
+  const { pathname } = useLocation();
+  // URL → tab：外部进入 / 刷新 / 点返回
+  useEffect(() => {
+    const next = Object.entries(ORDER_TAB_PATH).find(([, p]) => p === pathname)?.[0];
+    if (next) setTab(next);
+  }, [pathname]);
+  // tab → URL：页内切换时同步地址栏。
+  // 必须跳过"挂载那一轮"：否则初始 tab='overview' 会先于 URL→tab 生效，
+  // 把 /orders/quotes 改写成 /orders（实测过的 bug）。
+  const tabSyncedRef = useRef(false);
+  useEffect(() => {
+    if (!tabSyncedRef.current) {
+      tabSyncedRef.current = true;
+      return;
+    }
+    const target = ORDER_TAB_PATH[tab];
+    if (target && target !== pathname) navigate(target, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
   const [searchParams] = useSearchParams();
   const requestedTab = searchParams.get('view');
   useEffect(() => {
@@ -871,9 +901,15 @@ export function OrderCenterPage() {
 
   return (
     <div data-neo-page="OrderCenterPage" data-neo-phase2={uiStyle === 'neo' ? 'orders' : undefined} className="min-h-full bg-[#f7f4ee] text-[#2d2923]">
+      {/* 标题与页签已上移到悬浮栏（板块名「订单与交付」+ 工作台/询盘/报价/…），
+          这里只保留本页的工具区（负责人范围、待办、专家简报），不再重复 h1。 */}
       <PageShell
-        title="外贸订单"
-        subtitle="询盘 · 报价 · 样品 · 订单履约 · 单证 · 回款 一站跟踪"
+        // 顶部只剩工具区：左侧给一句口径说明，避免出现"一行空白 + 右侧按钮"的悬空条
+        leading={
+          <span className="hidden text-xs text-muted-foreground sm:inline">
+            数据范围
+          </span>
+        }
         badge={
           real ? (
             <Badge className="border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-50">
