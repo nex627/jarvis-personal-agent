@@ -20,13 +20,23 @@ import { NavLink, useLocation } from 'react-router-dom';
 interface SubTab {
   label: string;
   to: string;
+  /** 需要按 query 精确高亮的 tab（如 /crm?view=kanban），用 location.search 比对 */
+  matchSearch?: string;
 }
 
-/** 跨多个独立页面的板块：板块内 tab = 这些页面之间的横向入口 */
+/** 跨多个独立页面/视图的板块：板块内 tab = 这些页面之间的横向入口 */
 const CROSS_PAGE_BOARDS: Array<{
   match: (path: string) => boolean;
   tabs: SubTab[];
 }> = [
+  {
+    // 客户与商机（docs/137 第一轮）：客户列表 + 商机管道看板（同一页两种视图）
+    match: (p) => p.startsWith('/crm'),
+    tabs: [
+      { label: '客户列表', to: '/crm' },
+      { label: '商机管道', to: '/crm?view=kanban', matchSearch: 'view=kanban' },
+    ],
+  },
   {
     match: (p) => p.startsWith('/orders') || p.startsWith('/documents') || p.startsWith('/projects'),
     tabs: [
@@ -46,31 +56,44 @@ const CROSS_PAGE_BOARDS: Array<{
 ];
 
 export function BusinessSubNav() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const board = CROSS_PAGE_BOARDS.find((b) => b.match(pathname));
   if (!board) return null;
+  const hasQueryTabs = board.tabs.some((t) => t.matchSearch);
+  const curSearch = search.replace(/^\?/, '');
 
   return (
     <nav
       aria-label="业务经营板块导航"
       className="sticky top-0 z-10 flex items-center gap-1 overflow-x-auto border-b border-border bg-background/95 px-5 py-2 backdrop-blur-sm"
     >
-      {board.tabs.map((tab) => (
-        <NavLink
-          key={tab.to}
-          to={tab.to}
-          className={({ isActive }) =>
-            [
+      {board.tabs.map((tab) => {
+        const [tabPath] = tab.to.split('?');
+        const pathHit = pathname === tabPath || (tabPath !== '/' && pathname.startsWith(tabPath + '/'));
+        // 仅当板块内存在带 query 的 tab 时才按 search 精确匹配（客户与商机板块），
+        // 避免 /crm?view=kanban 时两个 tab 同时高亮；其它板块维持纯 path 判断。
+        const active = pathHit && (
+          !hasQueryTabs
+            ? true
+            : tab.matchSearch
+              ? curSearch === tab.matchSearch
+              : curSearch === ''
+        );
+        return (
+          <NavLink
+            key={tab.to}
+            to={tab.to}
+            className={[
               'shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-[13px] transition-colors',
-              isActive
+              active
                 ? 'bg-accent font-medium text-accent-foreground'
                 : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
-            ].join(' ')
-          }
-        >
-          {tab.label}
-        </NavLink>
-      ))}
+            ].join(' ')}
+          >
+            {tab.label}
+          </NavLink>
+        );
+      })}
     </nav>
   );
 }

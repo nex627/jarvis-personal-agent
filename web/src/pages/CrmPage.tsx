@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useUiStyle } from '../hooks/useUiStyle';
 import { NeoToolbar } from '../components/common/NeoToolbar';
 import { NeoCustomerTable, type CustomerAction } from '../components/NeoCustomerTable';
+import { CrmKpiStrip } from '../components/crm/CrmKpiStrip';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
@@ -1271,9 +1272,15 @@ export function CrmPage() {
   /** 今日跟进看板（跟进任务汇总 + 待办列表） */
   const [followUpBoard, setFollowUpBoard] =
     useState<FollowUpBoardData | null>(null);
-  /** 商机管道看板 / 公海策略（批三） */
-  const [viewMode, setViewMode] = useState<'list' | 'kanban'>('list');
+  /** 商机管道看板 / 公海策略（批三）。?view=kanban 可直达看板（二级 tab 商机管道入口，docs/137） */
+  const [viewMode, setViewMode] = useState<'list' | 'kanban'>(
+    searchParams.get('view') === 'kanban' ? 'kanban' : 'list',
+  );
   const [poolStrategy, setPoolStrategy] = useState<PoolStrategy | null>(null);
+  // 二级 tab 切换时 URL 的 view 参数会变，同步到本地 state（同路由内切 tab 不重挂载）
+  useEffect(() => {
+    setViewMode(searchParams.get('view') === 'kanban' ? 'kanban' : 'list');
+  }, [searchParams]);
 
   const loadFollowUpBoard = useMemo(() => {
     return () => {
@@ -1845,6 +1852,14 @@ export function CrmPage() {
           <button className="nb-button" aria-pressed={trashed} onClick={toggleTrash}>{trashed ? '返回客户列表' : '回收站'}</button>
         </div>
       </header>}
+      {/* 客户工作台 KPI 条（docs/137 第一轮，对齐原型 crmHomePage，接 crmStats 真实数据） */}
+      {isNeo && !trashed && (
+        <CrmKpiStrip
+          stats={crmStats}
+          loading={customersLoading}
+          onNavigate={(v) => switchCrmView(v as CrmView)}
+        />
+      )}
       {!isNeo && <header className="sticky top-0 z-20 border-b border-[#e8dfcf] bg-[#faf8f2]/95 px-4 py-3 backdrop-blur lg:px-6">
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-0">
