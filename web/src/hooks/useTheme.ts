@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 
 export type Theme = 'light' | 'dark' | 'system';
-export type ColorScheme = 'default' | 'orange' | 'neutral';
+export type ColorScheme = 'default' | 'orange' | 'neutral' | 'cream';
 export type FontStyle = 'default' | 'anthropic';
 
 const THEME_KEY = 'happyclaw-theme';
@@ -28,7 +28,7 @@ function readTheme(): Theme {
 function readColorScheme(): ColorScheme {
   if (typeof window === 'undefined') return 'default';
   const stored = window.localStorage.getItem(SCHEME_KEY);
-  if (stored === 'default' || stored === 'orange' || stored === 'neutral') return stored;
+  if (stored === 'default' || stored === 'orange' || stored === 'neutral' || stored === 'cream') return stored;
   return 'default';
 }
 
@@ -50,10 +50,14 @@ function syncMetaThemeColor() {
   const isDark = document.documentElement.classList.contains('dark');
   const isNeutral = document.documentElement.classList.contains('theme-neutral');
   const isOrange = document.documentElement.classList.contains('theme-orange');
+  const isCream = document.documentElement.classList.contains('theme-cream');
   if (isDark) {
     meta.setAttribute('content', isNeutral ? '#09090b' : '#101a26');
   } else {
-    meta.setAttribute('content', isOrange ? '#FAF9F5' : isNeutral ? '#ffffff' : '#faf8f2');
+    meta.setAttribute(
+      'content',
+      isCream ? '#f5f2ea' : isOrange ? '#FAF9F5' : isNeutral ? '#ffffff' : '#faf8f2',
+    );
   }
 }
 
@@ -67,6 +71,7 @@ function applyColorScheme(scheme: ColorScheme) {
   if (typeof document === 'undefined') return;
   document.documentElement.classList.toggle('theme-orange', scheme === 'orange');
   document.documentElement.classList.toggle('theme-neutral', scheme === 'neutral');
+  document.documentElement.classList.toggle('theme-cream', scheme === 'cream');
   syncMetaThemeColor();
 }
 

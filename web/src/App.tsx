@@ -835,6 +835,12 @@ const appRoutes = createRoutesFromElements(
       {/* 【T21①③】旧路由重定向：询盘并入订单中心、方案库迁入知识库 */}
       <Route path="/inquiries" element={<Navigate to="/orders?tab=inquiries" replace />} />
       <Route path="/proposals" element={<Navigate to="/knowledge?tab=proposals" replace />} />
+      {/* 【docs/136 业务经营板块】7 板块入口路由别名。
+          /todo 是待办中心在「业务经营」分区的入口，指向现有页面本体 /todo-center（去重）。
+          /growth 原型列为「营销增长」板块（总览页属后续迭代），先落到板块下真实页 /email-business，
+          避免菜单死链；待 /growth 总览页实现后再改指向。 */}
+      <Route path="/todo" element={<Navigate to="/todo-center" replace />} />
+      <Route path="/growth" element={<Navigate to="/email-business" replace />} />
 
 
     {/* Default redirect */}

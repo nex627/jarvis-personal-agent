@@ -2,6 +2,7 @@ import { sceneBrandName } from '@/config/tenant';
 import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { UnifiedSidebar } from './UnifiedSidebar';
+import { BusinessSubNav } from './BusinessSubNav';
 import { BugReportDialog } from '../common/BugReportDialog';
 import { useBugReportStore } from '../../stores/bug-report';
 import { BottomTabBar } from './BottomTabBar';
@@ -278,6 +279,8 @@ export function AppLayout() {
                 `overflow-y-auto overflow-x-auto overscroll-y-none ${hideMobileTabBar ? 'pb-6' : 'pb-nav-safe'}`
           }`}
         >
+          {/* docs/136 业务经营板块二级导航：仅在业务板块路由显示，跟随主题变色。 */}
+          <BusinessSubNav />
           <ErrorBoundary resetKeys={[location.pathname]}>
             <Outlet />
           </ErrorBoundary>

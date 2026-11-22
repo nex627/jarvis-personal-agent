@@ -8,6 +8,12 @@ import {
   Mail,
   FileText,
   Library,
+  LayoutDashboard,
+  Users,
+  ShoppingCart,
+  TrendingUp,
+  Wallet,
+  Warehouse,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -86,7 +92,8 @@ export const flatItems: NavItem[] = [
   // 派活（/handoff）标为测试功能撤下（需两个组织互派，当前只有 sszz），
   // 路由保留不 404，等有第二个组织再上架。
   { path: '/chat', icon: MessageCircle, label: '对话', section: '智能工作台' },
-  { path: '/todo-center', icon: CheckSquare, label: '待办中心', section: '智能工作台' },
+  // 待办中心 2026-11-22 移到「业务经营」分区（原型 v3 把它列为 7 板块之一），
+  // 用 /todo 作入口、路由别名指向现有 /todo-center 页面本体，避免两分区重复入口。
   { path: '/automation', icon: Workflow, label: '自动化', section: '智能工作台' },
   { path: '/digital-staff', icon: Bot, label: '智能体', section: '智能工作台' },
   // 知识库（2026-11-22 重新进主导航）：此前从侧栏撤下，是因为点进去只有
@@ -105,6 +112,18 @@ export const flatItems: NavItem[] = [
   // mail-* / trade_document_* 都还是引擎侧真源，不属于 Odoo 配方，故归「智能应用」而非「智能业务」。
   { path: '/email-business', icon: Mail, label: '邮件营销', section: '智能应用' },
   { path: '/documents', icon: FileText, label: '单证中心', section: '智能应用' },
+
+  // ── 业务经营（2026-11-22 docs/136：原型 7 板块）─────────────────────
+  // 原型《业务经营工作台》列的 7 个板块。入口指向现有页面本体（路由都在），
+  // 本次只做归组 + 二级 tab + 路由别名，不重写页面（功能分轮，见 docs/136）。
+  // 待办中心原在「智能工作台」，移到这里用 /todo（别名→/todo-center）避免重复入口。
+  { path: '/dashboard', icon: LayoutDashboard, label: '经营看板', section: '业务经营' },
+  { path: '/todo', icon: CheckSquare, label: '待办中心', section: '业务经营' },
+  { path: '/crm', icon: Users, label: '客户与商机', section: '业务经营' },
+  { path: '/orders', icon: ShoppingCart, label: '订单与交付', section: '业务经营' },
+  { path: '/erp', icon: Warehouse, label: '采购与库存', section: '业务经营' },
+  { path: '/growth', icon: TrendingUp, label: '营销增长', section: '业务经营' },
+  { path: '/finance', icon: Wallet, label: '财务', section: '业务经营' },
 
   // ── 组织管理（2026-11-20 收进「设置」）──────────────────────────────
   // 原来的 6 项（组织概览/成员账号/智能体管理/积分账本/已启用应用/权限说明）

@@ -439,6 +439,82 @@ html.theme-orange .floating-nav-item.active::before {
 }
 
 /* =====================================================
+   Cream — 奶油蓝金（原型《业务经营工作台》配色）
+   奶油底 + 深海军蓝 + 古铜金。仅映射语义变量，不改组件结构。
+   ===================================================== */
+html.theme-cream {
+  --background: #f5f2ea;
+  --foreground: #1c2b3a;
+  --card: #fffdf8;
+  --card-foreground: #1c2b3a;
+  --popover: #fffdf8;
+  --popover-foreground: #1c2b3a;
+  --primary: #16293f;
+  --primary-foreground: #fffdf8;
+  --secondary: #fbf8f1;
+  --secondary-foreground: #1c2b3a;
+  --muted: #f2ede4;
+  --muted-foreground: #6d7686;
+  --accent: #f2e6cd;
+  --accent-foreground: #6b4a24;
+  --destructive: #b3402a;
+  --destructive-foreground: #fffdf8;
+  --border: #e4ddcf;
+  --input: #e4ddcf;
+  --ring: #a1743a;
+  --brand-50: #faf5ea;
+  --brand-100: #f2e6cd;
+  --brand-200: #e4cc9f;
+  --brand-300: #d4b072;
+  --brand-400: #c99b5f;
+  --brand-500: #a1743a;
+  --brand-600: #8a5f2e;
+  --brand-700: #6b4a24;
+  --chart-1: #16293f;
+  --chart-2: #a1743a;
+  --chart-3: #3f7a58;
+  --chart-4: #2f5d86;
+  --chart-5: #9a6c2f;
+  --success: #3f7a58;
+  --success-bg: #e6efe8;
+  --warning: #9a6c2f;
+  --warning-bg: #f6e8cf;
+  --error: #b3402a;
+  --error-bg: #f7e5df;
+  --surface: #fffdf8;
+  --sidebar-background: #fbf8f1;
+  --sidebar-foreground: #1c2b3a;
+  --sidebar-primary: #16293f;
+  --sidebar-primary-foreground: #fffdf8;
+  --sidebar-accent: #f2e6cd;
+  --sidebar-accent-foreground: #6b4a24;
+  --sidebar-border: #e4ddcf;
+  --sidebar-ring: #a1743a;
+  --sidebar: #fbf8f1;
+  --card-shadow: 0 5px 24px rgba(28, 43, 58, 0.055);
+  --code-block-bg: rgba(28, 43, 58, 0.04);
+  --inline-code-bg: rgba(28, 43, 58, 0.05);
+  --inline-code-text: #8a5f2e;
+  --glass-bg: rgba(245, 242, 234, 0.65);
+  --glass-bg-heavy: rgba(245, 242, 234, 0.85);
+  --glass-border: rgba(228, 221, 207, 0.5);
+}
+
+html.theme-cream .floating-nav-item.active {
+  background: rgba(161, 116, 58, 0.14);
+  box-shadow:
+    0 2px 8px rgba(161, 116, 58, 0.14),
+    var(--glass-inner-shadow);
+}
+html.theme-cream .floating-nav-item.active::before {
+  background: radial-gradient(
+    circle,
+    rgba(161, 116, 58, 0.18) 0%,
+    transparent 70%
+  );
+}
+
+/* =====================================================
    Anthropic font style — serif AI responses
    Uses direct font-family overrides because @theme inline
    bakes values into utilities at build time.

@@ -58,6 +58,11 @@ const SCHEME_OPTIONS: {
     label: '素白',
     preview: { bg: '#fafafa', accent: '#52525b', text: '#18181b' },
   },
+  {
+    value: 'cream',
+    label: '奶油蓝金',
+    preview: { bg: '#f5f2ea', accent: '#a1743a', text: '#1c2b3a' },
+  },
 ];
 
 const FONT_OPTIONS: {
