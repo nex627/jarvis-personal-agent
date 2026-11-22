@@ -11,10 +11,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { useUiStyle } from '../hooks/useUiStyle';
 import { NeoToolbar } from '../components/common/NeoToolbar';
 import { NeoCustomerTable, type CustomerAction } from '../components/NeoCustomerTable';
-import { CrmKpiStrip } from '../components/crm/CrmKpiStrip';
+import { CrmWorkbenchPage } from '../components/crm/CrmWorkbenchPage';
+import { CrmCustomerListPage } from '../components/crm/CrmCustomerListPage';
+import { CrmPoolPage } from '../components/crm/CrmPoolPage';
+import { CrmOpportunityPage } from '../components/crm/CrmOpportunityPage';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { useCrmTopbarStore } from '../stores/crm-topbar';
+import { useCrmTopbarStore, type CrmPageKey } from '../stores/crm-topbar';
 import {
   Building2,
   CalendarClock,
@@ -63,7 +66,7 @@ import {
   type CrmCustomer,
   type OdooStage,
 } from '../stores/business';
-import { parseBudgetWan, fmtWan } from '../utils/finance';
+import { parseBudgetWan } from '../utils/finance';
 import {
   printQuotation,
   exportQuotationCsv,
@@ -1242,7 +1245,6 @@ export function CrmPage() {
    * 所以不能把默认值设成某个 `stage:` key。
    */
   const [crmView, setCrmView] = useState<CrmView>('all');
-  const [showAdvanced, setShowAdvanced] = useState(false);
   // 阶段筛选已取消（2026-11-05 二次调整）：一级导航即阶段，不再有第二个阶段入口
   const [lifecycleFilter, setLifecycleFilter] = useState<string>('all');
   const [poolFilter, setPoolFilter] = useState<'all' | 'public' | 'private'>(
@@ -1266,6 +1268,9 @@ export function CrmPage() {
   }, [isNeo, selectedCustomerId, customers]);
   /** 转移目标选择弹窗 */
   const [assignTarget, setAssignTarget] = useState<CrmCustomer | null>(null);
+  /** 批量转移（客户列表勾选后触发）：待转移的客户 id */
+  const [bulkTarget, setBulkTarget] = useState<string[] | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [userOptions, setUserOptions] = useState<
     { id: string; username: string; role: string }[]
   >([]);
@@ -1284,7 +1289,17 @@ export function CrmPage() {
    *   /crm 工作台 · /crm/customers 客户列表 · /crm/pool 客户公海 · /crm/opportunities 商机管道
    * 四路由都渲染本组件，按 pathname 派生视图；仅在路径变化时同步，不干扰页面内部 tab 手动切换。
    */
-  const isWorkbench = pathname === '/crm' || pathname === '/crm/';
+  /**
+   * 【第三轮】当前 CRM 页面 key：决定渲染哪一页主体，也决定悬浮栏右侧的操作集合
+   * （工作台 新建客户/导入 · 客户列表 导入/导出/新建客户 · 公海 公海规则 · 商机 新建商机）。
+   */
+  const crmPage: CrmPageKey = pathname.startsWith('/crm/customers')
+    ? 'customers'
+    : pathname === '/crm/pool'
+      ? 'pool'
+      : pathname === '/crm/opportunities'
+        ? 'opportunities'
+        : 'workbench';
   useEffect(() => {
     if (pathname === '/crm/pool') {
       setCrmView('public');
@@ -1359,20 +1374,23 @@ export function CrmPage() {
 
   const handleRestore = async (c: CrmCustomer) => {
     const ok = await restoreCustomer(c.id);
-    if (ok) toast.success(`「${c.name}」已恢复`);
-    else toast.error('恢复失败');
+    if (ok) {
+      toast.success(`「${c.name}」已恢复`);
+      // 回收站视图下必须带着 trashed 参数重载，否则恢复的那条仍留在列表里
+      void loadCustomers(trashed ? { trashed: true } : undefined);
+    } else toast.error('恢复失败');
   };
 
-  // admin 打开转移弹窗时拉取用户列表
+  // admin 打开转移弹窗（单个 / 批量）时拉取用户列表
   useEffect(() => {
-    if (!assignTarget || userOptions.length > 0) return;
+    if ((!assignTarget && !bulkTarget) || userOptions.length > 0) return;
     api
       .get<{ users: { id: string; username: string; role: string }[] }>(
         '/api/admin/users?pageSize=100',
       )
       .then((d) => setUserOptions(d.users || []))
       .catch(() => toast.error('用户列表加载失败'));
-  }, [assignTarget, userOptions.length]);
+  }, [assignTarget, bulkTarget, userOptions.length]);
 
   useEffect(() => {
     loadCustomers();
@@ -1531,84 +1549,96 @@ export function CrmPage() {
     [customers],
   );
 
-  /** 加权预估金额（Σ 成交概率 × 预算中值，活跃客户） */
-  const weightedWan = useMemo(
-    () =>
-      customers
-        .filter((c) => c.stage !== '搁置流失')
-        .reduce(
+
+  /* ───── 工作台（`/crm`）派生数据：阶段分布 / 客户来源 / 今日待跟进 / 团队动态 ─────
+   * 原型是假数据常量，这里一律从真实 `customers` 聚合；没有数据源的字段不展示。 */
+  const workbenchStageRows = useMemo(() => {
+    const labels = odooStages.length
+      ? odooStages.map((s) => s.label)
+      : Array.from(new Set(customers.map((c) => stageLabelOf(c))));
+    return labels.map((label) => {
+      const rows = customers.filter((c) => stageLabelOf(c) === label);
+      return {
+        key: label,
+        label,
+        count: rows.length,
+        weightedWan: rows.reduce(
           (s, c) =>
-            s +
-            parseBudgetWan(c.budget_estimate) *
-              ((c.deal_probability ?? 0) / 100),
+            s + parseBudgetWan(c.budget_estimate) * ((c.deal_probability ?? 0) / 100),
           0,
         ),
+      };
+    });
+  }, [odooStages, customers]);
+
+  const workbenchSourceRows = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const c of customers) {
+      const key = (c.source || '').trim() || '未记录';
+      map.set(key, (map.get(key) || 0) + 1);
+    }
+    const total = customers.length || 1;
+    return Array.from(map.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([label, count]) => ({
+        label,
+        count,
+        pct: Math.round((count / total) * 100),
+      }));
+  }, [customers]);
+
+  const workbenchFollowUps = useMemo(() => {
+    const now = Date.now();
+    const horizon = now + 3 * 86_400_000;
+    return customers
+      .filter(
+        (c) =>
+          isActivePrivate(c) &&
+          !!c.next_follow_up_at &&
+          !isWonOrClosed(c) &&
+          new Date(c.next_follow_up_at).getTime() <= horizon,
+      )
+      .sort((a, b) => a.next_follow_up_at.localeCompare(b.next_follow_up_at))
+      .slice(0, 5)
+      .map((c) => {
+        const at = new Date(c.next_follow_up_at);
+        const overdue = at.getTime() < now;
+        const days = Math.max(1, Math.ceil((now - at.getTime()) / 86_400_000));
+        return {
+          id: c.id,
+          name: c.name,
+          contact: c.contact_name || c.contact_phone || '',
+          stage: stageLabelOf(c),
+          when: overdue
+            ? `逾期 ${days} 天`
+            : `${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`,
+          overdue,
+        };
+      });
+  }, [customers]);
+
+  const workbenchActivities = useMemo(
+    () =>
+      customers
+        .filter((c) => !c.deleted_at)
+        .slice()
+        .sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''))
+        .slice(0, 5)
+        .map((c) => ({
+          id: c.id,
+          title: `${c.owner_name || '系统'} · 「${c.name}」`,
+          meta: `${stageLabelOf(c)} · ${(c.updated_at || '').slice(0, 16).replace('T', ' ') || '时间未记录'}`,
+        })),
     [customers],
   );
 
-  /** 指标看板（8 卡，暖金驾驶舱同款） */
-  const crmMetricDefs: MetricDef[] = crmStats
-    ? [
-        {
-          icon: Anchor,
-          label: '公海总数',
-          value: crmStats.publicTotal,
-          fmt: (n: number) => String(Math.round(n)),
-          sub: '全员可认领',
-        },
-        {
-          icon: Waves,
-          label: '私海总数',
-          value: crmStats.privateTotal,
-          fmt: (n: number) => String(Math.round(n)),
-          sub: isAdmin ? '全员工私海' : '我的私海',
-        },
-        {
-          icon: Coins,
-          label: '加权预估金额',
-          value: weightedWan,
-          fmt: fmtWan,
-          sub: 'Σ 成交概率 × 预算',
-          accent: true,
-        },
-        {
-          icon: Sparkles,
-          label: '新增线索',
-          value: crmStats.newLeads,
-          fmt: (n: number) => String(Math.round(n)),
-          sub: '线索/初步接触',
-        },
-        {
-          icon: Target,
-          label: '高意向客户',
-          value: crmStats.intentCustomers,
-          fmt: (n: number) => String(Math.round(n)),
-          sub: '意向/方案/洽谈',
-        },
-        {
-          icon: CalendarClock,
-          label: '待跟进',
-          value: crmStats.pendingFollowUp,
-          fmt: (n: number) => String(Math.round(n)),
-          sub: '有跟进计划客户',
-        },
-        {
-          icon: BadgeCheck,
-          label: '成交客户',
-          value: crmStats.wonCustomers,
-          fmt: (n: number) => String(Math.round(n)),
-          sub: '落地/续约',
-        },
-        {
-          icon: BellRing,
-          label: '超时预警',
-          value: crmStats.overdueWarnings,
-          fmt: (n: number) => String(Math.round(n)),
-          sub: '跟进已逾期',
-          warn: crmStats.overdueWarnings > 0,
-        },
-      ]
-    : [];
+  /** 客户列表：团队私海条数（回收站未加载时不编 0） */
+  const teamCustomerCount = useMemo(
+    () => customers.filter((c) => isActivePrivate(c)).length,
+    [customers],
+  );
+
 
   /** 生命周期管线分布统计 */
   const lifecycleCounts = useMemo(() => {
@@ -1655,60 +1685,67 @@ export function CrmPage() {
   };
 
   /**
-   * 【docs/137 第二轮】把悬浮栏（BusinessSubNav）的操作注册进来。
+   * 【docs/137 第二轮 + 第三轮】把悬浮栏（BusinessSubNav）的操作注册进来。
    *
    * 按钮渲染在 AppLayout 的全局悬浮栏里，行为函数属于本页（懒加载、进 /crm 才挂载），
-   * 两层不在同一组件树，用 store 做跨层级桥接：挂载注册、卸载清空。
-   * 只注册一次（空依赖）——否则每次渲染都 register 会把悬浮栏搜索框的输入清空；
+   * 两层不在同一组件树，用 store 做跨层级桥接：**按当前页面注册**、切页/卸载清空。
+   * 悬浮栏右侧的按钮随页面变化（工作台 / 客户列表 / 公海 / 商机各一套），
+   * 因此依赖必须是 `crmPage`：换页要换成另一套 handler。
    * 导出时从 store 现取客户数据，避免闭包里的旧快照。
    */
   useEffect(() => {
-    useCrmTopbarStore.getState().register({
-      onSearch: (value) => setQuery(value),
+    const exportCsv = () => {
+      const rows = useBusinessStore.getState().customers;
+      if (!rows.length) {
+        toast.info('当前没有可导出的客户');
+        return;
+      }
+      const head = ['客户名称', '联系人', '电话', '行业', '地区', '阶段', '意向等级', '成交概率', '公海/私海'];
+      const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const body = rows.map((c) =>
+        [
+          c.name,
+          c.contact_name,
+          c.contact_phone,
+          c.industry,
+          c.region,
+          c.stage,
+          c.intent_level ?? '',
+          c.deal_probability ?? '',
+          c.pool === 'public' ? '公海' : '私海',
+        ]
+          .map(cell)
+          .join(','),
+      );
+      const csv = `\uFEFF${[head.join(','), ...body].join('\n')}`;
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `客户列表-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success(`已导出 ${rows.length} 位客户`);
+    };
+
+    useCrmTopbarStore.getState().register(crmPage, {
       onNewCustomer: () => {
         setEditing(null);
         setForm(EMPTY_FORM);
         setDialogOpen(true);
       },
-      onExport: () => {
-        const rows = useBusinessStore.getState().customers;
-        if (!rows.length) {
-          toast.info('当前没有可导出的客户');
-          return;
+      onExport: exportCsv,
+      // 公海规则：策略卡就在公海页顶部，已在本页则滚过去，否则先切页
+      onPoolRules: () => {
+        if (crmPage === 'pool') {
+          document.getElementById('crm-pool-policy')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+          navigate('/crm/pool');
         }
-        const head = ['客户名称', '联系人', '电话', '行业', '地区', '阶段', '意向等级', '成交概率', '公海/私海'];
-        const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-        const body = rows.map((c) =>
-          [
-            c.name,
-            c.contact_name,
-            c.contact_phone,
-            c.industry,
-            c.region,
-            c.stage,
-            c.intent_level ?? '',
-            c.deal_probability ?? '',
-            c.pool === 'public' ? '公海' : '私海',
-          ]
-            .map(cell)
-            .join(','),
-        );
-        const csv = `\uFEFF${[head.join(','), ...body].join('\n')}`;
-        const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `客户列表-${new Date().toISOString().slice(0, 10)}.csv`;
-        a.click();
-        URL.revokeObjectURL(url);
-        toast.success(`已导出 ${rows.length} 位客户`);
       },
-      // 公海规则：原型是抽屉；现有系统的公海策略卡在公海视图内，跳过去即真实可达
-      onPoolRules: () => navigate('/crm/pool'),
+      // 导入 / 新建商机：现有系统没有对应能力，交给悬浮栏的占位提示（不注册 handler）
     });
     return () => useCrmTopbarStore.getState().clear();
-    // 只注册一次：handler 内读 store / 只用稳定 setter，不依赖渲染期变量
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [crmPage, navigate]);
 
   const handleSave = async () => {
     if (!form.name.trim()) {
@@ -1842,6 +1879,23 @@ export function CrmPage() {
     setAssignTarget(null);
   };
 
+  /** 批量转移：逐条调 assign（接口是单客户口径），全部成功才报"已转移" */
+  const confirmBulkAssign = async (userId: string, username: string) => {
+    if (!bulkTarget?.length || bulkBusy) return;
+    setBulkBusy(true);
+    let done = 0;
+    for (const id of bulkTarget) {
+      // eslint-disable-next-line no-await-in-loop
+      if (await assignCustomer(id, userId)) done += 1;
+    }
+    setBulkBusy(false);
+    const total = bulkTarget.length;
+    setBulkTarget(null);
+    if (done === total) toast.success(`已把 ${done} 位客户转移给 ${username}`);
+    else toast.error(`转移完成 ${done}/${total} 位，其余失败（可能已被他人认领）`);
+    loadCustomers();
+  };
+
   const handleAgent = async (c: CrmCustomer, kind: AgentKind) => {
     setAgentBusy(true);
     toast.info('正在唤起数字员工…');
@@ -1921,30 +1975,93 @@ export function CrmPage() {
   return (
     <div data-neo-page="crm" className="min-h-full bg-background">
       <style>{CRM_KEYFRAMES}</style>
-      {/* 顶栏：页面标题与主操作已上移到悬浮栏（BusinessSubNav 三段式，docs/137 第二轮）。
-          此处只保留"当前页面的操作区"——工具栏 + 筛选/回收站；
-          搜索在桌面端由悬浮栏承担，移动端（悬浮栏搜索隐藏）仍保留一个输入框。 */}
-      {isNeo && <header className="nb-crm-header">
-        <NeoToolbar label="CRM主视图" items={crmToolbarItems} value={trashed ? '' : crmView} onChange={(key) => switchCrmView(key as CrmView)} />
-        <div className="nb-crm-filters"><div className="relative lg:hidden"><Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" /><Input aria-label="搜索客户" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索客户、联系人、国家 / 地区" className="h-9 pl-9" /></div>
-          <button className="nb-button" aria-expanded={showAdvanced} onClick={() => setShowAdvanced(!showAdvanced)}>{showAdvanced ? '收起客户概况' : '客户概况与筛选'}</button>
-          <button className="nb-button" aria-pressed={trashed} onClick={toggleTrash}>{trashed ? '返回客户列表' : '回收站'}</button>
-        </div>
-      </header>}
-      {/* 客户工作台指标带：只在「工作台」页（/crm）展示；客户列表/公海/商机管道各自聚焦单一视图 */}
-      {isNeo && !trashed && isWorkbench && (
-        <div className="px-5 pt-4 lg:px-7">
-          <div className="mx-auto max-w-7xl">
-            <CrmKpiStrip
-              stats={crmStats}
-              loading={customersLoading}
-              onNavigate={(v) => {
-                if (v === 'public') navigate('/crm/pool');
-                else switchCrmView(v as CrmView);
-              }}
-            />
-          </div>
-        </div>
+      {/* 【第三轮】Neo 四页各自成页，主体分别渲染；顶栏动作（新建/导入/导出/公海规则/新建商机）
+          由 BusinessSubNav 按当前 URL 决定，页面内不再重复摆标题与主按钮。 */}
+      {isNeo && crmPage === 'workbench' && (
+        <CrmWorkbenchPage
+          stats={crmStats}
+          loading={customersLoading}
+          stageRows={workbenchStageRows}
+          sourceRows={workbenchSourceRows}
+          followUps={workbenchFollowUps}
+          activities={workbenchActivities}
+          onNavigate={(v) => navigate(v === 'public' ? '/crm/pool' : '/crm/customers')}
+          onStageFilter={(label) => navigate(`/crm/customers?stage=${encodeURIComponent(label)}`)}
+          onOpenCustomer={(id) => {
+            const target = customers.find((c) => c.id === id);
+            if (target) setDetail(target);
+            else toast.info('该客户档案尚未加载，请到客户列表打开');
+          }}
+          onOpenPipeline={() => navigate('/crm/opportunities')}
+          onOpenPool={() => navigate('/crm/pool')}
+          onOpenCustomers={() => navigate('/crm/customers')}
+        />
+      )}
+      {isNeo && crmPage === 'customers' && (
+        <CrmCustomerListPage
+          customers={customers}
+          loading={customersLoading}
+          trashed={trashed}
+          isAdmin={isAdmin}
+          myId={myId}
+          stages={odooStages}
+          mineCount={crmViewCounts.all ?? 0}
+          teamCount={teamCustomerCount}
+          recycleCount={trashed ? customers.length : null}
+          initialStage={searchParams.get('stage') ?? undefined}
+          onOpen={setDetail}
+          actionsFor={(c) => {
+            const actions: CustomerAction[] = [];
+            if ((c.pool || 'private') === 'public') {
+              actions.push({ label: '认领到我的私海', run: () => handleClaim(c) });
+            } else {
+              actions.push({ label: '释放回公海', run: () => handleRelease(c) });
+              if (isAdmin) actions.push({ label: '转移客户', run: () => handleAssign(c) });
+            }
+            for (const [kind, label] of [
+              ['customer-research', 'AI 客户背调'],
+              ['followup-notes', 'AI 跟进纪要'],
+              ['intent-assess', 'AI 意向评估'],
+              ['solution-draft', 'AI 起草方案'],
+              ...(isAdmin ? [['quote-draft', 'AI 起草报价']] : []),
+            ] as [string, string][]) {
+              actions.push({ label, run: () => handleAgent(c, kind as AgentKind) });
+            }
+            if (canEditCustomer(c)) {
+              actions.push({ label: '编辑客户', run: () => openEdit(c) });
+              actions.push({ label: '删除客户', danger: true, run: () => handleDelete(c) });
+            }
+            return actions;
+          }}
+          onCreate={openCreate}
+          onImport={() => toast.info('客户导入功能正在建设中，后续版本开放')}
+          onExport={() => useCrmTopbarStore.getState().onExport?.()}
+          onTrashChange={(next) => {
+            if (next !== trashed) toggleTrash();
+          }}
+          onRestore={handleRestore}
+          onBulkTransfer={(ids) => setBulkTarget(ids)}
+          onSwitchCustoms={() => switchCrmView('customs')}
+        />
+      )}
+      {isNeo && crmPage === 'pool' && (
+        <CrmPoolPage
+          customers={customers}
+          loading={customersLoading}
+          strategy={poolStrategy}
+          myId={myId}
+          onOpen={setDetail}
+          onClaim={handleClaim}
+        />
+      )}
+      {isNeo && crmPage === 'opportunities' && (
+        <CrmOpportunityPage
+          customers={customers}
+          stages={odooStages}
+          onReload={() => void loadCustomers()}
+          onOpen={setDetail}
+          onNew={() => toast.info('新建商机：现有系统暂无商机主档，后续版本开放')}
+        />
       )}
       {!isNeo && <header className="sticky top-0 z-20 border-b border-[#e8dfcf] bg-[#faf8f2]/95 px-4 py-3 backdrop-blur lg:px-6">
         <div className="flex flex-wrap items-center gap-3">
@@ -2007,7 +2124,7 @@ export function CrmPage() {
           )}
           <div className={isNeo ? 'contents' : 'min-w-0 flex-1 space-y-4'}>
       {/* 今日跟进提醒条（跟进任务：今日/逾期） */}
-      {(!isNeo || showAdvanced) && followUpBoard &&
+      {!isNeo && followUpBoard &&
         (followUpBoard.dueToday > 0 || followUpBoard.overdue > 0) && (
           <section className={isNeo ? 'px-4 pt-4 lg:px-6' : ''}>
             <div
@@ -2067,54 +2184,9 @@ export function CrmPage() {
           </section>
         )}
 
-      {/* 指标看板 ×8：Neo 版沿用「展开客户概况」开关；经典版移入「客户总览」 */}
-      {crmStats && isNeo && showAdvanced && (
-        <section className="px-4 pt-4 lg:px-6">
-          <div className="mx-auto max-w-7xl">
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 xl:grid-cols-8">
-              {crmMetricDefs.map((m, i) => (
-                <div
-                  key={m.label}
-                  className="rounded-xl border border-[#e8dfcf] bg-white p-3 transition-all duration-300 hover:-translate-y-0.5 hover:border-[#c9974f]/60 hover:shadow-[0_6px_18px_rgba(161,116,58,0.14)]"
-                  style={{
-                    animation: 'crmCardIn 0.5s ease both',
-                    animationDelay: `${i * 60}ms`,
-                  }}
-                >
-                  <div className="flex items-center justify-between">
-                    <m.icon className="size-4 text-[#a1743a]" />
-                    {m.warn && (
-                      <span className="relative flex size-2">
-                        <span className="absolute inline-flex size-full animate-ping rounded-full bg-amber-500/60" />
-                        <span className="relative inline-flex size-2 rounded-full bg-amber-500" />
-                      </span>
-                    )}
-                  </div>
-                  <div
-                    className={`mt-1.5 text-[20px] font-bold leading-none ${
-                      m.warn
-                        ? 'text-amber-600'
-                        : m.accent
-                          ? 'text-[#8a5f2e]'
-                          : 'text-[#a1743a]'
-                    }`}
-                  >
-                    <RollNum value={m.value} fmt={m.fmt} />
-                  </div>
-                  <div className="mt-1.5 text-[11px] font-medium text-[#3d3427]">
-                    {m.label}
-                  </div>
-                  <div className="text-[9.5px] text-[#9a8f7b]">{m.sub}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
-
       {/* 生命周期管线：分布条（回收站隐藏）。
           Neo 版收在「客户概况与筛选」里；经典版常驻（原「客户总览」已取消，不再有条件判断）。 */}
-      {!trashed && (isNeo ? showAdvanced : true) && (
+      {!isNeo && !trashed && (
         <section className={isNeo ? 'px-4 pt-3 lg:px-6' : ''}>
           <div
             className={`${isNeo ? 'mx-auto max-w-7xl ' : ''}rounded-2xl border border-[#e2d8cc] bg-[#fffdf8] p-4 shadow-[0_2px_18px_rgba(120,100,60,0.08)]`}
@@ -2348,12 +2420,7 @@ export function CrmPage() {
       )}
 
       {/* 公海策略可视化（批三）：仅公海视图展示 */}
-      {(!isNeo
-        ? crmView === 'public'
-        : showAdvanced && (poolFilter === 'public' || crmView === 'public')) &&
-        !trashed &&
-        viewMode === 'list' &&
-        poolStrategy && (
+      {!isNeo && crmView === 'public' && !trashed && viewMode === 'list' && poolStrategy && (
           <section className={isNeo ? 'px-4 lg:px-6' : ''}>
             <div
               className={`${isNeo ? 'mx-auto max-w-7xl ' : ''}rounded-xl border border-[#e8dfcf] bg-white p-3.5`}
@@ -2430,9 +2497,9 @@ export function CrmPage() {
           `CrmOverview` 组件本身保留未删 —— 它被 `export` 标记以避免 noUnusedLocals 报错，
           将来要恢复只需在这里加回一段渲染即可（props 见下方 git 历史）。 */}
 
-      {/* 客户卡片列表 */}
-      {(
-      <div className={isNeo ? 'px-4 py-4 lg:px-6' : ''}>
+      {/* 客户卡片列表（经典版主体；Neo 四页见上面的独立组件） */}
+      {!isNeo && (
+      <div>
         <div className={`${isNeo ? 'mx-auto max-w-7xl ' : ''}space-y-2.5`}>
           {!isNeo && trashed && (
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50/70 px-3 py-2 text-[11.5px] text-red-700">
@@ -2802,6 +2869,36 @@ export function CrmPage() {
                 <span className="font-medium text-foreground">
                   {u.username}
                 </span>
+                <span className="ml-auto text-[10px] text-muted-foreground">
+                  {u.role === 'admin' ? '管理员' : '员工'}
+                </span>
+              </button>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ───── 批量转移客户弹窗（管理员，客户列表勾选后触发） ───── */}
+      <Dialog open={!!bulkTarget} onOpenChange={(o) => !o && !bulkBusy && setBulkTarget(null)}>
+        <DialogContent className="max-h-[70vh] max-w-md overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>批量转移 {bulkTarget?.length ?? 0} 位客户</DialogTitle>
+          </DialogHeader>
+          <p className="text-xs text-muted-foreground">
+            选目标员工后，这些客户会逐条转入其私海；历史跟进记录与商机保留。
+          </p>
+          <div className="space-y-1">
+            {userOptions.length === 0 && (
+              <p className="py-4 text-center text-xs text-muted-foreground">正在加载用户列表…</p>
+            )}
+            {userOptions.map((u) => (
+              <button
+                key={u.id}
+                disabled={bulkBusy}
+                onClick={() => confirmBulkAssign(u.id, u.username)}
+                className="flex w-full items-center gap-2 rounded-lg border border-border px-3 py-2 text-left text-sm transition-colors hover:border-ring hover:bg-secondary disabled:opacity-50"
+              >
+                <span className="font-medium text-foreground">{u.username}</span>
                 <span className="ml-auto text-[10px] text-muted-foreground">
                   {u.role === 'admin' ? '管理员' : '员工'}
                 </span>

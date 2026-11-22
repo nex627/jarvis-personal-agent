@@ -1,12 +1,18 @@
 /**
- * 业务经营板块 · 顶部悬浮栏（docs/136 / docs/137 第二轮）
+ * 业务经营板块 · 顶部悬浮栏（docs/136 / docs/137 第二轮 / 本轮按页面变化）
  *
- * 形态对齐原型《业务经营工作台》的 `subnavHtml()` 三段式悬浮栏：
+ * 形态对齐原型《业务经营工作台》的 `subnavHtml()` + `topbarHtml()` 三段式悬浮栏：
  *   ① 左：板块名（`subnav-label`，例「客户与商机」）——标的是"当前在一级板块的哪一块"，
  *      不是标签页标题；
- *   ② 中：板块内页面标签（例 工作台 / 客户列表 / 客户公海 / 商机管道），
+ *   ② 中：板块内页面标签（工作台 / 客户列表 / 客户公海 / 商机管道），
  *      每个都是一个**独立 URL**，可单独打开、刷新、收藏；
- *   ③ 右：搜索 + 当前页操作（新建 / 导入 / 导出 / 公海规则）。
+ *   ③ 右：搜索 + 当前页操作。**操作随页面变化**（原型的 `syncTopbarActions()`
+ *      就是把当前页的 `page-actions` 搬进顶栏）：
+ *        工作台      新建客户（主）· 导入
+ *        客户列表    导入 · 导出 · 新建客户（主）
+ *        客户公海    公海规则
+ *        商机管道    新建商机（主）
+ *      工作台没有列表可搜，因此不出现搜索框。
  *
  * 视觉规范（docs/weave/70 §三 + docs/ui/UI-SPEC.md，Semi Design 口径）：
  *   - 只用语义 token（bg-card / border-border / text-muted-foreground / accent），不写 #hex；
@@ -16,8 +22,7 @@
  *     无左强调条、无投影（§4.3 红线）。
  *
  * 假交互防护：
- *   - 只有真实存在的能力才注册 handler；缺省时按钮点下去给**明确提示**而非静默无反应
- *     （用户 2026-11-22 拍板：没有的功能先补占位，后续再完善）；
+ *   - 只有真实存在的能力才注册 handler；缺省时按钮点下去给**明确提示**而非静默无反应；
  *   - 每个 tab 都指向真实路由，不留死链。
  */
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
@@ -25,13 +30,15 @@ import { Download, Plus, Search, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { useCrmTopbarStore } from '@/stores/crm-topbar';
+import { useCrmTopbarStore, type CrmPageKey } from '@/stores/crm-topbar';
 
 interface BoardTab {
   label: string;
   to: string;
   /** 命中即高亮的路径前缀（含详情等子路径） */
   matchPrefix: string[];
+  /** 该 tab 对应的页面 key（决定右侧动作集合与搜索占位词） */
+  page: string;
 }
 
 interface BoardDef {
@@ -49,10 +56,10 @@ const BOARDS: BoardDef[] = [
     label: '客户与商机',
     match: (p) => p === '/crm' || p.startsWith('/crm/'),
     tabs: [
-      { label: '工作台', to: '/crm', matchPrefix: ['/crm'] },
-      { label: '客户列表', to: '/crm/customers', matchPrefix: ['/crm/customers'] },
-      { label: '客户公海', to: '/crm/pool', matchPrefix: ['/crm/pool'] },
-      { label: '商机管道', to: '/crm/opportunities', matchPrefix: ['/crm/opportunities'] },
+      { label: '工作台', to: '/crm', matchPrefix: ['/crm'], page: 'workbench' },
+      { label: '客户列表', to: '/crm/customers', matchPrefix: ['/crm/customers'], page: 'customers' },
+      { label: '客户公海', to: '/crm/pool', matchPrefix: ['/crm/pool'], page: 'pool' },
+      { label: '商机管道', to: '/crm/opportunities', matchPrefix: ['/crm/opportunities'], page: 'opportunities' },
     ],
     actions: 'crm',
   },
@@ -60,27 +67,51 @@ const BOARDS: BoardDef[] = [
     label: '订单与交付',
     match: (p) => p.startsWith('/orders') || p.startsWith('/documents') || p.startsWith('/projects'),
     tabs: [
-      { label: '订单中心', to: '/orders', matchPrefix: ['/orders'] },
-      { label: '单证中心', to: '/documents', matchPrefix: ['/documents'] },
-      { label: '项目交付', to: '/projects', matchPrefix: ['/projects'] },
+      { label: '订单中心', to: '/orders', matchPrefix: ['/orders'], page: 'orders' },
+      { label: '单证中心', to: '/documents', matchPrefix: ['/documents'], page: 'documents' },
+      { label: '项目交付', to: '/projects', matchPrefix: ['/projects'], page: 'projects' },
     ],
   },
   {
     label: '营销增长',
     match: (p) => p.startsWith('/growth') || p.startsWith('/email-business') || p.startsWith('/social') || p.startsWith('/website'),
     tabs: [
-      { label: '邮件营销', to: '/email-business', matchPrefix: ['/email-business', '/growth'] },
-      { label: '社媒运营', to: '/social', matchPrefix: ['/social'] },
-      { label: '独立站增长', to: '/website', matchPrefix: ['/website'] },
+      { label: '邮件营销', to: '/email-business', matchPrefix: ['/email-business', '/growth'], page: 'email' },
+      { label: '社媒运营', to: '/social', matchPrefix: ['/social'], page: 'social' },
+      { label: '独立站增长', to: '/website', matchPrefix: ['/website'], page: 'website' },
     ],
   },
 ];
 
+/** URL → CRM 页面 key（与 App.tsx 的四条路由一一对应） */
+export function crmPageOf(pathname: string): CrmPageKey {
+  if (pathname === '/crm/pool') return 'pool';
+  if (pathname === '/crm/opportunities') return 'opportunities';
+  if (pathname === '/crm/customers' || pathname.startsWith('/crm/customers/')) return 'customers';
+  return 'workbench';
+}
+
+const SEARCH_PLACEHOLDER: Record<CrmPageKey, string | null> = {
+  // 工作台没有列表可搜：原型的 /crm 顶栏右侧只有「新建客户 / 导入客户」
+  workbench: null,
+  customers: '搜索客户、联系人、邮箱、微信',
+  pool: '搜索公海客户、城市、行业',
+  opportunities: '搜索商机、客户、负责人',
+};
+
 /** 工作台之外，其它板块只做导航；CRM 板块额外挂右侧操作区 */
-function CrmBoardActions() {
+function CrmBoardActions({ page }: { page: CrmPageKey }) {
   const navigate = useNavigate();
-  const { search, setSearch, onSearch, onNewCustomer, onImport, onExport, onPoolRules } =
-    useCrmTopbarStore();
+  const {
+    search,
+    setSearch,
+    onSearch,
+    onNewCustomer,
+    onImport,
+    onExport,
+    onPoolRules,
+    onNewOpportunity,
+  } = useCrmTopbarStore();
 
   /** 缺省 handler 一律给明确提示，不做"点了没反应"的死按钮 */
   const guard = (handler: (() => void) | undefined, hint: string) => () => {
@@ -88,55 +119,104 @@ function CrmBoardActions() {
     else toast.info(hint);
   };
 
+  const placeholder = SEARCH_PLACEHOLDER[page];
+
   return (
     <div className="ml-auto flex items-center gap-2">
-      <div className="relative hidden lg:block">
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          aria-label="搜索客户"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            onSearch?.(e.target.value);
-          }}
-          placeholder="搜索客户、联系人、国家 / 地区"
-          className="h-8 w-60 pl-9 text-sm"
-        />
-      </div>
-      <Button
-        size="sm"
-        className="h-8 gap-1.5"
-        onClick={guard(onNewCustomer, '新建客户：当前页面尚未加载，请先在客户列表页操作')}
-      >
-        <Plus className="size-4" />
-        新建客户
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        className="hidden h-8 gap-1.5 xl:inline-flex"
-        onClick={guard(onImport, '客户导入功能正在建设中，后续版本开放')}
-      >
-        <Upload className="size-4" />
-        导入
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        className="hidden h-8 gap-1.5 xl:inline-flex"
-        onClick={guard(onExport, '导出：当前页面尚未加载客户数据')}
-      >
-        <Download className="size-4" />
-        导出
-      </Button>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="hidden h-8 xl:inline-flex"
-        onClick={onPoolRules ?? (() => navigate('/crm/pool'))}
-      >
-        公海规则
-      </Button>
+      {placeholder && (
+        <div className="relative hidden lg:block">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            aria-label={placeholder}
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              onSearch?.(e.target.value);
+            }}
+            placeholder={placeholder}
+            className="h-8 w-56 pl-9 text-sm xl:w-64"
+          />
+        </div>
+      )}
+
+      {/* 工作台：新建客户（主）+ 导入 */}
+      {page === 'workbench' && (
+        <>
+          <Button
+            variant="outline"
+            size="sm"
+            className="hidden h-8 gap-1.5 xl:inline-flex"
+            onClick={guard(onImport, '客户导入功能正在建设中，后续版本开放')}
+          >
+            <Upload className="size-4" />
+            导入
+          </Button>
+          <Button
+            size="sm"
+            className="h-8 gap-1.5"
+            onClick={guard(onNewCustomer, '新建客户：页面尚未加载完，请稍候重试')}
+          >
+            <Plus className="size-4" />
+            新建客户
+          </Button>
+        </>
+      )}
+
+      {/* 客户列表：导入 · 导出 · 新建客户（主） */}
+      {page === 'customers' && (
+        <>
+          <Button
+            variant="outline"
+            size="sm"
+            className="hidden h-8 gap-1.5 xl:inline-flex"
+            onClick={guard(onImport, '客户导入功能正在建设中，后续版本开放')}
+          >
+            <Upload className="size-4" />
+            导入
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="hidden h-8 gap-1.5 xl:inline-flex"
+            onClick={guard(onExport, '导出：客户数据还在加载，请稍候重试')}
+          >
+            <Download className="size-4" />
+            导出
+          </Button>
+          <Button
+            size="sm"
+            className="h-8 gap-1.5"
+            onClick={guard(onNewCustomer, '新建客户：页面尚未加载完，请稍候重试')}
+          >
+            <Plus className="size-4" />
+            新建客户
+          </Button>
+        </>
+      )}
+
+      {/* 客户公海：只有公海规则（规则卡就在本页，跳/滚都可） */}
+      {page === 'pool' && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-8"
+          onClick={onPoolRules ?? (() => navigate('/crm/pool'))}
+        >
+          公海规则
+        </Button>
+      )}
+
+      {/* 商机管道：新建商机（主） */}
+      {page === 'opportunities' && (
+        <Button
+          size="sm"
+          className="h-8 gap-1.5"
+          onClick={guard(onNewOpportunity, '新建商机：现有系统暂无商机主档，后续版本开放')}
+        >
+          <Plus className="size-4" />
+          新建商机
+        </Button>
+      )}
     </div>
   );
 }
@@ -145,6 +225,15 @@ export function BusinessSubNav() {
   const { pathname } = useLocation();
   const board = BOARDS.find((b) => b.match(pathname));
   if (!board) return null;
+
+  const activeTab = board.tabs.find((tab) =>
+    tab.matchPrefix.some((p) =>
+      p === '/crm'
+        ? pathname === '/crm' || pathname === '/crm/'
+        : pathname === p || pathname.startsWith(`${p}/`),
+    ),
+  );
+  const page = (activeTab?.page ?? 'workbench') as CrmPageKey;
 
   return (
     <nav
@@ -158,9 +247,7 @@ export function BusinessSubNav() {
       {/* ② 页面标签：每个都是独立 URL */}
       <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
         {board.tabs.map((tab) => {
-          const active = tab.matchPrefix.some((p) =>
-            p === '/crm' ? pathname === '/crm' || pathname === '/crm/' : pathname === p || pathname.startsWith(`${p}/`),
-          );
+          const active = tab === activeTab;
           return (
             <NavLink
               key={tab.to}
@@ -180,8 +267,8 @@ export function BusinessSubNav() {
         })}
       </div>
 
-      {/* ③ 右侧操作区 */}
-      {board.actions === 'crm' && <CrmBoardActions />}
+      {/* ③ 右侧操作区：按页面变化 */}
+      {board.actions === 'crm' && <CrmBoardActions page={page} />}
     </nav>
   );
 }
