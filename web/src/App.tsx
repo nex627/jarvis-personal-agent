@@ -52,12 +52,6 @@ const ChatPage = lazy(loadChatPage);
 const WorkbenchPage = lazy(() =>
   import('./pages/WorkbenchPage').then((m) => ({ default: m.WorkbenchPage })),
 );
-/** 业务经营工作台：独立全屏界面（bundle 业务工作台前端，docs/136）。不复用 AppLayout 的 AI 工作区壳。 */
-const BizWorkbenchPage = lazy(() =>
-  import('./pages/BizWorkbenchPage').then((m) => ({
-    default: m.BizWorkbenchPage,
-  })),
-);
 /** 房间页（/room/:folder）：整页进房，两个世界物理隔离（docs/85 §3.2）。 */
 const RoomPage = lazy(() =>
   import('./pages/RoomPage').then((m) => ({ default: m.RoomPage })),
@@ -460,9 +454,9 @@ const appRoutes = createRoutesFromElements(
     <Route path="/app/image" element={<AuthGuard>{lazyShell(<ImageAppPage />)}</AuthGuard>} />
     <Route path="/app/crm" element={<AuthGuard>{lazyShell(<CrmAppPage />)}</AuthGuard>} />
     <Route path="/app/f/:appKey" element={<AuthGuard>{lazyShell(<FactoryAppRoute />)}</AuthGuard>} />
-    {/* 业务经营工作台（docs/136）：工业经营视角的独立全屏界面，与 /chat 的 AI 工作台并存。
-        外壳里"返回工作台"也落到这里。组织上下文在 localStorage + X-Base-Org，不在 URL。 */}
-    <Route path="/workbench" element={<AuthGuard>{lazyShell(<BizWorkbenchPage />)}</AuthGuard>} />
+    {/* /workbench 是外壳里"返回工作台"的落点（70 号）。工作台实际由 /chat 承载，
+        这里只做语义别名：应用返回不该丢组织上下文（组织在 localStorage + X-Base-Org，不在 URL）。 */}
+    <Route path="/workbench" element={<Navigate to="/chat" replace />} />
 
     {/* Protected Routes with Layout */}
     <Route element={<AuthGuard>{lazyShell(<AppLayout />)}</AuthGuard>}>
