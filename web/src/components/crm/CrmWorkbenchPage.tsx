@@ -1,24 +1,23 @@
 /**
- * 客户工作台 `/crm`（docs/137 第三轮，对齐原型 crmHomePage）
+ * 客户工作台 `/crm`（docs/137 第四轮：按原型 crmHomePage 的版式 + Semi 观感重做）
  *
- * 原型四段：指标带（8 张 KPI）· 客户阶段分布（阶段漏斗 + 加权）· 客户来源（占比条）
- *          · 今日待跟进 + 团队动态（两栏列表）。
+ * 原型四段，顺序与栅格照抄：
+ *   ① `.kpi-grid.eight` —— 8 张指标卡，每行 4 张、两行（见 CrmKpiStrip）
+ *   ② `.two-col`        —— 左「客户阶段分布」（8 阶段）、右「客户来源」
+ *   ③ `.two-col`        —— 左「今日待跟进」、右「团队动态」
  *
- * 数据全部来自 CrmPage 已加载的真实客户数据（docs/137 拍板 Q4：字段按原型取，
- * 值接真实数据源，不搬原型 `DB.xxx` 假数据）。因此：
- *   - 「本周建议」「3 个高意向仍在比价」这类原型里的结论句 **不照抄**，改为按真实数字生成；
- *   - 原型没有的字段（AI 评分、客户等级 A/B/C）不展示，不编造。
+ * 与上一版的差别（用户反馈"全是线"）：
+ *   - 指标不再是一条被 1px 竖线切开的横带，改成 8 张独立卡片（12px 圆角 + 阴影 + 图标芯片）；
+ *   - 阶段分布从上版的一行 4 格扩到 8 格（原型的 8 阶段生命周期），格子里是带底色的次卡；
+ *   - 左右两栏改为 1:1（原型 `.two-col`），不再是 2/3 + 1/3；
+ *   - 删掉原型没有的「快捷入口」（阶段格与指标卡已经承载跳转，再加一块就是重复入口）。
+ *
+ * 数据仍全部来自 CrmPage 已加载的真实客户，不搬原型 `DB.xxx` 假数据；
+ * 原型里没有数据源的（客户等级 A/B/C、AI 评分）不展示，也不编。
  */
-import {
-  AlertTriangle,
-  ArrowRight,
-  CalendarClock,
-  Phone,
-  Target,
-  Users,
-} from 'lucide-react';
+import { AlertTriangle, ArrowRight, CalendarClock, Phone, Target } from 'lucide-react';
 import { CrmKpiStrip } from './CrmKpiStrip';
-import { EmptyHint, PageBody, Panel } from './crm-ui';
+import { BarRow, EmptyHint, PageBody, Panel, TONE_CYCLE, fmtWanShort, toneSolid } from './crm-ui';
 import type { CrmPoolStats } from '@/stores/business';
 
 export interface WorkbenchStageRow {
@@ -27,6 +26,8 @@ export interface WorkbenchStageRow {
   count: number;
   /** 该阶段预算按成交概率加权后的金额（万元） */
   weightedWan: number;
+  /** 该阶段是否已在 Odoo 里配置（未配置的阶段只展示 0，不可点） */
+  configured: boolean;
 }
 
 export interface WorkbenchSourceRow {
@@ -53,6 +54,7 @@ export interface WorkbenchActivity {
 export interface CrmWorkbenchPageProps {
   stats: CrmPoolStats | null;
   loading: boolean;
+  weightedWan: number;
   stageRows: WorkbenchStageRow[];
   sourceRows: WorkbenchSourceRow[];
   followUps: WorkbenchFollowUp[];
@@ -62,19 +64,27 @@ export interface CrmWorkbenchPageProps {
   onStageFilter: (stageLabel: string) => void;
   onOpenCustomer: (id: string) => void;
   onOpenPipeline: () => void;
-  onOpenPool: () => void;
   onOpenCustomers: () => void;
 }
 
-function fmtWanShort(n: number) {
-  if (n <= 0) return '—';
-  if (n >= 10000) return `${(n / 10000).toFixed(1)}亿`;
-  return `${Math.round(n).toLocaleString('zh-CN')}万`;
+/** 卡片内的小标题动词（原型 `.btn.btn-sm` 的同构：无边框文字按钮） */
+function TextAction({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-accent-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {label}
+      <ArrowRight className="size-3.5" aria-hidden />
+    </button>
+  );
 }
 
 export function CrmWorkbenchPage({
   stats,
   loading,
+  weightedWan,
   stageRows,
   sourceRows,
   followUps,
@@ -83,35 +93,29 @@ export function CrmWorkbenchPage({
   onStageFilter,
   onOpenCustomer,
   onOpenPipeline,
-  onOpenPool,
   onOpenCustomers,
 }: CrmWorkbenchPageProps) {
   const totalActive = stageRows.reduce((s, r) => s + r.count, 0);
   const weightedAll = stageRows.reduce((s, r) => s + r.weightedWan, 0);
   const overdue = stats?.overdueWarnings ?? 0;
+  const configuredCount = stageRows.filter((r) => r.configured).length;
 
   return (
     <PageBody>
-      <CrmKpiStrip stats={stats} loading={loading} onNavigate={onNavigate} />
+      {/* ① 8 项指标：四列两行 */}
+      <CrmKpiStrip
+        stats={stats}
+        loading={loading}
+        weightedWan={weightedWan}
+        onNavigate={onNavigate}
+      />
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        {/* 客户阶段分布：原型是 8 段漏斗；这里按 Odoo 真实阶段（4 档）展示，点击即筛 */}
+      {/* ② 左右两栏：阶段分布 | 客户来源 */}
+      <div className="grid gap-4 lg:grid-cols-2">
         <Panel
-          className="lg:col-span-2"
           title="客户阶段分布"
-          subtitle={`${
-            stageRows.length || 0
-          } 个阶段 · 活跃客户 ${totalActive} 位 · 加权预估 ${fmtWanShort(weightedAll)}`}
-          action={
-            <button
-              type="button"
-              onClick={onOpenPipeline}
-              className="inline-flex items-center gap-1 text-xs font-medium text-accent-foreground hover:underline"
-            >
-              商机管道
-              <ArrowRight className="size-3.5" aria-hidden />
-            </button>
-          }
+          subtitle={`${stageRows.length} 阶段生命周期 · 数量与加权金额`}
+          action={<TextAction label="商机管道" onClick={onOpenPipeline} />}
         >
           {stageRows.length === 0 ? (
             <EmptyHint
@@ -119,80 +123,91 @@ export function CrmWorkbenchPage({
               hint={loading ? undefined : '先建第一条客户档案，阶段分布就会按 Odoo 阶段自动汇总。'}
             />
           ) : (
-            <>
-              <div className="grid grid-cols-2 gap-px bg-border sm:grid-cols-4">
-                {stageRows.map((row) => (
-                  <button
-                    key={row.key}
-                    type="button"
-                    onClick={() => onStageFilter(row.label)}
-                    className="bg-card px-4 py-3 text-left transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {row.label}
-                    </span>
-                    <span className="mt-1 block text-xl font-semibold tabular-nums text-foreground">
-                      {row.count}
-                    </span>
-                    <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                      加权 {fmtWanShort(row.weightedWan)}
-                    </span>
-                  </button>
-                ))}
+            <div className="px-5 pb-4">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {stageRows.map((row) => {
+                  const cell = (
+                    <>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {row.label}
+                      </span>
+                      <span className="mt-1 block text-xl font-semibold leading-none tabular-nums text-foreground">
+                        {row.count}
+                      </span>
+                      <span
+                        className={[
+                          'mt-1.5 block truncate text-xs',
+                          row.configured ? 'text-accent-foreground' : 'text-muted-foreground',
+                        ].join(' ')}
+                      >
+                        {row.configured ? `加权 ${fmtWanShort(row.weightedWan)}` : 'Odoo 未建此阶段'}
+                      </span>
+                    </>
+                  );
+                  const base = [
+                    'rounded-lg border px-3 py-2.5 text-left transition-colors',
+                    row.configured
+                      ? 'border-border/70 bg-secondary/60 hover:border-input hover:bg-secondary'
+                      : 'border-dashed border-border/70 bg-secondary/25',
+                  ].join(' ');
+
+                  return row.configured ? (
+                    <button
+                      key={row.key}
+                      type="button"
+                      onClick={() => onStageFilter(row.label)}
+                      className={`${base} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
+                    >
+                      {cell}
+                    </button>
+                  ) : (
+                    <div key={row.key} className={base} aria-disabled="true">
+                      {cell}
+                    </div>
+                  );
+                })}
               </div>
-              <div className="flex items-start gap-2 border-t border-border px-5 py-3 text-xs text-muted-foreground">
+              <div className="mt-3 flex items-start gap-2 rounded-lg bg-accent px-3 py-2.5 text-xs text-accent-foreground">
                 <Target className="mt-0.5 size-3.5 shrink-0" aria-hidden />
                 <p>
                   {overdue > 0
                     ? `有 ${overdue} 位客户已超过计划跟进时间，建议先清理逾期再谈新增。`
-                    : '没有逾期跟进的客户，节奏正常。阶段数字来自 Odoo 真实阶段，点击任一段可直接筛客户。'}
+                    : '没有逾期跟进的客户，节奏正常。' }
+                  活跃客户 {totalActive} 位，加权预估 {fmtWanShort(weightedAll)}
+                  {configuredCount < stageRows.length
+                    ? `；其中 ${stageRows.length - configuredCount} 个阶段在 Odoo 尚未建立，先在 Odoo 补齐阶段后才会出现客户。`
+                    : '。'}
                 </p>
               </div>
-            </>
+            </div>
           )}
         </Panel>
 
-        {/* 客户来源：按真实 source 字段聚合；没有来源记录的归入「未记录」 */}
         <Panel title="客户来源" subtitle="按客户档案的来源字段统计">
           {sourceRows.length === 0 ? (
             <EmptyHint title="暂无来源数据" hint="新建客户时填写「来源」，这里就能看出渠道结构。" />
           ) : (
-            <ul className="space-y-3 px-5 py-4">
-              {sourceRows.map((row) => (
-                <li key={row.label}>
-                  <div className="flex items-baseline justify-between gap-2 text-xs">
-                    <span className="truncate text-foreground">{row.label}</span>
-                    <span className="shrink-0 tabular-nums text-muted-foreground">
-                      {row.count} 位 · {row.pct}%
-                    </span>
-                  </div>
-                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-secondary">
-                    <div
-                      className="h-full rounded-full bg-foreground/70"
-                      style={{ width: `${Math.max(row.pct, 2)}%` }}
-                    />
-                  </div>
-                </li>
+            <ul className="space-y-3 px-5 pb-5">
+              {sourceRows.map((row, i) => (
+                <BarRow
+                  key={row.label}
+                  label={row.label}
+                  value={`${row.count} 位 · ${row.pct}%`}
+                  pct={row.pct}
+                  tone={TONE_CYCLE[i % TONE_CYCLE.length]}
+                />
               ))}
             </ul>
           )}
         </Panel>
       </div>
 
+      {/* ③ 左右两栏：今日待跟进 | 团队动态 */}
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel
           title="今日待跟进"
           subtitle="按计划时间排序 · 含已逾期"
-          action={
-            <button
-              type="button"
-              onClick={onOpenCustomers}
-              className="inline-flex items-center gap-1 text-xs font-medium text-accent-foreground hover:underline"
-            >
-              查看全部
-              <ArrowRight className="size-3.5" aria-hidden />
-            </button>
-          }
+          action={<TextAction label="查看全部" onClick={onOpenCustomers} />}
         >
           {followUps.length === 0 ? (
             <EmptyHint
@@ -200,15 +215,15 @@ export function CrmWorkbenchPage({
               hint="在客户 360 里填「下次跟进时间」，这里会按时间自动排出来。"
             />
           ) : (
-            <ul>
-              {followUps.map((item, i) => (
-                <li key={item.id} className={i === 0 ? '' : 'border-t border-border'}>
+            <ul className="px-3 pb-3">
+              {followUps.map((item) => (
+                <li key={item.id}>
                   <button
                     type="button"
                     onClick={() => onOpenCustomer(item.id)}
-                    className="flex w-full items-center gap-3 px-5 py-3 text-left transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-secondary text-muted-foreground">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-accent-foreground">
                       {item.overdue ? (
                         <AlertTriangle className="size-4" aria-hidden />
                       ) : (
@@ -248,16 +263,16 @@ export function CrmWorkbenchPage({
           {activities.length === 0 ? (
             <EmptyHint title="还没有动态" hint="客户资料有更新后，这里会按时间列出变化。" />
           ) : (
-            <ul>
+            <ul className="space-y-0 px-5 pb-4">
               {activities.map((item, i) => (
-                <li
-                  key={item.id}
-                  className={[
-                    'flex items-start gap-2.5 px-5 py-3',
-                    i === 0 ? '' : 'border-t border-border',
-                  ].join(' ')}
-                >
-                  <Users className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+                <li key={item.id} className="flex items-start gap-2.5 py-2.5">
+                  <span
+                    className={[
+                      'mt-1.5 size-2 shrink-0 rounded-full',
+                      toneSolid(TONE_CYCLE[i % TONE_CYCLE.length]),
+                    ].join(' ')}
+                    aria-hidden
+                  />
                   <div className="min-w-0">
                     <p className="text-sm text-foreground">{item.title}</p>
                     <p className="mt-0.5 text-xs text-muted-foreground">{item.meta}</p>
@@ -268,29 +283,6 @@ export function CrmWorkbenchPage({
           )}
         </Panel>
       </div>
-
-      <Panel title="快捷入口" subtitle="从这一屏直接去最常用的位置">
-        <div className="grid grid-cols-2 gap-px bg-border sm:grid-cols-3">
-          {[
-            { label: '客户列表', run: onOpenCustomers, icon: Users },
-            { label: '客户公海', run: onOpenPool, icon: Target },
-            { label: '商机管道', run: onOpenPipeline, icon: ArrowRight },
-          ].map(({ label, run, icon: Icon }) => (
-            <button
-              key={label}
-              type="button"
-              onClick={run}
-              className="flex items-center gap-2 bg-card px-5 py-4 text-sm text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <Icon className="size-4 text-muted-foreground" aria-hidden />
-              {label}
-            </button>
-          ))}
-        </div>
-      </Panel>
     </PageBody>
   );
 }
-
-/** 供 CrmPage 复用的金额格式化（避免两处口径不一致） */
-export { fmtWanShort };

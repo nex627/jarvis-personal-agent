@@ -22,7 +22,7 @@ import { useCrmTopbarStore } from '@/stores/crm-topbar';
 import { odooStageLabel } from '@/components/NeoCustomerTable';
 import { Button } from '@/components/ui/button';
 import { parseBudgetWan } from '@/utils/finance';
-import { EmptyHint, PageBody, Panel, TABLE, TD, TH, TR } from './crm-ui';
+import { EmptyHint, PageBody, Panel, Stat, StatGrid, TABLE, TD, TH, TR } from './crm-ui';
 
 /** 停滞口径与后端管道一致：14 天无动作 */
 const STAGNANT_DAYS = 14;
@@ -118,57 +118,38 @@ export function CrmOpportunityPage({ customers, stages, onReload, onOpen, onNew 
 
   return (
     <PageBody>
-      {/* KPI 横带 */}
+      {/* KPI：独立卡片 */}
       <section aria-label="商机管道指标">
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border md:grid-cols-4">
-          <div className="bg-card px-4 py-4">
-            <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <ArrowRight className="size-4" aria-hidden />
-              活跃商机
-            </span>
-            <span className="mt-1 block text-xl font-semibold tabular-nums text-foreground">
-              {active.length}
-            </span>
-            <span className="mt-1 block text-xs text-muted-foreground">私海客户全部计入管道</span>
-          </div>
-          <div className="bg-card px-4 py-4">
-            <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <CalendarClock className="size-4" aria-hidden />
-              加权预估金额
-            </span>
-            <span className="mt-1 block text-xl font-semibold tabular-nums text-foreground">
-              {fmtWanShort(totalWan)}
-            </span>
-            <span className="mt-1 block text-xs text-muted-foreground">预算中值 × 成交概率</span>
-          </div>
-          <div className="bg-card px-4 py-4">
-            <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <AlertTriangle className="size-4" aria-hidden />
-              停滞预警
-            </span>
-            <span
-              className={[
-                'mt-1 block text-xl font-semibold tabular-nums',
-                stagnant > 0 ? 'text-destructive' : 'text-foreground',
-              ].join(' ')}
-            >
-              {stagnant}
-            </span>
-            <span className="mt-1 block text-xs text-muted-foreground">
-              超过 {STAGNANT_DAYS} 天无动作
-            </span>
-          </div>
-          <div className="bg-card px-4 py-4">
-            <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <ArrowRight className="size-4" aria-hidden />
-              高意向商机
-            </span>
-            <span className="mt-1 block text-xl font-semibold tabular-nums text-foreground">
-              {highIntent}
-            </span>
-            <span className="mt-1 block text-xs text-muted-foreground">意向等级为「高」</span>
-          </div>
-        </div>
+        <StatGrid>
+          <Stat
+            icon={ArrowRight}
+            label="活跃商机"
+            value={String(active.length)}
+            meta="私海客户全部计入管道"
+            tone="navy"
+          />
+          <Stat
+            icon={CalendarClock}
+            label="加权预估金额"
+            value={fmtWanShort(totalWan)}
+            meta="预算中值 × 成交概率"
+            tone="green"
+          />
+          <Stat
+            icon={AlertTriangle}
+            label="停滞预警"
+            value={String(stagnant)}
+            meta={`超过 ${STAGNANT_DAYS} 天无动作`}
+            tone={stagnant > 0 ? 'red' : 'amber'}
+          />
+          <Stat
+            icon={ArrowRight}
+            label="高意向商机"
+            value={String(highIntent)}
+            meta="意向等级为「高」"
+            tone="bronze"
+          />
+        </StatGrid>
       </section>
 
       <Panel

@@ -12,7 +12,7 @@ import { useMemo, useState } from 'react';
 import { Anchor, ArrowRight, Clock, ShieldCheck, TriangleAlert, Users } from 'lucide-react';
 import type { CrmCustomer } from '@/stores/business';
 import { Button } from '@/components/ui/button';
-import { EmptyHint, PageBody, Panel, TABLE, TD, TH, TR } from './crm-ui';
+import { EmptyHint, PageBody, Panel, Stat, StatGrid, TABLE, TD, TH, TR } from './crm-ui';
 
 interface RecycleRow {
   id: string;
@@ -54,41 +54,9 @@ function daysLeft(iso: string) {
   return Math.ceil(ms / 86_400_000);
 }
 
-function KpiCell({
-  icon: Icon,
-  label,
-  value,
-  meta,
-  danger,
-}: {
-  icon: typeof Users;
-  label: string;
-  value: string;
-  meta: string;
-  danger?: boolean;
-}) {
-  return (
-    <div className="bg-card px-4 py-4">
-      <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
-        <Icon className="size-4 shrink-0" aria-hidden />
-        <span className="truncate">{label}</span>
-      </span>
-      <span
-        className={[
-          'mt-1 block text-xl font-semibold tabular-nums',
-          danger ? 'text-destructive' : 'text-foreground',
-        ].join(' ')}
-      >
-        {value}
-      </span>
-      <span className="mt-1 block truncate text-xs text-muted-foreground">{meta}</span>
-    </div>
-  );
-}
-
 function InfoItem({ label, value }: { label: string; value: string }) {
   return (
-    <div className="px-4 py-3">
+    <div className="rounded-lg bg-secondary/60 px-3 py-2.5">
       <p className="text-xs text-muted-foreground">{label}</p>
       <p className="mt-1 text-sm font-medium tabular-nums text-foreground">{value}</p>
     </div>
@@ -129,36 +97,38 @@ export function CrmPoolPage({ customers, loading, strategy, myId, onOpen, onClai
 
   return (
     <PageBody>
-      {/* KPI：横带 + 1px 竖分隔（§8.1），不用卡片 */}
+      {/* KPI：独立卡片（12px 圆角 + 阴影），不用 1px 线切开的横带 */}
       <section aria-label="客户公海指标">
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border md:grid-cols-4">
-          <KpiCell
+        <StatGrid>
+          <Stat
             icon={Users}
             label="可认领客户"
             value={String(pool.length)}
             meta={`其中 ${highIntent} 位高意向`}
+            tone="navy"
           />
-          <KpiCell
+          <Stat
             icon={Clock}
             label="即将回收"
             value={String(soon.length)}
             meta="7 天内到期（团队私海）"
-            danger={soon.length > 0}
+            tone={soon.length > 0 ? 'red' : 'amber'}
           />
-          <KpiCell
+          <Stat
             icon={ShieldCheck}
             label="我的持有"
             value={maxHold ? `${holdings} / ${maxHold}` : String(holdings)}
             meta={overdue.length ? `${overdue.length} 位已到期待回收` : '未超过持有上限'}
-            danger={overdue.length > 0}
+            tone={overdue.length > 0 ? 'red' : 'bronze'}
           />
-          <KpiCell
+          <Stat
             icon={Anchor}
             label="公海总数"
             value={String(strategy?.pool_total ?? pool.length)}
             meta="全员可认领"
+            tone="green"
           />
-        </div>
+        </StatGrid>
       </section>
 
       {/* 公海策略与持有量：顶栏「公海规则」滚到这里 */}
@@ -184,7 +154,7 @@ export function CrmPoolPage({ customers, loading, strategy, myId, onOpen, onClai
         {!policy ? (
           <EmptyHint title={loading ? '正在读取公海策略…' : '未取到公海策略'} hint="刷新后重试；策略由后端的公海规则配置提供。" />
         ) : (
-          <div className="grid grid-cols-2 gap-px bg-border md:grid-cols-3 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-2 px-5 pb-5 md:grid-cols-3 xl:grid-cols-6">
             <InfoItem label="自动回收阈值" value={`${policy.recycle_days} 天未跟进`} />
             <InfoItem label="认领保护期" value={`${policy.protection_days} 天`} />
             <InfoItem label="单人持有上限" value={`${policy.max_holdings} 位`} />

@@ -278,6 +278,17 @@ const isWonOrClosed = (c: Pick<CrmCustomer, 'lifecycle_stage' | 'stage'>) =>
 const isActivePrivate = (c: Pick<CrmCustomer, 'pool'>) =>
   (c.pool || 'private') === 'private';
 
+const LIFECYCLE_8 = [
+  '线索',
+  '初步接触',
+  '需求确认',
+  '方案报价',
+  '商务谈判',
+  '成交签约',
+  '落地/续约',
+  '搁置流失',
+];
+
 /** 列表展示用的阶段名：优先 Odoo 中文名，缺省回落到引擎阶段值。 */
 const stageLabelOf = (
   c: Pick<CrmCustomer, 'stage_label' | 'odoo_stage_label' | 'odoo_stage_name' | 'stage'>,
@@ -1553,9 +1564,14 @@ export function CrmPage() {
   /* ───── 工作台（`/crm`）派生数据：阶段分布 / 客户来源 / 今日待跟进 / 团队动态 ─────
    * 原型是假数据常量，这里一律从真实 `customers` 聚合；没有数据源的字段不展示。 */
   const workbenchStageRows = useMemo(() => {
-    const labels = odooStages.length
-      ? odooStages.map((s) => s.label)
-      : Array.from(new Set(customers.map((c) => stageLabelOf(c))));
+    // 原型 `STAGE_ORDER` 的 8 阶段生命周期，是业务口径；本组织 Odoo 目前只建了 4 个。
+    // 未配置的阶段照样占位（显示 0 + 虚线框 +「Odoo 未建此阶段」），
+    // 不把它们悄悄删掉 —— 否则"8 阶段生命周期"这件事在界面上就消失了。
+    const configured = new Set(odooStages.map((s) => s.label));
+    const extra = Array.from(new Set(customers.map((c) => stageLabelOf(c)))).filter(
+      (label) => !LIFECYCLE_8.includes(label),
+    );
+    const labels = [...LIFECYCLE_8, ...extra];
     return labels.map((label) => {
       const rows = customers.filter((c) => stageLabelOf(c) === label);
       return {
@@ -1567,9 +1583,20 @@ export function CrmPage() {
             s + parseBudgetWan(c.budget_estimate) * ((c.deal_probability ?? 0) / 100),
           0,
         ),
+        configured: configured.has(label),
       };
     });
   }, [odooStages, customers]);
+
+  /** 全量客户加权预估金额（万元）：工作台第 3 张 KPI，与阶段格同口径 */
+  const workbenchWeightedWan = useMemo(
+    () =>
+      customers.reduce(
+        (s, c) => s + parseBudgetWan(c.budget_estimate) * ((c.deal_probability ?? 0) / 100),
+        0,
+      ),
+    [customers],
+  );
 
   const workbenchSourceRows = useMemo(() => {
     const map = new Map<string, number>();
@@ -1981,6 +2008,7 @@ export function CrmPage() {
         <CrmWorkbenchPage
           stats={crmStats}
           loading={customersLoading}
+          weightedWan={workbenchWeightedWan}
           stageRows={workbenchStageRows}
           sourceRows={workbenchSourceRows}
           followUps={workbenchFollowUps}
@@ -1993,7 +2021,6 @@ export function CrmPage() {
             else toast.info('该客户档案尚未加载，请到客户列表打开');
           }}
           onOpenPipeline={() => navigate('/crm/opportunities')}
-          onOpenPool={() => navigate('/crm/pool')}
           onOpenCustomers={() => navigate('/crm/customers')}
         />
       )}
