@@ -156,7 +156,8 @@ const PAGE_ACTIONS: Record<string, ActionDef[]> = {
   ],
   documents: [
     { key: 'export-docs', label: '导出清单', icon: Download, variant: 'outline', hint: '导出单证清单：后续版本开放' },
-    { key: 'new-doc-package', label: '新建单证包', icon: Plus, variant: 'primary', hint: '新建单证包：后续版本开放' },
+    // docs/142 P0 第二批：新建页已落地，不再是死按钮
+    { key: 'new-doc-package', label: '新建单证包', icon: Plus, variant: 'primary', to: '/documents/packages/new' },
   ],
   projects: [
     { key: 'export-projects', label: '导出周报', icon: Download, variant: 'outline', hint: '导出项目周报：后续版本开放' },

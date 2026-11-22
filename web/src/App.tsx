@@ -321,6 +321,22 @@ const DocumentsCenterPage = lazy(() =>
     default: m.DocumentsCenterPage,
   })),
 );
+// docs/142 P0 第二批：单证包详情 / 新建 / 模板与规则
+const DocPackageDetailPage = lazy(() =>
+  import('./components/documents/DocPackageDetailPage').then((m) => ({
+    default: m.DocPackageDetailPage,
+  })),
+);
+const NewDocPackagePage = lazy(() =>
+  import('./components/documents/NewDocPackagePage').then((m) => ({
+    default: m.NewDocPackagePage,
+  })),
+);
+const DocTemplatesPage = lazy(() =>
+  import('./components/documents/DocTemplatesPage').then((m) => ({
+    default: m.DocTemplatesPage,
+  })),
+);
 const AutomationCenterPage = lazy(() =>
   import('./pages/AutomationCenterPage').then((m) => ({
     default: m.AutomationCenterPage,
@@ -861,6 +877,39 @@ const appRoutes = createRoutesFromElements(
         element={
           <Suspense fallback={<ShellFallback />}>
             <DocumentsCenterPage />
+          </Suspense>
+        }
+      />
+      {/* 原型的单证板块是 5 个独立 URL；`/documents/packages` 与 `/documents` 同一页（列表） */}
+      <Route
+        path="/documents/packages"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <DocumentsCenterPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/documents/packages/new"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <NewDocPackagePage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/documents/packages/:orderId"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <DocPackageDetailPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/documents/templates"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <DocTemplatesPage />
           </Suspense>
         }
       />
