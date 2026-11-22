@@ -121,9 +121,15 @@ const BOARDS: BoardDef[] = [
   {
     label: '财务',
     match: (p) => p === '/finance' || p.startsWith('/finance/'),
-    // 原型有 6 个标签（看板/发票台账/收付款流水/应收台账/现金流与授信/客户盈利），
-    // 目前只有「财务看板」有页面；其余 5 页按原型建好后再进标签栏。
-    tabs: [{ label: '财务看板', to: '/finance', page: 'finance' }],
+    // 原型 6 个标签，本轮实现前 4 个（docs/139）；
+    // 「现金流与授信」「客户与订单盈利」缺预算/授信/订单成本数据 → 不进标签栏，不做死链。
+    tabs: [
+      { label: '资金总览', to: '/finance', page: 'finance' },
+      { label: '发票台账', to: '/finance/invoices', page: 'finance-invoices' },
+      { label: '收付款流水', to: '/finance/payments', page: 'finance-payments' },
+      { label: '应收台账', to: '/finance/receivables', page: 'finance-receivables' },
+    ],
+    actions: 'declarative',
   },
   { label: '经营看板', match: (p) => p === '/dashboard', tabs: [] },
   { label: '待办中心', match: (p) => p === '/todo' || p === '/todo-center', tabs: [] },
@@ -171,6 +177,21 @@ const PAGE_ACTIONS: Record<string, ActionDef[]> = {
   'erp-stock': [
     { key: 'export-stock', label: '导出', icon: Download, variant: 'outline', hint: '导出库存：后续版本开放' },
     { key: 'stocktake', label: '发起盘点', icon: ClipboardList, variant: 'outline', hint: '发起盘点：后续版本开放' },
+  ],
+  finance: [
+    { key: 'export-ar-aging', label: '导出应收账龄', icon: Download, variant: 'outline', hint: '应收账龄：数据加载中，请稍候' },
+    { key: 'export-ap-payables', label: '导出应付未结清', icon: Download, variant: 'outline', hint: '应付：数据加载中，请稍候' },
+    { key: 'new-payment', label: '登记收款', icon: Plus, variant: 'primary', hint: '登记收款：请到发票台账选择发票' },
+  ],
+  'finance-invoices': [
+    { key: 'export-invoices', label: '导出发票', icon: Download, variant: 'outline', hint: '导出发票：数据加载中，请稍候' },
+    { key: 'new-payment', label: '登记收款', icon: Plus, variant: 'primary', hint: '登记收款：请在发票行点「收款」' },
+  ],
+  'finance-payments': [
+    { key: 'export-payments', label: '导出流水', icon: Download, variant: 'outline', hint: '导出流水：数据加载中，请稍候' },
+  ],
+  'finance-receivables': [
+    { key: 'export-receivables', label: '导出', icon: Download, variant: 'outline', hint: '导出应收：数据加载中，请稍候' },
   ],
   'erp-manufacturing': [
     { key: 'export-mfg', label: '导出计划', icon: Download, variant: 'outline', hint: '导出生产计划：后续版本开放' },
@@ -369,10 +390,17 @@ export function BusinessSubNav() {
           <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
             {board.tabs.map((tab) => {
               const active = tab === activeTab;
+              // 有子页的标签（/finance 与 /finance/invoices）必须 `end`，
+              // 否则 NavLink 会按前缀把父标签也标成 aria-current=page，
+              // 屏幕阅读器会听到两个"当前页"（财务四页实测过）。
+              const hasChildTab = board.tabs.some(
+                (t) => t.to !== tab.to && t.to.startsWith(`${tab.to}/`),
+              );
               return (
                 <NavLink
                   key={tab.to}
                   to={tab.to}
+                  end={hasChildTab}
                   aria-current={active ? 'page' : undefined}
                   className={[
                     'flex h-8 shrink-0 items-center whitespace-nowrap rounded-md px-3 text-[13px] transition-colors',

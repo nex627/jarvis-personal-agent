@@ -779,6 +779,19 @@ const appRoutes = createRoutesFromElements(
           </Suspense>
         }
       />
+      {/* 【docs/139】财务三个台账：独立 URL，都由 FinancePage 按 pathname 分派。
+          原型还有 /finance/cashflow 与 /finance/profitability，缺预算/授信/成本数据暂不建路由。 */}
+      {['/finance/invoices', '/finance/payments', '/finance/receivables'].map((path) => (
+        <Route
+          key={path}
+          path={path}
+          element={
+            <Suspense fallback={<ShellFallback />}>
+              <FinancePage />
+            </Suspense>
+          }
+        />
+      ))}
       <Route
         path="/website"
         element={
