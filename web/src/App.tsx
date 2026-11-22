@@ -696,6 +696,33 @@ const appRoutes = createRoutesFromElements(
           </Suspense>
         }
       />
+      {/* 【docs/137 第二轮】原型 CRM 四个标签 = 四个独立 URL 页面，均可独立打开/刷新/收藏。
+          四个 path 都渲染同一个 CrmPage，由它按 location.pathname 决定渲染哪个视图，
+          复用现有真实数据与能力，不造新页面。 */}
+      <Route
+        path="/crm/customers"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <CrmPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/crm/pool"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <CrmPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/crm/opportunities"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <CrmPage />
+          </Suspense>
+        }
+      />
       <Route
         path="/devices"
         element={

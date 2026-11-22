@@ -12,8 +12,9 @@ import { useUiStyle } from '../hooks/useUiStyle';
 import { NeoToolbar } from '../components/common/NeoToolbar';
 import { NeoCustomerTable, type CustomerAction } from '../components/NeoCustomerTable';
 import { CrmKpiStrip } from '../components/crm/CrmKpiStrip';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { useCrmTopbarStore } from '../stores/crm-topbar';
 import {
   Building2,
   CalendarClock,
@@ -1207,6 +1208,7 @@ export function CrmPage() {
   const isNeo = uiStyle === 'neo';
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const isAdmin = useAuthStore((s) => s.user?.role === 'admin');
   const myId = useAuthStore((s) => s.user?.id);
   /** 可编辑某客户：管理员任意；员工仅自己的客户 */
@@ -1274,13 +1276,29 @@ export function CrmPage() {
     useState<FollowUpBoardData | null>(null);
   /** 商机管道看板 / 公海策略（批三）。?view=kanban 可直达看板（二级 tab 商机管道入口，docs/137） */
   const [viewMode, setViewMode] = useState<'list' | 'kanban'>(
-    searchParams.get('view') === 'kanban' ? 'kanban' : 'list',
+    pathname === '/crm/opportunities' || searchParams.get('view') === 'kanban' ? 'kanban' : 'list',
   );
   const [poolStrategy, setPoolStrategy] = useState<PoolStrategy | null>(null);
-  // 二级 tab 切换时 URL 的 view 参数会变，同步到本地 state（同路由内切 tab 不重挂载）
+  /**
+   * 【docs/137 第二轮】原型四个标签 = 四个独立 URL 页面：
+   *   /crm 工作台 · /crm/customers 客户列表 · /crm/pool 客户公海 · /crm/opportunities 商机管道
+   * 四路由都渲染本组件，按 pathname 派生视图；仅在路径变化时同步，不干扰页面内部 tab 手动切换。
+   */
+  const isWorkbench = pathname === '/crm' || pathname === '/crm/';
   useEffect(() => {
-    setViewMode(searchParams.get('view') === 'kanban' ? 'kanban' : 'list');
-  }, [searchParams]);
+    if (pathname === '/crm/pool') {
+      setCrmView('public');
+      setViewMode('list');
+    } else if (pathname === '/crm/opportunities') {
+      setViewMode('kanban');
+    } else if (pathname === '/crm/customers') {
+      setCrmView('all');
+      setViewMode('list');
+    } else {
+      setCrmView('all');
+      setViewMode('list');
+    }
+  }, [pathname]);
 
   const loadFollowUpBoard = useMemo(() => {
     return () => {
@@ -1470,15 +1488,19 @@ export function CrmPage() {
    */
   const crmToolbarItems = useMemo(
     () =>
-      crmNavItems.map((item) => {
-        const unknown = item.key === 'customs' && (customsPending ?? 0) === 0;
-        return {
-          ...item,
-          count: unknown ? undefined : crmViewCounts[item.key],
-          group: CRM_GROUP_TITLE[item.group] ?? undefined,
-        };
-      }),
-    [crmNavItems, crmViewCounts, customsPending],
+      crmNavItems
+        // 【docs/137 第二轮】「客户公海」已上移到悬浮栏作为独立页面（/crm/pool），
+        // 页面内工具栏不再重复一项，避免 URL 与高亮不同步。
+        .filter((item) => !(isNeo && item.key === 'public'))
+        .map((item) => {
+          const unknown = item.key === 'customs' && (customsPending ?? 0) === 0;
+          return {
+            ...item,
+            count: unknown ? undefined : crmViewCounts[item.key],
+            group: CRM_GROUP_TITLE[item.group] ?? undefined,
+          };
+        }),
+    [crmNavItems, crmViewCounts, customsPending, isNeo],
   );
 
   /** 归属人汇总（admin 视角：按人分桶，配合归属筛选条） */
@@ -1631,6 +1653,62 @@ export function CrmPage() {
     });
     setDialogOpen(true);
   };
+
+  /**
+   * 【docs/137 第二轮】把悬浮栏（BusinessSubNav）的操作注册进来。
+   *
+   * 按钮渲染在 AppLayout 的全局悬浮栏里，行为函数属于本页（懒加载、进 /crm 才挂载），
+   * 两层不在同一组件树，用 store 做跨层级桥接：挂载注册、卸载清空。
+   * 只注册一次（空依赖）——否则每次渲染都 register 会把悬浮栏搜索框的输入清空；
+   * 导出时从 store 现取客户数据，避免闭包里的旧快照。
+   */
+  useEffect(() => {
+    useCrmTopbarStore.getState().register({
+      onSearch: (value) => setQuery(value),
+      onNewCustomer: () => {
+        setEditing(null);
+        setForm(EMPTY_FORM);
+        setDialogOpen(true);
+      },
+      onExport: () => {
+        const rows = useBusinessStore.getState().customers;
+        if (!rows.length) {
+          toast.info('当前没有可导出的客户');
+          return;
+        }
+        const head = ['客户名称', '联系人', '电话', '行业', '地区', '阶段', '意向等级', '成交概率', '公海/私海'];
+        const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        const body = rows.map((c) =>
+          [
+            c.name,
+            c.contact_name,
+            c.contact_phone,
+            c.industry,
+            c.region,
+            c.stage,
+            c.intent_level ?? '',
+            c.deal_probability ?? '',
+            c.pool === 'public' ? '公海' : '私海',
+          ]
+            .map(cell)
+            .join(','),
+        );
+        const csv = `\uFEFF${[head.join(','), ...body].join('\n')}`;
+        const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `客户列表-${new Date().toISOString().slice(0, 10)}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        toast.success(`已导出 ${rows.length} 位客户`);
+      },
+      // 公海规则：原型是抽屉；现有系统的公海策略卡在公海视图内，跳过去即真实可达
+      onPoolRules: () => navigate('/crm/pool'),
+    });
+    return () => useCrmTopbarStore.getState().clear();
+    // 只注册一次：handler 内读 store / 只用稳定 setter，不依赖渲染期变量
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleSave = async () => {
     if (!form.name.trim()) {
@@ -1843,22 +1921,30 @@ export function CrmPage() {
   return (
     <div data-neo-page="crm" className="min-h-full bg-background">
       <style>{CRM_KEYFRAMES}</style>
-      {/* 顶栏：标题 + 搜索/筛选/新增 */}
+      {/* 顶栏：页面标题与主操作已上移到悬浮栏（BusinessSubNav 三段式，docs/137 第二轮）。
+          此处只保留"当前页面的操作区"——工具栏 + 筛选/回收站；
+          搜索在桌面端由悬浮栏承担，移动端（悬浮栏搜索隐藏）仍保留一个输入框。 */}
       {isNeo && <header className="nb-crm-header">
-        <div className="nb-page-title"><div><h1>CRM系统</h1><p>从第一封联系，到长期合作。</p></div><Button size="sm" onClick={openCreate}><Plus size={15} />新增客户</Button></div>
         <NeoToolbar label="CRM主视图" items={crmToolbarItems} value={trashed ? '' : crmView} onChange={(key) => switchCrmView(key as CrmView)} />
-        <div className="nb-crm-filters"><div className="relative"><Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" /><Input aria-label="搜索客户" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索客户、联系人、国家 / 地区" className="h-9 pl-9" /></div>
+        <div className="nb-crm-filters"><div className="relative lg:hidden"><Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" /><Input aria-label="搜索客户" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索客户、联系人、国家 / 地区" className="h-9 pl-9" /></div>
           <button className="nb-button" aria-expanded={showAdvanced} onClick={() => setShowAdvanced(!showAdvanced)}>{showAdvanced ? '收起客户概况' : '客户概况与筛选'}</button>
           <button className="nb-button" aria-pressed={trashed} onClick={toggleTrash}>{trashed ? '返回客户列表' : '回收站'}</button>
         </div>
       </header>}
-      {/* 客户工作台 KPI 条（docs/137 第一轮，对齐原型 crmHomePage，接 crmStats 真实数据） */}
-      {isNeo && !trashed && (
-        <CrmKpiStrip
-          stats={crmStats}
-          loading={customersLoading}
-          onNavigate={(v) => switchCrmView(v as CrmView)}
-        />
+      {/* 客户工作台指标带：只在「工作台」页（/crm）展示；客户列表/公海/商机管道各自聚焦单一视图 */}
+      {isNeo && !trashed && isWorkbench && (
+        <div className="px-5 pt-4 lg:px-7">
+          <div className="mx-auto max-w-7xl">
+            <CrmKpiStrip
+              stats={crmStats}
+              loading={customersLoading}
+              onNavigate={(v) => {
+                if (v === 'public') navigate('/crm/pool');
+                else switchCrmView(v as CrmView);
+              }}
+            />
+          </div>
+        </div>
       )}
       {!isNeo && <header className="sticky top-0 z-20 border-b border-[#e8dfcf] bg-[#faf8f2]/95 px-4 py-3 backdrop-blur lg:px-6">
         <div className="flex flex-wrap items-center gap-3">
