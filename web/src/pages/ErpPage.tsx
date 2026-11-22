@@ -65,7 +65,7 @@ import {
 
 import { api } from '../api/client';
 import { useUiStyle } from '../hooks/useUiStyle';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { NeoContentFrame } from '../components/common/NeoModuleNav';
 import { downloadFromUrl } from '../utils/download';
 // 报价单抬头（示例数据）与外贸订单中心的报价单 / PI 打印共用同一份常量与样式
@@ -815,20 +815,20 @@ function PartnersTab({ partners, reload }: { partners: Partner[]; reload: () => 
                 <th className="px-3 py-2">联系人</th>
                 <th className="px-3 py-2">国家/地区</th>
                 <th className="px-3 py-2">结算币种</th>
+                <th className="px-3 py-2 text-right">操作</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {filtered.map((p) => (
                 <tr key={p.id} className="hover:bg-muted/30">
                   <td className="px-3 py-2 font-medium text-foreground">
-                    <button
-                      type="button"
-                      onClick={() => setEditing(p)}
-                      className="text-left hover:underline"
-                      title="点击编辑"
+                    {/* 【docs/142 P1】供应商名进 360 整页；编辑移到行尾，入口不丢 */}
+                    <Link
+                      to={`/erp/suppliers/${encodeURIComponent(p.id)}`}
+                      className="text-left hover:text-brand-600 hover:underline"
                     >
                       {p.name}
-                    </button>
+                    </Link>
                   </td>
                   <td className="px-3 py-2">{p.partner_type}</td>
                   <td className="px-3 py-2">
@@ -837,6 +837,11 @@ function PartnersTab({ partners, reload }: { partners: Partner[]; reload: () => 
                   </td>
                   <td className="px-3 py-2">{p.country || '—'}</td>
                   <td className="px-3 py-2">{p.currency}</td>
+                  <td className="px-3 py-2 text-right">
+                    <Button size="sm" variant="outline" onClick={() => setEditing(p)}>
+                      编辑
+                    </Button>
+                  </td>
                 </tr>
               ))}
             </tbody>

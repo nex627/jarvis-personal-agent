@@ -257,6 +257,12 @@ const CrmCustomer360Page = lazy(() =>
     default: m.CrmCustomer360Page,
   })),
 );
+/** 【docs/142 P1】供应商 360 整页：点供应商名进入 */
+const Supplier360Page = lazy(() =>
+  import('./components/erp/Supplier360Page').then((m) => ({
+    default: m.Supplier360Page,
+  })),
+);
 const DevicesPage = lazy(() =>
   import('./pages/DevicesPage').then((m) => ({ default: m.DevicesPage })),
 );
@@ -880,6 +886,14 @@ const appRoutes = createRoutesFromElements(
           【docs/143】产品与价格拆两视图（产品 / 供应商价格），库存拆两视图
           （库存台账 / 入库单）；发票与收付款只在 ERP 内可达（原型归财务板块，
           但财务台账还没有开票 CRUD，见 docs/143 §4）。 */}
+      <Route
+        path="/erp/suppliers/:id"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <Supplier360Page />
+          </Suspense>
+        }
+      />
       {[
         '/erp/suppliers',
         '/erp/products',
