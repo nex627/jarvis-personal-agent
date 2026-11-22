@@ -2853,8 +2853,19 @@ interface HeldRunState {
   timer: ReturnType<typeof setTimeout> | null;
 }
 const heldRuns = new TenantMap<HeldRunState>();
-/** docs/132 P2: 45s with no continued/finished while held ⇒ force terminal. */
-const HELD_STALL_MS = 45_000;
+/** docs/134: stall watchdog timeout, keyed by hold reason.
+ *  - bg_tasks: 45s is plenty — background tasks resolve quickly.
+ *  - truncated: context compaction genuinely takes 65~100s (docs/129 measured
+ *    64.9s / 100.9s). A flat 45s killed the run BEFORE the continuation landed,
+ *    so the reply was finalized early and its later DB rows were dropped by the
+ *    client's late-event guard ("内容消失，刷新才有"). 180s covers the measured
+ *    worst case with margin; real continued fragments re-arm this timer via
+ *    broadcastRunContinued, so healthy compactions never reach the deadline.
+ */
+export const HELD_STALL_MS_BG = 45_000;
+export const HELD_STALL_MS_TRUNCATED = 180_000;
+export const heldStallMsFor = (reason: HeldReason): number =>
+  reason === 'truncated' ? HELD_STALL_MS_TRUNCATED : HELD_STALL_MS_BG;
 const streamRunFence = perTenant(() => new RunStreamFence(), 'stream-run-fence');
 /** runner idle 后的墓碑标记：阻止迟到 stream 事件重建已清理的快照。
  * key 为完整 normalizedJid（主 jid 或 `web:folder#agent:id` 虚拟 jid），
@@ -3778,6 +3789,7 @@ export function broadcastRunContinued(
  */
 function armHeldStallWatchdog(jid: string, runId: string, held: HeldRunState): void {
   if (held.timer) clearTimeout(held.timer);
+  const timeoutMs = heldStallMsFor(held.reason);
   held.timer = setTimeout(() => {
     runForEachTenant('held-stall-watchdog', () => {
       const current = heldRuns.get(jid);
@@ -3787,6 +3799,20 @@ function armHeldStallWatchdog(jid: string, runId: string, held: HeldRunState): v
         clearHeldRun(jid, runId);
         return;
       }
+      // docs/134 R3: make a forced stall observable. Without this, the only
+      // evidence was code inference — we could not tell a legit 100s compaction
+      // from a dead upstream after the fact.
+      logger.warn(
+        {
+          chatJid: jid,
+          runId,
+          reason: current.reason,
+          heldMs: Date.now() - current.heldAt,
+          timeoutMs,
+          seq: current.seq,
+        },
+        'Held stall watchdog fired — forcing upstream_stalled terminal',
+      );
       const deps = getWebDeps();
       const finalized = deps?.onHeldStall?.(jid, runId) === true;
       if (!finalized) {
@@ -3795,7 +3821,7 @@ function armHeldStallWatchdog(jid: string, runId: string, held: HeldRunState): v
         clearHeldRun(jid, runId);
       }
     });
-  }, HELD_STALL_MS);
+  }, timeoutMs);
   held.timer.unref?.();
 }
 
