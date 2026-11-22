@@ -37,6 +37,8 @@ import {
   isGlmVisionAvailable,
 } from './describe-image.js';
 import { getChannelFromJid } from './channel-prefixes.js';
+// docs/117 §三：压缩期 interrupt 被 SDK 吸收时，给中断确认加硬上限。
+import { scheduleSteerAbortWatchdog } from './steer-abort-watchdog.js';
 
 import type {
   ContainerInput,
@@ -242,6 +244,11 @@ const IPC_FALLBACK_POLL_MS = 5000; // 后备轮询间隔（仅防止 inotify 事
 const ipcInputClaims = new IpcInputClaimStore(IPC_INPUT_DIR);
 
 let hadCompaction = false;
+// Compaction auto-continue accounting lives at module scope because the result
+// publisher (inside runQueryAttempt) must know whether the host-side logical run
+// will continue after the terminal result it is about to emit. docs/129
+let consecutiveCompactions = 0;
+const MAX_CONSECUTIVE_COMPACTIONS = 3;
 // Module-level session ID so SIGTERM handler can emit it before exit.
 // Updated in main() whenever a query returns a new session.
 let latestSessionId: string | undefined;
@@ -1364,6 +1371,9 @@ const IPC_INPUT_INTERRUPT_SENTINEL = path.join(IPC_INPUT_DIR, '_interrupt');
 const INTERRUPT_GRACE_WINDOW_MS = 10_000;
 let lastInterruptRequestedAt = 0;
 let activeInterruptQueryRunId: string | undefined;
+// docs/117 §三：中断确认看门狗用「attempt 代次」判断查询是否已经翻篇，
+// 避免上一轮的残留定时器误杀下一轮（runQueryAttempt 可能在同一进程内重试）。
+let queryAttemptGeneration = 0;
 
 function markInterruptRequested(): void {
   lastInterruptRequestedAt = Date.now();
@@ -1773,6 +1783,11 @@ async function runQueryAttempt(
   mcpToolsContext?: McpContext,
   logicalInputTurnIdOverride?: string,
   acceptIpcMessagesDuringQuery = true,
+  // docs/129：本次 attempt 之后是否还有内部续写，由外循环预测后传进来；
+  // 用于决定这次 result 能不能报 queryIdle（报早了会拆掉 host 的流栅栏）。
+  internalContinuation?: {
+    mayContinueAfterSuspectTruncation?: boolean;
+  },
 ): Promise<{
   newSessionId?: string;
   lastAssistantUuid?: string;
@@ -1794,6 +1809,8 @@ async function runQueryAttempt(
   providerFailureTurn?: ProviderFallbackRetryTurn;
   providerAccountFailure?: boolean;
 }> {
+  // docs/117 §三：每次 attempt 递增，供中断确认看门狗判断"这一轮是否已经翻篇"。
+  const attemptMarker = ++queryAttemptGeneration;
   const queryModelRuntime = resolveClaudeQueryModelRuntime(
     CLAUDE_PROVIDER_RUNTIME,
     PROVIDER_FALLBACK_MODELS.activeModelOverride,
@@ -2095,6 +2112,9 @@ async function runQueryAttempt(
   let cancelledIpcReceipts: IpcDeliveryReceipt[] = [];
   let suppressOutputAfterInterrupt = false;
   let visibleOutputStarted = false;
+  // docs/117 §三：中断确认看门狗。查询流真正结束后置位并撤表，正常中断不受影响。
+  let queryStreamEnded = false;
+  let cancelSteerAbortWatchdog: (() => void) | undefined;
   // After a result is received, allow a short window for the host to write _drain
   // before force-closing the stream.
   let resultReceivedAt: number | null = null;
@@ -2279,6 +2299,23 @@ async function runQueryAttempt(
       stream.end();
       ipcPolling = false;
       ipcQueryWatcher.close();
+      // docs/117 §三：压缩期 interrupt 会被 SDK 吸收成 compact_boundary，不产出
+      // status=interrupted；此时 SDK 流还会继续吐帧，host 全部按"被 steer 取代"抑制，
+      // 查询一直 inFlight，队列里的引导消息只能干等（实测 98 秒）。给中断确认一个
+      // 硬上限：到点仍未收流就按已中断硬退出，交给 host 既有的 consumeRunnerClose 换向。
+      cancelSteerAbortWatchdog?.();
+      cancelSteerAbortWatchdog = scheduleSteerAbortWatchdog({
+        hasQueryEnded: () =>
+          queryStreamEnded || queryAttemptGeneration !== attemptMarker,
+        onAbort: () => {
+          logWarn(
+            'steer_abort_timeout: interrupt was not acknowledged by the SDK stream; exiting runner so the queued steer can run',
+          );
+          emitResultUsage({}, containerInput.turnId || generateTurnId());
+          processor.discardPendingTextOutput();
+          forceExitWithSafetyNet(0);
+        },
+      });
       return;
     }
     // _drain: finish current query then exit. Once a result has been received,
@@ -2357,6 +2394,15 @@ async function runQueryAttempt(
       const accepted = ipcDeliveryTracker.acceptTurn([msg]);
       if (accepted.length === 0) continue;
       acceptedMessages.push(...accepted);
+      // docs/129：host 可能在上一条查询的内部续跑（压缩续跑 / 截断续写）仍在
+      // 吐帧时就开始一条新的逻辑 run。这里在第一个 await 之前把本轮自己的
+      // queryRunId 绑上，后续所有流事件才能过 host 的 RunStreamFence，而不是
+      // 被当成"上一轮的迟到事件"丢掉（界面停在 Memory 1 条就是这个原因）。
+      // turn 归属另算：activateCurrentInputTurn 仍只在成为 turn 0 时执行。
+      if (msg.queryRunId) {
+        containerInput.queryRunId = msg.queryRunId;
+        activeInterruptQueryRunId = msg.queryRunId;
+      }
       if (becomesCurrentTurn) {
         durableInputCompletion.activateInput();
         providerFallbackTurns.acceptCurrentTurn([msg]);
@@ -2582,7 +2628,23 @@ async function runQueryAttempt(
     const ipcReceipts = inputTurnCompleted
       ? ipcDeliveryTracker.completeNextTurn()
       : undefined;
-    const queryIdle = inputTurnCompleted && !ipcDeliveryTracker.hasPendingTurns;
+    // docs/129：压缩续跑与截断续写都是同一轮外循环里的"内部后续查询"。host 把
+    // 流栅栏绑在 queryIdle 上 —— 若在续跑真正开始前就报 idle，run_finished 会拆掉
+    // 栅栏，续跑产生的工具事件全部被拒收，界面就冻在最后一条被接受的事件上
+    // （用户看到的就是"执行详情 1 条 / Memory / Compaction"）。
+    const continuesAfterCompaction =
+      !sourceKindOverride &&
+      hadCompaction &&
+      consecutiveCompactions < MAX_CONSECUTIVE_COMPACTIONS;
+    const continuesAfterTruncation =
+      !continuesAfterCompaction &&
+      candidate.suspectTruncated &&
+      internalContinuation?.mayContinueAfterSuspectTruncation === true;
+    const queryIdle =
+      inputTurnCompleted &&
+      !ipcDeliveryTracker.hasPendingTurns &&
+      !continuesAfterCompaction &&
+      !continuesAfterTruncation;
     const activeIpcReceipts =
       inputTurnCompleted && ipcDeliveryTracker.hasPendingTurns
         ? ipcDeliveryTracker.currentTurnReceipts
@@ -4014,6 +4076,11 @@ async function runQueryAttempt(
       }
     }
 
+    // docs/117 §三：SDK 流已自然收束，撤掉中断确认看门狗（正常中断走这里）。
+    queryStreamEnded = true;
+    cancelSteerAbortWatchdog?.();
+    cancelSteerAbortWatchdog = undefined;
+
     if (backgroundProtocolFailure) {
       throw backgroundProtocolFailure;
     }
@@ -4051,6 +4118,10 @@ async function runQueryAttempt(
       providerAccountFailure: false,
     };
   } catch (err) {
+    // docs/117 §三：查询已异常收束，同样撤表，避免看门狗误杀后续 attempt。
+    queryStreamEnded = true;
+    cancelSteerAbortWatchdog?.();
+    cancelSteerAbortWatchdog = undefined;
     const errorMessage = err instanceof Error ? err.message : String(err);
 
     // The dedicated protocol watchdog owns this terminal even though it used
@@ -4232,6 +4303,9 @@ async function runQuery(
   mcpToolsContext?: McpContext,
   logicalInputTurnIdOverride?: string,
   acceptIpcMessagesDuringQuery = true,
+  internalContinuation?: {
+    mayContinueAfterSuspectTruncation?: boolean;
+  },
 ): Promise<RunQueryResult> {
   const first = await runQueryAttempt(
     prompt,
@@ -4249,6 +4323,7 @@ async function runQuery(
     mcpToolsContext,
     logicalInputTurnIdOverride,
     acceptIpcMessagesDuringQuery,
+    internalContinuation,
   );
   const failed = first.providerFailureTurn;
   if (!failed) return first;
@@ -4285,6 +4360,7 @@ async function runQuery(
     mcpToolsContext,
     logicalInputTurnIdOverride,
     acceptIpcMessagesDuringQuery,
+    internalContinuation,
   );
 }
 
@@ -4543,8 +4619,9 @@ async function main(): Promise<void> {
   let resumeAt: string | undefined;
   let overflowRetryCount = 0;
   const MAX_OVERFLOW_RETRIES = 3;
-  let consecutiveCompactions = 0;
-  const MAX_CONSECUTIVE_COMPACTIONS = 3;
+  // docs/129：consecutiveCompactions / MAX_CONSECUTIVE_COMPACTIONS 已上移到
+  // 模块作用域，供 runQueryAttempt 里的 result publisher 预测是否还有续跑。
+  consecutiveCompactions = 0;
   // 暂存的会话历史上下文：当 auto-continue 阶段发生 sessionResumeFailed 时，
   // 历史无法直接拼到 auto-continue prompt（因为 fall-through 等下一条 IPC 消息后才重启 query），
   // 需要在下一轮主循环 query 之前消费它，避免新会话完全丢失上下文。
@@ -4576,6 +4653,11 @@ async function main(): Promise<void> {
         `Starting query (session: ${sessionId || 'new'}, resumeAt: ${resumeAt || 'latest'})...`,
       );
 
+      // docs/129：每轮外循环查询都从"没有压缩"开始。压缩续跑那一支是故意
+      // fall-through 而不是循环，如果不在这里重置，上一轮看到的 compact_boundary
+      // 会泄漏到下一次用户查询，触发一次多余的 auto-continue（反复续跑）。
+      hadCompaction = false;
+
       const queryResult = await runQuery(
         prompt,
         sessionId,
@@ -4590,6 +4672,11 @@ async function main(): Promise<void> {
         undefined,
         currentIpcMessages,
         mcpToolsConfig,
+        undefined,
+        true,
+        // docs/129：外循环后面可能还有截断续写，提前告知，避免这一轮刚出
+        // result 就报 queryIdle 把 host 的流栅栏拆掉。
+        { mayContinueAfterSuspectTruncation: true },
       );
       currentIpcMessages = queryResult.pipedMessagesDuringQuery;
       if (queryResult.newSessionId) {
@@ -5037,6 +5124,11 @@ async function main(): Promise<void> {
           mcpToolsConfig,
           truncationLogicalInputTurnId,
           false,
+          // docs/129：只有后面还允许再续一次时，才不要把栅栏提前拆掉。
+          {
+            mayContinueAfterSuspectTruncation:
+              truncationContinues < MAX_TRUNCATION_CONTINUES,
+          },
         );
         truncationIpcMessages = contResult.pipedMessagesDuringQuery;
         currentIpcMessages = truncationIpcMessages;
