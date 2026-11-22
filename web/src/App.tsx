@@ -830,9 +830,9 @@ const appRoutes = createRoutesFromElements(
           </Suspense>
         }
       />
-      {/* 【docs/139】财务三个台账：独立 URL，都由 FinancePage 按 pathname 分派。
-          原型还有 /finance/cashflow 与 /finance/profitability，缺预算/授信/成本数据暂不建路由。 */}
-      {['/finance/invoices', '/finance/payments', '/finance/receivables'].map((path) => (
+      {/* 【docs/139】财务台账独立 URL，都由 FinancePage 按 pathname 分派。
+          【docs/142 §7.5】补齐现金流与盈利两页——原型 6 个标签现已全部有路由。 */}
+      {['/finance/cashflow', '/finance/profitability', '/finance/invoices', '/finance/payments', '/finance/receivables'].map((path) => (
         <Route
           key={path}
           path={path}

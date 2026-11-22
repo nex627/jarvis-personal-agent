@@ -124,10 +124,11 @@ const BOARDS: BoardDef[] = [
   {
     label: '财务',
     match: (p) => p === '/finance' || p.startsWith('/finance/'),
-    // 原型 6 个标签，本轮实现前 4 个（docs/139）；
-    // 「现金流与授信」「客户与订单盈利」缺预算/授信/订单成本数据 → 不进标签栏，不做死链。
+    // 原型 6 个标签，docs/142 §7.5 补齐后全齐（现金流与盈利的口径限制写在页面里）
     tabs: [
       { label: '资金总览', to: '/finance', page: 'finance' },
+      { label: '现金流与授信', to: '/finance/cashflow', page: 'finance-cashflow' },
+      { label: '客户与订单盈利', to: '/finance/profitability', page: 'finance-profitability' },
       { label: '发票台账', to: '/finance/invoices', page: 'finance-invoices' },
       { label: '收付款流水', to: '/finance/payments', page: 'finance-payments' },
       { label: '应收台账', to: '/finance/receivables', page: 'finance-receivables' },
@@ -191,6 +192,12 @@ const PAGE_ACTIONS: Record<string, ActionDef[]> = {
     { key: 'export-ar-aging', label: '导出应收账龄', icon: Download, variant: 'outline', hint: '应收账龄：数据加载中，请稍候' },
     { key: 'export-ap-payables', label: '导出应付未结清', icon: Download, variant: 'outline', hint: '应付：数据加载中，请稍候' },
     { key: 'new-payment', label: '登记收款', icon: Plus, variant: 'primary', hint: '登记收款：请到发票台账选择发票' },
+  ],
+  'finance-cashflow': [
+    { key: 'export-cashflow', label: '导出预测', icon: Download, variant: 'outline', hint: '导出预测：数据加载中，请稍候' },
+  ],
+  'finance-profitability': [
+    { key: 'export-profitability', label: '导出分析', icon: Download, variant: 'outline', hint: '导出分析：数据加载中，请稍候' },
   ],
   'finance-invoices': [
     { key: 'export-invoices', label: '导出发票', icon: Download, variant: 'outline', hint: '导出发票：数据加载中，请稍候' },
