@@ -11,6 +11,7 @@
  * 搜索框在顶栏（原型的 topbar），本页只消费 store 里的关键词，不再重复摆一个输入框。
  */
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Download, Plus, RefreshCw, Search as SearchIcon, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import type { CrmCustomer, OdooStage } from '@/stores/business';
@@ -368,7 +369,14 @@ export function CrmCustomerListPage({
                         </td>
                       )}
                       <td className={TD}>
-                        <span className="block max-w-[220px] truncate font-medium text-foreground">{c.name}</span>
+                        {/* 【docs/142 P1】客户名直接进 360 整页；行其它位置仍开抽屉（存量动线不动） */}
+                        <Link
+                          to={`/crm/customers/${encodeURIComponent(c.id)}`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="block max-w-[220px] truncate font-medium text-foreground hover:text-brand-600 hover:underline"
+                        >
+                          {c.name}
+                        </Link>
                         <span className="mt-0.5 block max-w-[220px] truncate text-xs text-muted-foreground">
                           {c.id} · {c.industry || '行业未填'}
                         </span>

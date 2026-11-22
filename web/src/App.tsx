@@ -251,6 +251,12 @@ const KnowledgePage = lazy(() =>
 const CrmPage = lazy(() =>
   import('./pages/CrmPage').then((m) => ({ default: m.CrmPage })),
 );
+/** 【docs/142 P1】客户 360 整页：点客户名进入，替代抽屉装不下的 9 个 tab */
+const CrmCustomer360Page = lazy(() =>
+  import('./components/crm/CrmCustomer360Page').then((m) => ({
+    default: m.CrmCustomer360Page,
+  })),
+);
 const DevicesPage = lazy(() =>
   import('./pages/DevicesPage').then((m) => ({ default: m.DevicesPage })),
 );
@@ -709,6 +715,14 @@ const appRoutes = createRoutesFromElements(
         element={
           <Suspense fallback={<ShellFallback />}>
             <CrmPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/crm/customers/:id"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <CrmCustomer360Page />
           </Suspense>
         }
       />

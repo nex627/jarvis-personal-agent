@@ -177,9 +177,27 @@ export function Stat({
   );
 }
 
-/** 指标网格：默认两列（移动端），桌面四列 —— 8 张卡自然排成"四列两行" */
-export function StatGrid({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-2 gap-3 md:grid-cols-4">{children}</div>;
+/**
+ * 指标网格：默认两列（移动端），桌面四列 —— 8 张卡自然排成"四列两行"。
+ * `cols` 给「5 格一行」这类原型版式用（客户 360 的 `stat-strip five`），
+ * 只影响桌面断点，移动端始终两列。
+ */
+export function StatGrid({
+  children,
+  cols = 4,
+}: {
+  children: ReactNode;
+  cols?: 2 | 3 | 4 | 5;
+}) {
+  const desktop =
+    cols === 5
+      ? 'md:grid-cols-5'
+      : cols === 3
+        ? 'md:grid-cols-3'
+        : cols === 2
+          ? 'md:grid-cols-2'
+          : 'md:grid-cols-4';
+  return <div className={`grid grid-cols-2 gap-3 ${desktop}`}>{children}</div>;
 }
 
 /** 占比条（原型 `.bar-row`）：标签 + 值在上，5–6px 圆头条在下 */
