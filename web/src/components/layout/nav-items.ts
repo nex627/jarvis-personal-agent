@@ -1,4 +1,5 @@
 import {
+  Briefcase,
   MessageCircle,
   Bot,
   Settings,
@@ -80,6 +81,8 @@ export interface NavFilterContext {
  *     由 App.tsx 的 AdminLegacyRedirect 兜住。
  */
 export const flatItems: NavItem[] = [
+  // ── 业务经营工作台（docs/136，bundle 前端移植）：工业经营视角独立全屏界面 ──
+  { path: '/workbench', icon: Briefcase, label: '业务工作台' },
   // ── 智能工作台（2026-11-20 合并）────────────────────────────────────
   // 原「置顶直达」的 AI工作台/待办中心 + 原「智能层」的自动化/智能体，
   // 都是一个人干活时要用的入口，合并成一个分组；原 AI工作台 最终定名「对话」。
