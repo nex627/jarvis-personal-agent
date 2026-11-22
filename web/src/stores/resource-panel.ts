@@ -15,7 +15,7 @@ import { create } from 'zustand';
  *    但没有任何组件渲染它，于是 18 类卡片的「查看详情」点了全都没反应。
  *    现在接进本面板作为第 5 个 Tab（本面板是「唯一右侧面板」，不能另起一栏争位置）。
  */
-export type ResourceTab = 'files' | 'docs' | 'env' | 'web' | 'detail';
+export type ResourceTab = 'files' | 'docs' | 'kb' | 'env' | 'web' | 'detail';
 
 interface PendingFile {
   path: string;

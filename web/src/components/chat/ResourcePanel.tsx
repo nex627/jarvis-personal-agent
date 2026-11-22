@@ -3,9 +3,10 @@
 //              打开终端 + 桌面客户端本机按钮），垂直居中、大字体，点击即在本栏展开。
 //   内容形态：四个 Tab ——
 //     1. 项目文件：工作区目录树（FilePanel 全功能：新建/上传/复制/删除/刷新/编辑/预览）
-//     2. 方案库文档：方案库 + 知识库文档列表，点击注入对话上下文
-//     3. 工作区环境：ContainerEnvPanel 全部内容（环境变量管理）
-//     4. 网页预览：经 /api/web-proxy 服务端代理加载（解决 iframe 跨域）；
+//     2. 方案库文档：方案库 + 平台共享资料（kb-service，全局只读），点击注入对话上下文
+//     3. 知识库：本企业知识条目（/api/business/knowledge），检索后一键把正文插入对话
+//     4. 工作区环境：ContainerEnvPanel 全部内容（环境变量管理）
+//     （网页预览 / 单据详情为按需唤起的隐藏 Tab）
 //        地址栏支持网址站内预览，搜索词直接发给 AI 联网搜索
 //
 // 权限：member（示例）只读预览、网页仅白名单；admin 可上传管理、任意网址。
@@ -48,6 +49,7 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { FilePanel } from './FilePanel';
 import { ContainerEnvPanel } from './ContainerEnvPanel';
+import { KnowledgeTab } from './KnowledgeTab';
 import { BizDetailPanel } from '@/components/dashboard/BizDetailPanel';
 import { useSideDock } from '../../stores/sideDock';
 
@@ -132,6 +134,7 @@ export function ResourcePanel({
   const TABS = [
     { key: 'files' as ResourceTab, label: '项目文件', icon: FolderOpen },
     { key: 'docs' as ResourceTab, label: '方案库文档', icon: BookOpen },
+    { key: 'kb' as ResourceTab, label: '知识库', icon: Database },
     { key: 'env' as ResourceTab, label: '工作区环境', icon: Server },
   ];
 
@@ -201,8 +204,14 @@ export function ResourcePanel({
             <RailButton
               icon={Cloud}
               label="打开云盘文件"
-              title="方案库与知识库文档（点击注入对话上下文）"
+              title="方案库文档与平台共享资料（点击注入对话上下文）"
               onClick={() => openPanel('docs')}
+            />
+            <RailButton
+              icon={Database}
+              label="打开企业知识"
+              title="本企业知识库检索，点击把条目正文插入当前对话"
+              onClick={() => openPanel('kb')}
             />
             <RailButton
               icon={Terminal}
@@ -264,6 +273,7 @@ export function ResourcePanel({
             <div className="min-h-0 flex-1 overflow-hidden">
               {tab === 'files' && <FileTab groupJid={groupJid} />}
               {tab === 'docs' && <DocsTab groupJid={groupJid} />}
+              {tab === 'kb' && <KnowledgeTab groupJid={groupJid} />}
               {tab === 'env' && (
                 <ContainerEnvPanel groupJid={groupJid} onClose={closePanel} />
               )}
@@ -373,6 +383,7 @@ function DocsTab({ groupJid }: { groupJid: string }) {
   const [kbDocs, setKbDocs] = useState<KbDocLite[] | null>(null);
   const [kbQuery, setKbQuery] = useState('');
   const [kbLoading, setKbLoading] = useState(false);
+  const [kbError, setKbError] = useState<string | null>(null);
 
   useEffect(() => {
     loadProposals();
@@ -380,6 +391,7 @@ function DocsTab({ groupJid }: { groupJid: string }) {
 
   const loadKbDocs = useCallback(async (q: string) => {
     setKbLoading(true);
+    setKbError(null);
     try {
       const params = new URLSearchParams();
       if (q.trim()) params.set('filename', q.trim());
@@ -388,6 +400,9 @@ function DocsTab({ groupJid }: { groupJid: string }) {
       );
       setKbDocs((d.docs || []).slice(0, 50));
     } catch {
+      // kb-service 在部分环境未部署：不要伪装成「没有文档」，
+      // 否则用户会以为自己的资料丢了。企业自己的知识在「知识库」Tab。
+      setKbError('平台资料服务未启用');
       setKbDocs([]);
     } finally {
       setKbLoading(false);
@@ -447,18 +462,18 @@ function DocsTab({ groupJid }: { groupJid: string }) {
         )}
       </div>
 
-      {/* 知识库文档 */}
+      {/* 平台共享资料（全局只读，来自 kb-service） */}
       <div className="border-t border-border/60 p-3">
         <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
           <Database className="size-3" />
-          知识库文档
+          平台共享资料
         </div>
         <div className="mb-2 flex gap-1.5">
           <Input
             value={kbQuery}
             onChange={(e) => setKbQuery(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && loadKbDocs(kbQuery)}
-            placeholder="搜索知识库文件名"
+            placeholder="搜索资料文件名"
             className="h-7 flex-1 text-[11px]"
           />
           <Button
@@ -474,6 +489,13 @@ function DocsTab({ groupJid }: { groupJid: string }) {
           <div className="flex justify-center py-4">
             <Loader2 className="size-4 animate-spin text-primary" />
           </div>
+        ) : kbError ? (
+          <p className="py-2 text-center text-[11px] text-muted-foreground">
+            {kbError}
+            <span className="mt-1 block text-[10px]">
+              本企业自己的知识请看「知识库」页签
+            </span>
+          </p>
         ) : kbDocs.length === 0 ? (
           <p className="py-2 text-center text-[11px] text-muted-foreground">
             未找到文档

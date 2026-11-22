@@ -16,6 +16,7 @@ import {
   FileUp,
   FolderUp,
   FolderKanban,
+  Database,
   Sparkles as SparklesIcon,
   Plug,
   X,
@@ -1440,6 +1441,17 @@ export function MessageInput({
                         className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[11px] text-foreground hover:bg-muted"
                       >
                         <PanelRight className="size-3.5" /> 项目资源
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPlusOpen(false);
+                          useResourcePanelStore.getState().openPanel('kb');
+                        }}
+                        className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[11px] text-foreground hover:bg-muted"
+                      >
+                        <Database className="size-3.5" /> 企业知识
                       </button>
 
                       {/* 上下文（项目 / 技能 / 连接器）：原来是独立按钮，用户要求并进 ＋ */}

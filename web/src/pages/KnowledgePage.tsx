@@ -1,9 +1,10 @@
 // 资产库 · 知识库中心 — 在原知识库页面基础上按 §3.3 扩展。
-// 「企业知识」页签走 /api/kb 代理：kb-service 缺失时接口 502，
-// 这里做**有界降级**（超时 + 一次性重试），绝不永续转圈；
-// 业务模板 / 素材文件 / 工作成果 / 待审核草稿 / 关联关系为业务资产层，
+// 「企业知识」页签：
+//   ① 桌面端 + 本地库 ready → 本地加密库（T25，本机存储）；
+//   ② 其余（浏览器）→ 云端条目面板 CloudKnowledgePanel，读写本组织的
+//      /api/business/knowledge（docs/126：不再走全局只读的 /api/kb 代理）。
+// 业务模板 / 素材文件 / 工作成果 / 待审核草稿 / 关联关系仍为业务资产层，
 // 第一版使用 services/asset-library-demo.ts 示例常量（仅供预览界面结构）。
-// 版本、草稿审核与引用关系等后端能力由交接方案任务卡 10 落地。
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useUiStyle } from '../hooks/useUiStyle';
@@ -36,6 +37,7 @@ import {
   LocalKnowledgePanel,
   useLocalKnowledge,
 } from '../components/knowledge/LocalKnowledge';
+import { CloudKnowledgePanel } from '../components/knowledge/CloudKnowledgePanel';
 import { ProposalLibraryPage } from './ProposalLibraryPage';
 import { useSearchParams } from 'react-router-dom';
 import { api, apiFetch } from '../api/client';
@@ -553,6 +555,31 @@ function EnterpriseKnowledgeSection() {
   );
 }
 
+/** 平台共享资料（只读）：原 kb-service 检索区。默认收起 —— 该服务未部署时
+ *  展开会得到 502，收起状态不发请求，避免主界面被空态干扰。 */
+function PlatformKnowledgeSection() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="rounded-xl border border-border bg-card/40">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
+      >
+        <Database className="size-3.5" />
+        <span className="font-medium text-foreground">平台共享资料（只读）</span>
+        <span className="hidden text-[11px] sm:inline">三施整理的行业资料，全部企业可见</span>
+        <span className="ml-auto">{open ? '收起' : '展开'}</span>
+      </button>
+      {open && (
+        <div className="border-t border-border p-3">
+          <EnterpriseKnowledgeSection />
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ---------- 页面 ----------
 
 const TEMPLATE_CATEGORIES: TemplateCategory[] = [
@@ -752,13 +779,15 @@ export function KnowledgePage() {
             </div>
             {uiStyle === 'neo' && <div className="nc-list-heading"><div><span className="nc-eyebrow">知识库中心</span><h2>{({ kb: '企业知识', templates: '业务模板', materials: '素材文件', works: '工作成果', drafts: '待审核草稿', relations: '关联关系', proposals: '方案库' } as Record<string, string>)[tab]}</h2><p>{tab === 'kb' ? '检索企业知识，按现有权限访问资料。' : '以下为原有业务资产预览，数据与操作限制保持不变。'}</p></div></div>}
 
-            {/* ---------- 企业知识（原功能） ---------- */}
-            <TabsContent value="kb">
+            {/* ---------- 企业知识 ---------- */}
+            <TabsContent value="kb" className="space-y-4">
               {localKnowledge.ready ? (
                 <LocalKnowledgePanel onChanged={localKnowledge.refresh} />
               ) : (
-                <EnterpriseKnowledgeSection />
+                <CloudKnowledgePanel onChanged={localKnowledge.refresh} />
               )}
+              {/* 原有只读资料区（kb-service），默认收起 */}
+              <PlatformKnowledgeSection />
             </TabsContent>
 
             {/* ---------- 业务模板 ---------- */}

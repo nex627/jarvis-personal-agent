@@ -7,6 +7,7 @@ import {
   Boxes,
   Mail,
   FileText,
+  Library,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -72,8 +73,9 @@ export interface NavFilterContext {
  *              仅组织管理员可见（SettingsNav 里按 isAdmin 过滤）
  *
  * ── 保留但不进侧栏 ────────────────────────────────────────────────────
- *   · happyclaw 外贸业务模块（CRM/订单/ERP/单证/邮件/社媒/独立站/财务/知识库/
+ *   · happyclaw 外贸业务模块（CRM/订单/ERP/单证/邮件/社媒/独立站/财务/
  *     学院/项目/设备）：路由仍在（旧链接不 404），但不进侧栏导航。
+ *     （知识库已例外回归，见 flatItems 里的注释。）
  *   · 原 /admin/* 的地址：/console/*（平台）或 /org/*（组织），
  *     由 App.tsx 的 AdminLegacyRedirect 兜住。
  */
@@ -87,6 +89,11 @@ export const flatItems: NavItem[] = [
   { path: '/todo-center', icon: CheckSquare, label: '待办中心', section: '智能工作台' },
   { path: '/automation', icon: Workflow, label: '自动化', section: '智能工作台' },
   { path: '/digital-staff', icon: Bot, label: '智能体', section: '智能工作台' },
+  // 知识库（2026-11-22 重新进主导航）：此前从侧栏撤下，是因为点进去只有
+  // 一个指向未部署 kb-service 的只读检索框 + 5 个假数据页签，等于空壳。
+  // docs/127 把「企业知识」换成可写的云端条目面板后，它对企业是有用的入口；
+  // 对话页右侧栏的「知识库」页签只是同一份数据的快捷入口，不是唯一入口。
+  { path: '/knowledge', icon: Library, label: '知识库', section: '智能工作台' },
   // 协作记录 /org/collab、跨组织派活 /org/dispatch、我的组织 /orgs：
   // 11-17 §十四 起「一人一组织 + 组织间重协作」叙事先隐藏 —— 路由保留旧链接不 404，
   // 只从侧栏撤下入口。组织改由平台建（§十三），用户不再自建 / 加入 / 切组。
