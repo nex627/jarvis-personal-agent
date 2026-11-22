@@ -101,7 +101,7 @@ check_container() {
 }
 
 check_test() {
-  echo "── 测试服容器 sanshi-engine-test 运行态 dist ──"
+  echo "── 测试服 sanshi-engine-test（引擎跑 tsx src，前端 dist 在宿主机）──"
   local out
   out=$(ssh -o StrictHostKeyChecking=no -o ConnectTimeout=10 root@101.43.152.61 \
     "docker exec sanshi-engine-test sh -c '
@@ -110,13 +110,16 @@ check_test() {
         echo \"RUNNER|\$kw|\$n\"
       done
       test -f /app/container/agent-runner/dist/steer-abort-watchdog.js && echo \"FILE|watchdog|1\" || echo \"FILE|watchdog|0\"
-      for kw in compact_partial run_held upstream_stalled; do
-        n=\$(grep -l \"\$kw\" /app/dist/*.js 2>/dev/null | wc -l)
-        echo \"ENGINE|\$kw|\$n\"
+      n=\$(grep -l \"compact_partial\" /app/dist/*.js 2>/dev/null | wc -l)
+      echo \"ENGINE|compact_partial|\$n\"
+      for kw in run_held upstream_stalled onHeldStall; do
+        n=\$(grep -l \"\$kw\" /app/src/*.ts 2>/dev/null | wc -l)
+        echo \"SRC|\$kw|\$n\"
       done
-      n=\$(grep -l \"heldSince\" /app/web/dist/assets/*.js 2>/dev/null | wc -l)
-      echo \"WEB|heldSince|\$n\"
-    '" 2>/dev/null)
+    '
+    echo 'WEB|heldSince|'\$(grep -l heldSince /opt/sanshi-base-test/web/dist/assets/*.js 2>/dev/null | wc -l)
+    echo 'WEB|run_held|'\$(grep -l run_held /opt/sanshi-base-test/web/dist/assets/*.js 2>/dev/null | wc -l)
+    " 2>/dev/null)
   if [ -z "$out" ]; then
     echo "  ❌ 无法读取测试服容器（ssh/docker 是否可用？）"; fail=1; return
   fi
