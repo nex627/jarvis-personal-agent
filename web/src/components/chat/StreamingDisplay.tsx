@@ -779,6 +779,10 @@ interface StreamingDisplayProps {
 
 const EMPTY_AGENTS: AgentInfo[] = [];
 
+// docs/118：等待多久开始提示"压缩中"、多久补一条"可以停止重发"。
+const COMPACTING_HINT_AFTER_S = 15;
+const STUCK_HINT_AFTER_S = 90;
+
 export function StreamingDisplay({
   groupJid,
   isWaiting,
@@ -854,6 +858,31 @@ export function StreamingDisplay({
   useEffect(() => {
     if (isWaiting) lastStreamActivityRef.current = Date.now();
   }, [isWaiting, runtimeJid]);
+
+  // docs/118：压缩续写期间回合仍然开着，但可能几分钟没有任何可见输出，界面只剩
+  // 一个空 spinner，用户会以为又卡死。这里只把文案换成带时长的压缩提示；
+  // 不改 waiting / activeRuns / 孤立回收阈值，也不动 WS 契约。
+  const [quietSeconds, setQuietSeconds] = useState(0);
+  useEffect(() => {
+    if (!isWaiting) {
+      setQuietSeconds(0);
+      return;
+    }
+    const tick = () =>
+      setQuietSeconds(
+        Math.max(
+          0,
+          Math.floor((Date.now() - lastStreamActivityRef.current) / 1000),
+        ),
+      );
+    tick();
+    const interval = window.setInterval(tick, 1000);
+    return () => window.clearInterval(interval);
+  }, [isWaiting, runtimeJid]);
+  const quietLabel =
+    quietSeconds >= COMPACTING_HINT_AFTER_S
+      ? `上下文压缩中，稍后继续 · 已等待 ${quietSeconds}s`
+      : '正在准备回复…';
 
   useEffect(() => {
     if (!isWaiting) return;
@@ -1045,7 +1074,7 @@ export function StreamingDisplay({
               aria-hidden="true"
               className="h-4 w-4 animate-spin text-primary motion-reduce:animate-none"
             />
-            <span className="text-sm text-muted-foreground">正在准备回复…</span>
+            <span className="text-sm text-muted-foreground">{quietLabel}</span>
           </div>
         </div>
       );
@@ -1093,9 +1122,14 @@ export function StreamingDisplay({
                   className="h-4 w-4 animate-spin text-primary motion-reduce:animate-none"
                 />
                 <span className="text-sm text-muted-foreground">
-                  正在准备回复…
+                  {quietLabel}
                 </span>
               </div>
+              {quietSeconds >= STUCK_HINT_AFTER_S && (
+                <p className="mt-2 text-xs text-muted-foreground/80">
+                  长时间没有输出，可以点停止后重发。
+                </p>
+              )}
             </div>
           </div>
         </div>

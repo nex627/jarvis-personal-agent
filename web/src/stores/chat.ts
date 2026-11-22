@@ -253,13 +253,15 @@ export interface StreamingState {
  * `after` / `afterSequence` —— 只能看见「比最后一条更新」的行，
  * 看不见「同一行被改写」。于是页面停在旧正文上，只有整页重载才追平。
  *
- * 判定口径：只看最新一条助手消息，命中任一条就算「还在被改写」。
+ * 判定口径：只看最新一条助手消息的**正文进度提示**。
+ *
+ * 红线（docs/123）：**不能用 source_kind 判断**。`compact_partial` / `auto_continue`
+ * 在续写结束后仍保留在消息上（库里大量 `compact_partial + completed`），
+ * 按 source_kind 判会把已完成的回复永久当成"仍在续写"，进入页面就误报一个指示器。
+ * 服务端写库时 finalizationReason 也一律兜底成 `completed`，同样不可用。
+ * 真正的可靠差别是正文：挂起时尾部追加「⚠️ 上下文压缩中，稍后自动继续」，
+ * 续写完成后这行会被最终答案**原地覆盖**掉。
  */
-const HELD_PARTIAL_SOURCE_KINDS = new Set([
-  'compact_partial',
-  'overflow_partial',
-  'auto_continue',
-]);
 /** 引擎追加在正文尾巴上的进度提示（index.ts buildOverflowPartialReply 等） */
 const HELD_NOTICE_PATTERN = /上下文压缩中|正在自动续写/;
 
@@ -267,7 +269,6 @@ export function lastReplyIsHeldPartial(existing: Message[]): boolean {
   for (let i = existing.length - 1; i >= 0; i -= 1) {
     const message = existing[i];
     if (!message.is_from_me || message.sender === '__system__') continue;
-    if (HELD_PARTIAL_SOURCE_KINDS.has(message.source_kind ?? '')) return true;
     return HELD_NOTICE_PATTERN.test(message.content ?? '');
   }
   return false;
@@ -921,7 +922,12 @@ function flushPendingDelta(
       ) {
         return s;
       }
-      if (!s.agentStreaming[agentId] && s.agentWaiting[agentId] === false)
+      if (
+        !s.agentStreaming[agentId] &&
+        s.agentWaiting[agentId] === false &&
+        // docs/129：同一 run 还活着就不能当成"已结束"丢事件。
+        s.activeRuns[entry.runtimeJid]?.runId !== entry.runId
+      )
         return s;
       const prev = s.agentStreaming[agentId] || { ...DEFAULT_STREAMING_STATE };
       const next = { ...prev };
@@ -943,7 +949,11 @@ function flushPendingDelta(
         next.isThinking = true;
         markThinkingStarted(prev, next);
       }
-      return { agentStreaming: { ...s.agentStreaming, [agentId]: next } };
+      return {
+        agentStreaming: { ...s.agentStreaming, [agentId]: next },
+        // docs/129：流还在跑就把 waiting 恢复，否则下一条事件会被上面的守卫吃掉。
+        agentWaiting: { ...s.agentWaiting, [agentId]: true },
+      };
     });
   } else {
     set((s) => {
@@ -2920,15 +2930,24 @@ export const useChatStore = create<ChatState>((set, get) => ({
       }
 
       set((s) => {
-        // Guard: if streaming was already cleared (agent reply received),
-        // ignore late-arriving stream events to prevent "thinking" reappearing.
-        if (!s.agentStreaming[agentId] && s.agentWaiting[agentId] === false) {
+        // docs/129：只有「这条 run 确实已经结束」才丢迟到事件。一条 final 回复
+        // 可以在逻辑 run 仍在继续时到达（压缩续跑 / 截断续写 / 被引导的后续轮）；
+        // 消息处理器清掉流式卡后，如果把同一 run 的下一条工具/记忆事件丢掉，
+        // trace 就会冻住，直到用户再发一条消息才动。
+        if (
+          !s.agentStreaming[agentId] &&
+          s.agentWaiting[agentId] === false &&
+          s.activeRuns[runtimeJid]?.runId !== runId
+        ) {
           return s;
         }
         const prev = resolveStreamingPrev(s.agentStreaming[agentId], event);
         const next = { ...prev };
         applyStreamEvent(event, prev, next, MAX_STREAMING_TEXT);
-        return { agentStreaming: { ...s.agentStreaming, [agentId]: next } };
+        return {
+          agentStreaming: { ...s.agentStreaming, [agentId]: next },
+          agentWaiting: { ...s.agentWaiting, [agentId]: true },
+        };
       });
       return;
     }

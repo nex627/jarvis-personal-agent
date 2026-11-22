@@ -296,7 +296,19 @@ export function ChatView({ groupJid, onBack, headerLeft, localDocumentSlot, hide
     const poll = async () => {
       if (!active) return;
       try {
-        await refreshMessages(groupJid);
+        // 对话型 agent 的消息存在 agentMessages[agentId] 里，父会话的游标
+        // 永远拉不到它们 ⇒ 只轮询父会话时，一旦 WS 那一帧丢了就永久停在旧内容，
+        // 只有刷新（走 agentId 接口）才能看到回复（docs/120）。
+        const state = useChatStore.getState();
+        const tab = state.activeAgentTab[groupJid];
+        const agentInfo = tab
+          ? (state.agents[groupJid] || []).find((a) => a.id === tab)
+          : undefined;
+        if (tab && agentInfo?.kind === 'conversation') {
+          await refreshAgentMessages(groupJid, tab);
+        } else {
+          await refreshMessages(groupJid);
+        }
       } catch {
         /* handled in store */
       }

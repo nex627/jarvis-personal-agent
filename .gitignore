@@ -46,3 +46,11 @@ dist-base-test-next/
 dist-bt-*/
 # 本地 8787 构建产物（org=sanshi 根路径，docs/113）
 dist-local-*/
+
+# 本地原型预览副本（从测试服拉回，仅供本机打开，见 docs/116）
+.preview/
+# 构建产物备份（本地/测试服用不同 base，构建前 mv 走的旧目录）
+web/.dist-*/
+
+# TypeScript 增量构建缓存（非源码，docs/131 版本治理）
+web/.tsbuildinfo

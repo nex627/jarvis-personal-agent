@@ -7,7 +7,11 @@ import {
   useCallback,
 } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { Message, useChatStore } from '../../stores/chat';
+import {
+  Message,
+  useChatStore,
+  lastReplyIsHeldPartial,
+} from '../../stores/chat';
 import { MessageBubble } from './MessageBubble';
 import { StreamingDisplay } from './StreamingDisplay';
 import { EmojiAvatar } from '../common/EmojiAvatar';
@@ -91,6 +95,44 @@ const businessPrompts = [
   { icon: Wrench, title: '订单提醒', desc: '请检查待收款和待发货订单，列出需要关注的事项。' },
 ];
 
+/**
+ * 尾部仍在续写时的活性指示（docs/121）。
+ *
+ * 压缩/截断续写期间，服务端会把「⚠️ 上下文压缩中，稍后自动继续」写进正文尾部；
+ * 而这一段落地的同时 waiting 已被清零，StreamingDisplay 随之不再渲染，
+ * 界面就只剩一行不动的字，看起来像卡死。这里只补一个每秒跳动的指示，
+ * 不碰 waiting / streaming / 游标任何状态机。
+ */
+function HeldTailIndicator({ since }: { since: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const seconds = Math.max(0, Math.round((now - since) / 1000));
+  return (
+    <div
+      className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2"
+      data-held-tail-indicator=""
+      role="status"
+      aria-live="polite"
+    >
+      <Loader2
+        aria-hidden="true"
+        className="h-4 w-4 animate-spin text-primary motion-reduce:animate-none"
+      />
+      <span className="text-sm text-muted-foreground">
+        仍在续写 · 已等待 {seconds}s
+      </span>
+      {seconds >= 90 && (
+        <span className="text-xs text-muted-foreground/70">
+          长时间没有输出，可以点停止后重发
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function MessageList({
   messages,
   loading,
@@ -110,6 +152,28 @@ export function MessageList({
 }: MessageListProps) {
   const { mode: displayMode } = useDisplayMode();
   const { uiStyle } = useUiStyle();
+  // 尾部是不是「还在被原地改写」的挂起段（压缩/截断续写）。返回起始时间戳，
+  // 由 HeldTailIndicator 每秒累加，让等待可感知。见 docs/121。
+  //
+  // docs/123：必须再加一道服务端权威闸门。仅凭正文提示会误报——历史消息里可能
+  // 残留「⚠️ 上下文压缩中」，而 activeRuns 才是"这个会话此刻真的在跑"的唯一权威。
+  // 两者同时成立才显示，避免进入页面的瞬间闪一个假指示器。
+  const activeRunKey =
+    groupJid && agentId ? `${groupJid}#agent:${agentId}` : (groupJid ?? '');
+  const serverRunActive = useChatStore((s) =>
+    activeRunKey ? Boolean(s.activeRuns[activeRunKey]) : false,
+  );
+  const heldTailSince = useMemo(() => {
+    if (!serverRunActive) return null;
+    if (!lastReplyIsHeldPartial(messages)) return null;
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      const message = messages[i];
+      if (!message.is_from_me || message.sender === '__system__') continue;
+      const startedAt = Date.parse(message.timestamp);
+      return Number.isFinite(startedAt) ? startedAt : Date.now();
+    }
+    return Date.now();
+  }, [messages, serverRunActive]);
   const thinkingCache = useChatStore((s) => s.thinkingCache ?? {});
   const thinkingDurationCache = useChatStore(
     (s) => s.thinkingDurationCache ?? {},
@@ -762,6 +826,12 @@ export function MessageList({
                 )}
               </div>
             </div>
+          )}
+
+          {/* 尾部挂起段（压缩/续写）的活性指示：仅在没有等待态时兜底，
+              避免和 StreamingDisplay 的等待层重复。见 docs/121。 */}
+          {heldTailSince !== null && !isWaiting && (
+            <HeldTailIndicator since={heldTailSince} />
           )}
 
           {groupJid && !agentId && (
