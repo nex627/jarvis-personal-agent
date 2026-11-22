@@ -59,6 +59,10 @@ import {
   MoreHorizontal,
   Factory,
   PackageCheck,
+  ClipboardList,
+  Truck,
+  AlertTriangle,
+  CalendarClock,
 } from 'lucide-react';
 
 import { api } from '../api/client';
@@ -81,6 +85,7 @@ import {
 } from '../utils/quotation-print';
 import { useAuthStore } from '../stores/auth';
 import { EmptyState } from '@/components/common/EmptyState';
+import { Stat, StatGrid, Panel as BizPanel, EmptyHint } from '@/components/biz/ui';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -223,6 +228,8 @@ interface Invoice {
 interface PurchaseLine extends LineItem {
   id?: string;
   received_qty?: number;
+  /** 单位由 Odoo `product_uom_id` 带回（如 Units / 件），老数据可能没有 */
+  unit?: string;
 }
 
 interface QuoteLine {
@@ -623,8 +630,16 @@ export function ErpPage() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   // URL → tab
+  // 【docs/142 P0】采购管理有三个视图共用一个 tab（/erp/purchases、/plan、/receipts），
+  // 所以这里不能精确匹配：'/erp' 必须精确，其余按前缀。否则子路径会掉回总览。
   useEffect(() => {
-    const next = Object.entries(ERP_TAB_PATH).find(([, p]) => p === pathname)?.[0];
+    if (pathname === '/erp') {
+      setTab('dashboard');
+      return;
+    }
+    const next = Object.entries(ERP_TAB_PATH).find(
+      ([key, p]) => key !== 'dashboard' && (pathname === p || pathname.startsWith(p + '/')),
+    )?.[0];
     if (next) setTab(next);
   }, [pathname]);
   // tab → URL：跳过挂载那一轮（理由同 OrderCenterPage）
@@ -635,6 +650,8 @@ export function ErpPage() {
       return;
     }
     const target = ERP_TAB_PATH[tab];
+    // 采购的三个视图共用 purchases 标签，子路径由页面内切换按钮自己导航，这里不覆盖
+    if (tab === 'purchases' && pathname.startsWith('/erp/purchases')) return;
     if (target && target !== pathname) navigate(target, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
@@ -803,6 +820,13 @@ export function ErpPage() {
                   products={products}
                   userId={user?.id ?? ''}
                   isAdmin={user?.role === 'admin'}
+                  view={
+                    pathname === '/erp/purchases/plan'
+                      ? 'plan'
+                      : pathname === '/erp/purchases/receipts'
+                        ? 'receipts'
+                        : 'orders'
+                  }
                 />
               </TabsContent>
               <TabsContent value="stock">
@@ -3871,19 +3895,677 @@ const EMPTY_PO = () => ({
   lines: [] as LineItem[],
 });
 
+type PurchasesView = 'orders' | 'plan' | 'receipts';
+
+/** 采购管理三视图（原型 `purchaseListPage` 的 viewTabs 逐项对应） */
+const PURCHASES_VIEWS: { key: PurchasesView; label: string; to: string }[] = [
+  { key: 'orders', label: '采购订单', to: '/erp/purchases' },
+  { key: 'plan', label: '采购计划', to: '/erp/purchases/plan' },
+  { key: 'receipts', label: '到货入库', to: '/erp/purchases/receipts' },
+];
+
+/**
+ * 后端采购单状态 → 原型语义。**改后端之前先看这段**（docs/142 §2）。
+ *
+ * 后端 `poStatusOf()`（src/services/erp-odoo-purchase.ts）只产出 5 种：
+ *   草稿   ← Odoo draft / sent / to approve（原型叫「待审批」）
+ *   已确认 ← 已下单但一行没到（原型叫「待到货」）
+ *   已入库 ← **部分到货**（`any && !all`）。名字和语义不一致，展示时按「部分到货」
+ *   已完成 ← 全部到货
+ *   已取消 ← Odoo cancel
+ * 原型有 6 种（待审批 / 已确认 / 部分到货 / 已入库 / 已完成 / 已取消），我们没有
+ * 独立的「已入库」态 —— 全到即已完成。不要再造一个假状态来对齐。
+ */
+const PO_STATUS_LABEL: Record<string, string> = {
+  草稿: '待审批',
+  已确认: '待到货',
+  已入库: '部分到货',
+  已完成: '已完成',
+  已取消: '已取消',
+};
+
+/** 距今天数（正=未来，负=已过期，无法解析=NaN） */
+function daysFromToday(date?: string): number {
+  if (!date) return NaN;
+  const t = Date.parse(`${String(date).slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(t)) return NaN;
+  const now = new Date();
+  const base = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  return Math.round((t - base) / 86400000);
+}
+
+/** 去掉 Odoo 把空 note 写成字符串 "false" 的情况 */
+function cleanNote(note?: string): string {
+  const s = String(note ?? '').trim();
+  return !s || s === 'false' || s === 'False' ? '' : s;
+}
+
+/** `[ELPF-DN600] 椭圆法兰 DN600 厚34` → { spec: 'ELPF-DN600', name: '椭圆法兰 DN600 厚34' } */
+function splitProductName(raw?: string): { product: string; spec: string } {
+  const name = String(raw || '').trim() || '—';
+  const m = /^\[([^\]]+)\]\s*(.*)$/.exec(name);
+  return m ? { product: m[2] || name, spec: m[1] } : { product: name, spec: '—' };
+}
+
+type PlanBucket = 'pending' | 'in_transit' | 'partial' | 'ready';
+
+interface PlanRow {
+  key: string;
+  poId: string;
+  poNo: string;
+  supplier: string;
+  note: string;
+  product: string;
+  spec: string;
+  qty: number;
+  received: number;
+  unit: string;
+  needBy: string;
+  poStatus: string;
+  bucket: PlanBucket;
+}
+
+/**
+ * 采购计划行 = 采购单的未齐套行。
+ *
+ * ⚠️ 原型 `procurementPlanRows()` 有**三类来源**：
+ *   ① 订单执行采购（采购单 qty - received）   ✅ 有
+ *   ② 生产工单 BOM 缺料                        ❌ 需 Odoo MRP 明细
+ *   ③ 安全库存补货（available < safety）       ❌ 需产品 safety_stock / lead_days
+ * 这里只做 ①。②③ 的 KPI 与提示按「未接入」显式标注，不编数（docs/142 §3.4）。
+ */
+function planRowsOf(pos: PurchaseOrder[]): PlanRow[] {
+  const out: PlanRow[] = [];
+  for (const po of pos) {
+    if (po.status === '已取消') continue;
+    const lines = po.lines ?? [];
+    lines.forEach((l, i) => {
+      const qty = Number(l.qty || 0);
+      const received = Number(l.received_qty || 0);
+      const bucket: PlanBucket =
+        po.status === '草稿'
+          ? 'pending'
+          : qty > 0 && received >= qty
+            ? 'ready'
+            : received > 0
+              ? 'partial'
+              : 'in_transit';
+      const { product, spec } = splitProductName(l.product_name);
+      out.push({
+        key: `${po.id}-${l.id ?? i}`,
+        poId: po.id,
+        poNo: po.order_no,
+        supplier: po.partner_name || '—',
+        note: cleanNote(po.notes),
+        product,
+        spec,
+        qty,
+        received,
+        unit: l.unit || '件',
+        needBy: po.expected_date || '',
+        poStatus: po.status,
+        bucket,
+      });
+    });
+  }
+  return out;
+}
+
+const PLAN_BUCKET_LABEL: Record<PlanBucket, string> = {
+  pending: '待下单',
+  in_transit: '在途',
+  partial: '部分到货',
+  ready: '已齐套',
+};
+
+const PLAN_BUCKET_BADGE: Record<PlanBucket, string> = {
+  pending: 'bg-amber-100 text-amber-700',
+  in_transit: 'bg-sky-100 text-sky-700',
+  partial: 'bg-violet-100 text-violet-700',
+  ready: 'bg-emerald-100 text-emerald-700',
+};
+
+const PLAN_FILTERS: { key: 'all' | PlanBucket; label: string }[] = [
+  { key: 'all', label: '全部需求' },
+  { key: 'pending', label: '待下单' },
+  { key: 'in_transit', label: '在途' },
+  { key: 'partial', label: '部分到货' },
+  { key: 'ready', label: '已齐套' },
+];
+
+/** 采购计划（原型 `procurementPlanView`） */
+function ProcurementPlanView({
+  pos,
+  loading,
+  onOpenPo,
+}: {
+  pos: PurchaseOrder[];
+  loading: boolean;
+  onOpenPo: (poId: string) => void;
+}) {
+  const [filter, setFilter] = useState<'all' | PlanBucket>('all');
+  const [q, setQ] = useState('');
+
+  const rows = useMemo(() => planRowsOf(pos), [pos]);
+  const countOf = (b: PlanBucket) => rows.filter((r) => r.bucket === b).length;
+  const openRows = rows.filter((r) => r.bucket !== 'ready');
+  const dueSoon = openRows.filter((r) => {
+    const d = daysFromToday(r.needBy);
+    return d >= 0 && d <= 7;
+  }).length;
+
+  const keyword = q.trim().toLowerCase();
+  const visible = rows.filter(
+    (r) =>
+      (filter === 'all' || r.bucket === filter) &&
+      `${r.poNo} ${r.supplier} ${r.product} ${r.spec} ${r.note}`
+        .toLowerCase()
+        .includes(keyword),
+  );
+
+  return (
+    <div className="space-y-3">
+      <section aria-label="采购计划指标">
+        <StatGrid>
+          <Stat
+            icon={ClipboardList}
+            tone="navy"
+            label="采购需求"
+            value={loading ? '—' : `${rows.length} 项`}
+            meta="当前仅采购单来源"
+          />
+          <Stat
+            icon={CalendarClock}
+            tone={countOf('pending') ? 'amber' : 'green'}
+            label="待下单"
+            value={loading ? '—' : `${countOf('pending')} 项`}
+            meta="采购单尚未确认的行"
+          />
+          <Stat
+            icon={Truck}
+            tone="navy"
+            label="在途与部分到货"
+            value={loading ? '—' : `${countOf('in_transit') + countOf('partial')} 项`}
+            meta={dueSoon ? `${dueSoon} 项 7 天内应到` : '7 天内无到货'}
+          />
+          {/* 第 4 张不编数：缺 BOM 齐套口径，显示「—」比显示 0 诚实 */}
+          <Stat
+            icon={AlertTriangle}
+            tone="amber"
+            label="生产缺料"
+            value="—"
+            meta="BOM 齐套数据未接入"
+          />
+        </StatGrid>
+      </section>
+
+      <BizPanel
+        title="采购需求明细"
+        subtitle="一类来源：采购单未齐套行。生产缺料与安全库存补货接入后自动出现在这里。"
+        action={
+          <div className="relative w-56">
+            <Search className="absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" />
+            <Input
+              className="h-8 pl-8 text-xs"
+              placeholder="搜索采购单 / 供应商 / 物料"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </div>
+        }
+      >
+        <div className="flex flex-wrap items-center gap-2 border-b border-border/70 px-5 py-2.5">
+          <div className="inline-flex overflow-hidden rounded-lg border border-border">
+            {PLAN_FILTERS.map((f) => {
+              const n = f.key === 'all' ? rows.length : countOf(f.key);
+              return (
+                <button
+                  key={f.key}
+                  type="button"
+                  onClick={() => setFilter(f.key)}
+                  aria-pressed={filter === f.key}
+                  className={`px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    filter === f.key
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-background text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {f.label}
+                  <span className="ml-1 opacity-60">{n}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {visible.length === 0 ? (
+          <EmptyHint
+            title={loading ? '正在加载采购单…' : '没有匹配的采购需求'}
+            hint={
+              loading
+                ? undefined
+                : '调整筛选或搜索条件。「生产工单缺料」「安全库存补货」两类来源尚未接入。'
+            }
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/40 text-left text-[11px] text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-2 font-medium">需求来源</th>
+                  <th className="px-3 py-2 font-medium">用途</th>
+                  <th className="px-3 py-2 font-medium">物料</th>
+                  <th className="px-3 py-2 text-right font-medium">需求数量</th>
+                  <th className="px-3 py-2 text-right font-medium">已下单</th>
+                  <th className="px-3 py-2 text-right font-medium">已到货</th>
+                  <th className="px-3 py-2 text-right font-medium">缺口</th>
+                  <th className="px-3 py-2 font-medium">需要日期</th>
+                  <th className="px-3 py-2 font-medium">状态</th>
+                  <th className="px-3 py-2 text-right font-medium">操作</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/70">
+                {visible.map((r) => {
+                  const gap = Math.max(0, r.qty - r.received);
+                  const d = daysFromToday(r.needBy);
+                  const late = r.bucket !== 'ready' && !Number.isNaN(d) && d < 0;
+                  return (
+                    <tr key={r.key} className="hover:bg-muted/20">
+                      <td className="px-4 py-2">
+                        <div className="font-mono text-xs text-foreground">{r.poNo}</div>
+                        <div className="text-[11px] text-muted-foreground">
+                          {PO_STATUS_LABEL[r.poStatus] || r.poStatus} · {r.supplier}
+                        </div>
+                      </td>
+                      <td className="max-w-[200px] px-3 py-2 text-[11px] text-muted-foreground">
+                        <span className="line-clamp-2 whitespace-normal">
+                          {r.note || '订单执行采购'}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="text-foreground">{r.product}</div>
+                        <div className="text-[11px] text-muted-foreground">{r.spec}</div>
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums">
+                        {r.qty} {r.unit}
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
+                        {/* 草稿单还没确认，已下单按 0 算；显示「—」会让人以为漏了数据 */}
+                        {r.bucket === 'pending' ? '0' : `${r.qty} ${r.unit}`}
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums">{r.received}</td>
+                      <td
+                        className={`px-3 py-2 text-right font-medium tabular-nums ${
+                          gap ? 'text-destructive' : 'text-success'
+                        }`}
+                      >
+                        {gap}
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="tabular-nums text-foreground">
+                          {r.needBy ? r.needBy.slice(5) : '—'}
+                        </div>
+                        <div
+                          className={`text-[11px] ${
+                            late ? 'text-destructive' : 'text-muted-foreground'
+                          }`}
+                        >
+                          {r.bucket === 'ready'
+                            ? '已齐套'
+                            : !r.needBy || Number.isNaN(d)
+                              ? '无预计日期'
+                              : late
+                                ? `已逾期 ${Math.abs(d)} 天`
+                                : d <= 7
+                                  ? '7 天内'
+                                  : '计划内'}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2">
+                        {/* 这里显示**需求**状态（筛选口径），采购单状态已挪到「需求来源」副行 */}
+                        <Badge variant="outline" className={PLAN_BUCKET_BADGE[r.bucket]}>
+                          {PLAN_BUCKET_LABEL[r.bucket]}
+                        </Badge>
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        <Button size="sm" variant="outline" onClick={() => onOpenPo(r.poId)}>
+                          采购单
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </BizPanel>
+
+      <p className="text-[11px] leading-relaxed text-muted-foreground">
+        采购计划不是采购订单：它汇总需求，确认后才转成采购单，转单后继续在采购订单里跟踪到货与付款。
+        目前只有「采购单未齐套」一类来源可用；生产工单缺料需 Odoo BOM 明细，安全库存补货需产品的
+        安全库存 / 交期字段，两者接入后自动出现在同一张表里。
+      </p>
+    </div>
+  );
+}
+
+type ReceiptStatus = '待到货' | '部分到货' | '逾期未到' | '已到货';
+
+interface ReceiptRow {
+  key: string;
+  po: PurchaseOrder;
+  poNo: string;
+  supplier: string;
+  product: string;
+  spec: string;
+  qty: number;
+  received: number;
+  remaining: number;
+  unit: string;
+  expected: string;
+  status: ReceiptStatus;
+}
+
+const RECEIPT_FILTERS: { key: 'all' | ReceiptStatus; label: string }[] = [
+  { key: 'all', label: '全部' },
+  { key: '待到货', label: '待到货' },
+  { key: '部分到货', label: '部分到货' },
+  { key: '逾期未到', label: '逾期未到' },
+  { key: '已到货', label: '已到货' },
+];
+
+/** 到货入库行：按采购**行**展开（原型 `procurementReceiptRows` 同口径），已取消单不参与 */
+function receiptRowsOf(pos: PurchaseOrder[]): ReceiptRow[] {
+  const out: ReceiptRow[] = [];
+  for (const po of pos) {
+    if (po.status === '已取消') continue;
+    const d = daysFromToday(po.expected_date);
+    (po.lines ?? []).forEach((l, i) => {
+      const qty = Number(l.qty || 0);
+      const received = Number(l.received_qty || 0);
+      const remaining = Math.max(0, qty - received);
+      const status: ReceiptStatus =
+        remaining === 0
+          ? '已到货'
+          : !Number.isNaN(d) && d < 0
+            ? '逾期未到'
+            : received > 0
+              ? '部分到货'
+              : '待到货';
+      const { product, spec } = splitProductName(l.product_name);
+      out.push({
+        key: `${po.id}-${l.id ?? i}`,
+        po,
+        poNo: po.order_no,
+        supplier: po.partner_name || '—',
+        product,
+        spec,
+        qty,
+        received,
+        remaining,
+        unit: l.unit || '件',
+        expected: po.expected_date || '',
+        status,
+      });
+    });
+  }
+  return out;
+}
+
+/** 到货入库（原型 `procurementReceiptView`） */
+function GoodsReceiptView({
+  pos,
+  loading,
+  canEdit,
+  onReceive,
+}: {
+  pos: PurchaseOrder[];
+  loading: boolean;
+  canEdit: boolean;
+  onReceive: (po: PurchaseOrder) => void;
+}) {
+  const [filter, setFilter] = useState<'all' | ReceiptStatus>('all');
+  const [q, setQ] = useState('');
+
+  const rows = useMemo(() => receiptRowsOf(pos), [pos]);
+  const open = rows.filter((r) => r.remaining > 0);
+  const week = open.filter((r) => {
+    const d = daysFromToday(r.expected);
+    return d >= 0 && d <= 7;
+  });
+  const late = open.filter((r) => {
+    const d = daysFromToday(r.expected);
+    return !Number.isNaN(d) && d < 0;
+  });
+  const done = rows.filter((r) => r.remaining === 0);
+  const poCount = new Set(open.map((r) => r.po.id)).size;
+
+  const keyword = q.trim().toLowerCase();
+  const visible = rows.filter(
+    (r) =>
+      (filter === 'all' || r.status === filter) &&
+      `${r.poNo} ${r.supplier} ${r.product} ${r.spec}`.toLowerCase().includes(keyword),
+  );
+
+  return (
+    <div className="space-y-3">
+      <section aria-label="到货入库指标">
+        <StatGrid>
+          <Stat
+            icon={Truck}
+            tone="navy"
+            label="在途采购行"
+            value={loading ? '—' : `${open.length} 行`}
+            meta={poCount ? `覆盖 ${poCount} 张采购单` : '暂无在途采购'}
+          />
+          <Stat
+            icon={CalendarClock}
+            tone={week.length ? 'amber' : 'green'}
+            label="本周应到"
+            value={loading ? '—' : `${week.length} 行`}
+            meta={
+              week[0]
+                ? `${week[0].poNo} · ${week[0].expected.slice(5)}`
+                : '本周无到货安排'
+            }
+          />
+          <Stat
+            icon={AlertTriangle}
+            tone={late.length ? 'red' : 'green'}
+            label="逾期未到"
+            value={loading ? '—' : `${late.length} 行`}
+            meta={late[0] ? `${late[0].poNo} 已超期` : '暂无逾期到货'}
+          />
+          <Stat
+            icon={PackageCheck}
+            tone="green"
+            label="已到货行"
+            value={loading ? '—' : `${done.length} 行`}
+            meta={`全部 ${rows.length} 行 · 含历史入库`}
+          />
+        </StatGrid>
+      </section>
+
+      <BizPanel
+        title="到货明细"
+        subtitle="按采购行登记到货，累计已到数量后自动判断部分到货 / 已入库。"
+        action={
+          <div className="relative w-56">
+            <Search className="absolute left-2.5 top-2.5 size-3.5 text-muted-foreground" />
+            <Input
+              className="h-8 pl-8 text-xs"
+              placeholder="搜索采购单 / 供应商 / 物料"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </div>
+        }
+      >
+        <div className="flex flex-wrap items-center gap-2 border-b border-border/70 px-5 py-2.5">
+          <div className="inline-flex overflow-hidden rounded-lg border border-border">
+            {RECEIPT_FILTERS.map((f) => {
+              const n =
+                f.key === 'all' ? rows.length : rows.filter((r) => r.status === f.key).length;
+              return (
+                <button
+                  key={f.key}
+                  type="button"
+                  onClick={() => setFilter(f.key)}
+                  aria-pressed={filter === f.key}
+                  className={`px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    filter === f.key
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-background text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {f.label}
+                  <span className="ml-1 opacity-60">{n}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {visible.length === 0 ? (
+          <EmptyHint
+            title={loading ? '正在加载采购单…' : '没有匹配的到货记录'}
+            hint={loading ? undefined : '调整筛选或搜索条件。'}
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/40 text-left text-[11px] text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-2 font-medium">采购单 / 供应商</th>
+                  <th className="px-3 py-2 font-medium">物料</th>
+                  <th className="px-3 py-2 text-right font-medium">订购数量</th>
+                  <th className="px-3 py-2 font-medium">已到货</th>
+                  <th className="px-3 py-2 text-right font-medium">待收</th>
+                  <th className="px-3 py-2 font-medium">预计到货</th>
+                  <th className="px-3 py-2 font-medium">状态</th>
+                  <th className="px-3 py-2 text-right font-medium">操作</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border/70">
+                {visible.map((r) => {
+                  const pct = r.qty ? Math.round((r.received / r.qty) * 100) : 0;
+                  const d = daysFromToday(r.expected);
+                  return (
+                    <tr key={r.key} className="hover:bg-muted/20">
+                      <td className="px-4 py-2">
+                        <div className="font-mono text-xs text-foreground">{r.poNo}</div>
+                        <div className="text-[11px] text-muted-foreground">{r.supplier}</div>
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="text-foreground">{r.product}</div>
+                        <div className="text-[11px] text-muted-foreground">{r.spec}</div>
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums">
+                        {r.qty} {r.unit}
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="flex items-center gap-2">
+                          <div className="h-1.5 w-16 overflow-hidden rounded-full bg-muted">
+                            <div
+                              className={r.remaining === 0 ? 'h-full bg-success' : 'h-full bg-bronze-400'}
+                              style={{ width: `${Math.min(100, pct)}%` }}
+                            />
+                          </div>
+                          <span className="text-[11px] tabular-nums text-muted-foreground">
+                            {r.received}
+                          </span>
+                        </div>
+                      </td>
+                      <td
+                        className={`px-3 py-2 text-right font-medium tabular-nums ${
+                          r.remaining ? 'text-[var(--warning)]' : 'text-success'
+                        }`}
+                      >
+                        {r.remaining} {r.unit}
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="tabular-nums text-foreground">
+                          {r.expected ? r.expected.slice(5) : '—'}
+                        </div>
+                        <div
+                          className={`text-[11px] ${
+                            r.status === '逾期未到' ? 'text-destructive' : 'text-muted-foreground'
+                          }`}
+                        >
+                          {r.status === '已到货'
+                            ? '已收齐'
+                            : Number.isNaN(d)
+                              ? '无预计日期'
+                              : r.status === '逾期未到'
+                                ? `已逾期 ${Math.abs(d)} 天`
+                                : '计划到货'}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2">
+                        <Badge
+                          variant="outline"
+                          className={
+                            r.status === '已到货'
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : r.status === '逾期未到'
+                                ? 'bg-red-100 text-red-700'
+                                : r.status === '部分到货'
+                                  ? 'bg-violet-100 text-violet-700'
+                                  : 'bg-sky-100 text-sky-700'
+                          }
+                        >
+                          {r.status}
+                        </Badge>
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        {r.remaining > 0 && canEdit ? (
+                          <Button size="sm" onClick={() => onReceive(r.po)}>
+                            <PackageCheck className="mr-1 size-3.5" />
+                            登记到货
+                          </Button>
+                        ) : r.remaining > 0 ? (
+                          <span className="text-[11px] text-muted-foreground">无权操作</span>
+                        ) : (
+                          <span className="text-[11px] text-muted-foreground">已收齐</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </BizPanel>
+
+      <p className="text-[11px] leading-relaxed text-muted-foreground">
+        登记到货会回写采购行的已到数量并更新库存；全部收满后采购单自动变为「已完成」。
+        逾期判断依据采购单的预计到货日，不是供应商账期。
+      </p>
+    </div>
+  );
+}
+
+
 function PurchaseOrdersTab({
   partners,
   products,
   userId,
   isAdmin,
+  view = 'orders',
 }: {
   partners: Partner[];
   products: Product[];
   userId: string;
   isAdmin: boolean;
+  /** 采购管理的三个视图（原型 purchaseListPage 的 viewTabs），由 pathname 决定 */
+  view?: PurchasesView;
 }) {
   const suppliers = partners.filter((p) => p.partner_type.includes('供应商'));
+  const navigate = useNavigate();
   const [pos, setPos] = useState<PurchaseOrder[]>([]);
+  const [loading, setLoading] = useState(true);
   const [q, setQ] = useState('');
   const [editing, setEditing] = useState<Partial<PurchaseOrder> | null>(null);
   const [removing, setRemoving] = useState<PurchaseOrder | null>(null);
@@ -3902,6 +4584,8 @@ function PurchaseOrdersTab({
       setPos(res.purchase_orders);
     } catch (err) {
       toast.error(errMsg(err, '加载采购单失败'));
+    } finally {
+      setLoading(false);
     }
   }, [q]);
 
@@ -4039,8 +4723,43 @@ function PurchaseOrdersTab({
 
   return (
     <div className="space-y-3 pt-3">
-      <div className="flex items-center gap-2">
-        <div className="relative flex-1 max-w-sm">
+      {/* 【docs/142 P0】采购管理三视图，对应原型 purchaseListPage 的 viewTabs。
+          各有独立 URL，切换走整页导航，顶栏「采购管理」标签保持选中。 */}
+      <div className="inline-flex overflow-hidden rounded-lg border border-border">
+        {PURCHASES_VIEWS.map((v) => (
+          <button
+            key={v.key}
+            type="button"
+            onClick={() => navigate(v.to)}
+            aria-current={view === v.key ? 'page' : undefined}
+            className={`px-3 py-1.5 text-xs font-medium transition-colors ${
+              view === v.key
+                ? 'bg-primary text-primary-foreground'
+                : 'bg-background text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            {v.label}
+          </button>
+        ))}
+      </div>
+
+      {view === 'plan' ? (
+        <ProcurementPlanView
+          pos={pos}
+          loading={loading}
+          onOpenPo={(poId) => navigate(`/erp/purchases/${poId}`)}
+        />
+      ) : view === 'receipts' ? (
+        <GoodsReceiptView
+          pos={pos}
+          loading={loading}
+          canEdit={isAdmin}
+          onReceive={openReceive}
+        />
+      ) : (
+        <>
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
           <Input
             className="pl-8"
@@ -4178,6 +4897,8 @@ function PurchaseOrdersTab({
             </tbody>
           </table>
         </div>
+      )}
+        </>
       )}
 
       <Dialog

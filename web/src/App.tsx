@@ -860,8 +860,18 @@ const appRoutes = createRoutesFromElements(
           </Suspense>
         }
       />
-      {/* 【docs/137 第四轮】采购与库存：同上，五个子标签共用 ErpPage，按 pathname 选 tab。 */}
-      {['/erp/suppliers', '/erp/products', '/erp/purchases', '/erp/stock', '/erp/manufacturing'].map(
+      {/* 【docs/137 第四轮】采购与库存：同上，五个子标签共用 ErpPage，按 pathname 选 tab。
+          【docs/142 P0】采购管理再拆三个视图（原型 purchaseListPage 的 viewTabs）：
+          采购订单 / 采购计划 / 到货入库，各有独立 URL。 */}
+      {[
+        '/erp/suppliers',
+        '/erp/products',
+        '/erp/purchases',
+        '/erp/purchases/plan',
+        '/erp/purchases/receipts',
+        '/erp/stock',
+        '/erp/manufacturing',
+      ].map(
         (path) => (
           <Route
             key={path}
