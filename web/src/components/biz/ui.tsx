@@ -52,7 +52,10 @@ const TONE_CHIP: Record<StatTone, string> = {
   bronze: 'bg-accent text-accent-foreground',
   navy: 'bg-brand-100 text-brand-600',
   green: 'bg-success-bg text-success',
-  amber: 'bg-bronze-100 text-bronze-600',
+  // ⚠️ 不要用 bg-bronze-100：neo 皮肤把它重定向成 var(--accent)，
+  // 结果 amber 与 bronze 两档底色完全一样（2026-11-22 增长总览实测发现，
+  // 第 3、4 张 KPI 卡图标无法区分）。warning-bg 才是语义正确的"提醒"底色。
+  amber: 'bg-warning-bg text-warning',
   red: 'bg-error-bg text-error',
 };
 

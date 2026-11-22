@@ -7,8 +7,8 @@
  *   ③ 右：当前页操作（原型 `syncTopbarActions()` 把当前页 `page-actions` 搬进顶栏）。
  *
  * 七个板块的标签清单**逐字取自原型** `subnavHtml()`（2026-11-22 复核）：
- *   客户与商机 4 项 / 订单与交付 6 项 / 采购与库存 6 项 / 营销增长 3 项（原型 4 项，缺总览页）
- *   / 财务 1 项（原型 6 项，其余 5 个页面尚未实现）/ 经营看板 / 待办中心（原型只有板块名）
+ *   客户与商机 4 项 / 订单与交付 6 项 / 采购与库存 6 项 / 营销增长 4 项
+ *   / 财务 4 项（原型 6 项，其余 2 个缺数据模型）/ 经营看板 / 待办中心（原型只有板块名）
  * 未实现的页面**不进标签栏** —— 宁缺一个标签，不做死链。
  *
  * 右侧按钮分两类：
@@ -20,6 +20,7 @@ import {
   ClipboardList,
   Download,
   Plus,
+  ShieldCheck,
   Sparkles,
   Upload,
   Warehouse,
@@ -111,12 +112,14 @@ const BOARDS: BoardDef[] = [
       p.startsWith('/email-business') ||
       p.startsWith('/social') ||
       p.startsWith('/website'),
-    // 原型还有「增长总览」(/growth)，页面尚未实现 → 先不放进标签栏（不做死链）
+    // docs/140：增长总览落地后补齐原型第 1 个标签，板块由 3 项变 4 项
     tabs: [
+      { label: '增长总览', to: '/growth', page: 'growth' },
       { label: '邮件营销', to: '/email-business', page: 'email' },
       { label: '社媒运营', to: '/social', page: 'social' },
       { label: '独立站增长', to: '/website', page: 'website' },
     ],
+    actions: 'declarative',
   },
   {
     label: '财务',
@@ -177,6 +180,11 @@ const PAGE_ACTIONS: Record<string, ActionDef[]> = {
   'erp-stock': [
     { key: 'export-stock', label: '导出', icon: Download, variant: 'outline', hint: '导出库存：后续版本开放' },
     { key: 'stocktake', label: '发起盘点', icon: ClipboardList, variant: 'outline', hint: '发起盘点：后续版本开放' },
+  ],
+  // 原型 growthHomePage 的 pageHead 两个动作：网站体检 / 新建邮件活动
+  growth: [
+    { key: 'site-audit', label: '网站体检', icon: ShieldCheck, variant: 'outline', to: '/website' },
+    { key: 'new-campaign', label: '新建邮件活动', icon: Plus, variant: 'primary', to: '/email-business' },
   ],
   finance: [
     { key: 'export-ar-aging', label: '导出应收账龄', icon: Download, variant: 'outline', hint: '应收账龄：数据加载中，请稍候' },

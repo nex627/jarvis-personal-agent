@@ -289,6 +289,11 @@ const FinancePage = lazy(() =>
     default: m.default,
   })),
 );
+const GrowthPage = lazy(() =>
+  import('./pages/GrowthPage').then((m) => ({
+    default: m.default,
+  })),
+);
 const WebsitePage = lazy(() =>
   import('./pages/WebsitePage').then((m) => ({
     default: m.default,
@@ -755,6 +760,16 @@ const appRoutes = createRoutesFromElements(
           </Suspense>
         }
       />
+      {/* 【docs/140】增长总览：营销增长板块第 1 个标签，聚合邮件/社媒/官网三块数据。
+          此前这条路由是 redirect 到 /email-business 的空壳（避免死链），页面落地后改指真页。 */}
+      <Route
+        path="/growth"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <GrowthPage />
+          </Suspense>
+        }
+      />
       <Route
         path="/email-business"
         element={
@@ -904,10 +919,8 @@ const appRoutes = createRoutesFromElements(
       <Route path="/proposals" element={<Navigate to="/knowledge?tab=proposals" replace />} />
       {/* 【docs/136 业务经营板块】7 板块入口路由别名。
           /todo 是待办中心在「业务经营」分区的入口，指向现有页面本体 /todo-center（去重）。
-          /growth 原型列为「营销增长」板块（总览页属后续迭代），先落到板块下真实页 /email-business，
-          避免菜单死链；待 /growth 总览页实现后再改指向。 */}
+          /growth 已由上方真页接管（docs/140），这里不再 redirect。 */}
       <Route path="/todo" element={<Navigate to="/todo-center" replace />} />
-      <Route path="/growth" element={<Navigate to="/email-business" replace />} />
 
 
     {/* Default redirect */}
