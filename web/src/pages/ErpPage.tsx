@@ -3830,6 +3830,30 @@ const PO_STATUS_LABEL: Record<string, string> = {
   已取消: '已取消',
 };
 
+/**
+ * 采购订单列表状态标签（原型 purchaseListPage 6 档，docs/145 §2.0 #4）。
+ * 用后端真实 status 作 key、展示名走 PO_STATUS_LABEL —— 不造「已入库」假态：
+ * 我们的模型里全到即「已完成」，部分到货即「已入库」，这是 docs/142 §7.1 的既定口径。
+ */
+const PO_FILTERS: { key: string; label: string }[] = [
+  { key: 'all', label: '全部' },
+  { key: '草稿', label: '待审批' },
+  { key: '已确认', label: '待到货' },
+  { key: '已入库', label: '部分到货' },
+  { key: '已完成', label: '已完成' },
+  { key: '已取消', label: '已取消' },
+];
+
+/** 采购单到货进度百分比；无明细行时返回 null（展示 `—`，不画 0） */
+function poReceivePct(po: PurchaseOrder): number | null {
+  const lines = po.lines ?? [];
+  if (!lines.length) return null;
+  const qty = lines.reduce((s, l) => s + Number(l.qty || 0), 0);
+  if (qty <= 0) return null;
+  const received = lines.reduce((s, l) => s + Number(l.received_qty || 0), 0);
+  return Math.round((received / qty) * 100);
+}
+
 /** 距今天数（正=未来，负=已过期，无法解析=NaN） */
 function daysFromToday(date?: string): number {
   if (!date) return NaN;
@@ -4066,6 +4090,8 @@ function ProcurementPlanView({
                   <th className="px-3 py-2 text-right font-medium">已到货</th>
                   <th className="px-3 py-2 text-right font-medium">缺口</th>
                   <th className="px-3 py-2 font-medium">需要日期</th>
+                  {/* 原型有负责人列，采购单行未带负责人名字 → 占位 */}
+                  <th className="px-3 py-2 font-medium">负责人</th>
                   <th className="px-3 py-2 font-medium">状态</th>
                   <th className="px-3 py-2 text-right font-medium">操作</th>
                 </tr>
@@ -4132,6 +4158,7 @@ function ProcurementPlanView({
                                   : '计划内'}
                         </div>
                       </td>
+                      <td className="px-3 py-2 text-muted-foreground">—</td>
                       <td className="px-3 py-2">
                         {/* 这里显示**需求**状态（筛选口径），采购单状态已挪到「需求来源」副行 */}
                         <Badge variant="outline" className={PLAN_BUCKET_BADGE[r.bucket]}>
@@ -4354,6 +4381,8 @@ function GoodsReceiptView({
                   <th className="px-3 py-2 font-medium">已到货</th>
                   <th className="px-3 py-2 text-right font-medium">待收</th>
                   <th className="px-3 py-2 font-medium">预计到货</th>
+                  {/* 原型有负责人列，采购单行未带负责人名字 → 占位 */}
+                  <th className="px-3 py-2 font-medium">负责人</th>
                   <th className="px-3 py-2 font-medium">状态</th>
                   <th className="px-3 py-2 text-right font-medium">操作</th>
                 </tr>
@@ -4413,6 +4442,7 @@ function GoodsReceiptView({
                                 : '计划到货'}
                         </div>
                       </td>
+                      <td className="px-3 py-2 text-muted-foreground">—</td>
                       <td className="px-3 py-2">
                         <Badge
                           variant="outline"
@@ -4478,6 +4508,8 @@ function PurchaseOrdersTab({
   const [pos, setPos] = useState<PurchaseOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [q, setQ] = useState('');
+  /** 采购管理 orders 视图的状态筛选（原型 purchaseListPage 6 档标签，docs/145 §2.0 #4） */
+  const [statusFilter, setStatusFilter] = useState('all');
   const [editing, setEditing] = useState<Partial<PurchaseOrder> | null>(null);
   const [removing, setRemoving] = useState<PurchaseOrder | null>(null);
   const [saving, setSaving] = useState(false);
@@ -4503,6 +4535,9 @@ function PurchaseOrdersTab({
   useEffect(() => {
     load();
   }, [load]);
+
+  /** 状态标签筛选后的采购单（原型 purchaseListPage 状态标签，docs/145 §2.0 #4） */
+  const visiblePos = statusFilter === 'all' ? pos : pos.filter((p) => p.status === statusFilter);
 
   const openCreate = () => setEditing(EMPTY_PO());
   // 悬浮栏「新建采购单」直接开本页对话框
@@ -4654,6 +4689,32 @@ function PurchaseOrdersTab({
         />
       ) : (
         <>
+          {/* 状态标签（原型 purchaseListPage：全部/待审批/待到货/部分到货/已完成/已取消，带计数） */}
+          {pos.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 border-b border-border/70 pb-2.5">
+              <div className="inline-flex flex-wrap overflow-hidden rounded-lg border border-border">
+                {PO_FILTERS.map((f) => {
+                  const n = f.key === 'all' ? pos.length : pos.filter((p) => p.status === f.key).length;
+                  return (
+                    <button
+                      key={f.key}
+                      type="button"
+                      onClick={() => setStatusFilter(f.key)}
+                      aria-pressed={statusFilter === f.key}
+                      className={`px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                        statusFilter === f.key
+                          ? 'bg-primary text-primary-foreground'
+                          : 'bg-background text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {f.label}
+                      <span className="ml-1 opacity-60">{n}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <div className="flex items-center gap-2">
             <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
@@ -4679,37 +4740,41 @@ function PurchaseOrdersTab({
         </p>
       )}
 
-      {pos.length === 0 ? (
+      {visiblePos.length === 0 ? (
         <EmptyState
           icon={ShoppingCart}
-          title="暂无采购单"
-          description="点击右上角新建采购订单"
+          title={pos.length === 0 ? '暂无采购单' : '该状态下没有采购单'}
+          description={pos.length === 0 ? '点击右上角新建采购订单' : '换个状态标签，或点「全部」查看'}
         />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-sm">
             <thead className="bg-muted/50 text-left text-muted-foreground">
               <tr>
-                <th className="px-3 py-2">采购单号</th>
+                <th className="px-3 py-2">采购单</th>
                 <th className="px-3 py-2">供应商</th>
-                <th className="px-3 py-2">下单日期</th>
+                {/* 原型有关联销售订单列，后端采购单不带此字段 → 占位 */}
+                <th className="px-3 py-2">关联销售订单</th>
+                <th className="px-3 py-2">采购金额</th>
+                <th className="px-3 py-2">下单日</th>
                 <th className="px-3 py-2">预计到货</th>
+                {/* 到货进度由 lines.received_qty/qty 算真值 */}
+                <th className="px-3 py-2">到货进度</th>
                 <th className="px-3 py-2">状态</th>
-                <th className="px-3 py-2">金额</th>
-                <th className="px-3 py-2">已付</th>
-                <th className="px-3 py-2">归属</th>
                 <th className="px-3 py-2 text-right">操作</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {pos.map((po) => {
+              {visiblePos.map((po) => {
                 const canEdit = isAdmin || po.owner_user_id === userId;
                 const outstanding = Math.max(
                   0,
                   (po.total_amount ?? 0) - (po.paid_amount ?? 0),
                 );
+                const receivePct = poReceivePct(po);
                 return (
                   <tr key={po.id} className="hover:bg-muted/30">
+                    {/* 1 采购单 */}
                     <td className="px-3 py-2 font-mono text-xs">
                       <Link
                         to={`/erp/purchases/${encodeURIComponent(po.id)}`}
@@ -4718,11 +4783,38 @@ function PurchaseOrdersTab({
                         {po.order_no}
                       </Link>
                     </td>
-                    <td className="px-3 py-2 font-medium text-foreground">
-                      {po.partner_name}
+                    {/* 2 供应商（副行挂公海归属，把原「归属」列收进来，不裁信息） */}
+                    <td className="px-3 py-2">
+                      <span className="font-medium text-foreground">{po.partner_name}</span>
+                      <span className="mt-0.5 block"><PoolBadge pool={po.pool} /></span>
                     </td>
+                    {/* 3 关联销售订单：后端采购单不带此字段 → 占位 */}
+                    <td className="px-3 py-2 text-muted-foreground">—</td>
+                    {/* 4 采购金额 */}
+                    <td className="px-3 py-2 tabular-nums">
+                      {fmtMoney(po.total_amount, po.currency)}
+                    </td>
+                    {/* 5 下单日 */}
                     <td className="px-3 py-2">{po.order_date}</td>
+                    {/* 6 预计到货 */}
                     <td className="px-3 py-2">{po.expected_date || '—'}</td>
+                    {/* 7 到货进度（lines 算真值，无明细占位） */}
+                    <td className="px-3 py-2">
+                      {receivePct === null ? (
+                        <span className="text-muted-foreground">—</span>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <div className="h-1.5 w-16 overflow-hidden rounded-full bg-muted">
+                            <div
+                              className="h-full rounded-full bg-primary"
+                              style={{ width: `${Math.min(100, receivePct)}%` }}
+                            />
+                          </div>
+                          <span className="text-xs tabular-nums text-muted-foreground">{receivePct}%</span>
+                        </div>
+                      )}
+                    </td>
+                    {/* 8 状态 */}
                     <td className="px-3 py-2">
                       <Badge
                         variant="outline"
@@ -4731,31 +4823,25 @@ function PurchaseOrdersTab({
                         {po.status}
                       </Badge>
                     </td>
-                    <td className="px-3 py-2">
-                      {fmtMoney(po.total_amount, po.currency)}
-                    </td>
-                    <td className="px-3 py-2">
-                      {outstanding > 0 ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setPayTarget(po);
-                            setPayAmount(String(outstanding));
-                          }}
-                        >
-                          <HandCoins className="size-3.5 mr-1" />
-                          付款
-                        </Button>
-                      ) : (
-                        <span className="text-muted-foreground">已付清</span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2">
-                      <PoolBadge pool={po.pool} />
-                    </td>
+                    {/* 9 操作：付款 + 入库 + 编辑 + 删除 + 公海动作，全部收进一列（不裁能力） */}
                     <td className="px-3 py-2">
                       <div className="flex items-center justify-end gap-1.5">
+                        {outstanding > 0 && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setPayTarget(po);
+                              setPayAmount(String(outstanding));
+                            }}
+                          >
+                            <HandCoins className="size-3.5 mr-1" />
+                            付款
+                          </Button>
+                        )}
+                        {outstanding <= 0 && (
+                          <span className="text-xs text-muted-foreground">已付清</span>
+                        )}
                         <PoolActions
                           pool={po.pool}
                           canRelease={canEdit}
