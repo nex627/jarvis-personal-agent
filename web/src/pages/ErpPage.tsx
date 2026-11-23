@@ -779,6 +779,34 @@ function PartnersTab({ partners, reload }: { partners: Partner[]; reload: () => 
 
   return (
     <div className="space-y-3 pt-3">
+      {/* 等级标签 + 品类下拉（原型 supplierListPage；模型无 level/category 字段 → 占位不筛） */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-border/70 pb-2.5">
+        <div className="inline-flex overflow-hidden rounded-lg border border-border">
+          {['全部等级', 'A 级供应商', 'B 级供应商'].map((label) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={label === '全部等级'}
+              onClick={() => { if (label !== '全部等级') toast.info('供应商等级字段未接入，暂无法按等级筛选'); }}
+              className={`px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                label === '全部等级'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-background text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <select
+          aria-label="品类筛选"
+          value="all"
+          onChange={(e) => { if (e.target.value !== 'all') toast.info('供应商品类字段未接入，暂无法按品类筛选'); }}
+          className="h-8 rounded-md border border-border bg-card px-2 text-[13px] text-foreground"
+        >
+          <option value="all">全部品类</option>
+        </select>
+      </div>
       <div className="flex items-center gap-2">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
@@ -789,6 +817,10 @@ function PartnersTab({ partners, reload }: { partners: Partner[]; reload: () => 
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
+        <Button size="sm" variant="outline" onClick={() => toast.info('供应商导出：后端接口待开发')}>
+          <Download className="size-4 mr-1" />
+          导出
+        </Button>
         <Button size="sm" onClick={() => setEditing({ ...EMPTY_PARTNER })}>
           <Plus className="size-4 mr-1" />
           新建供应商
@@ -810,11 +842,15 @@ function PartnersTab({ partners, reload }: { partners: Partner[]; reload: () => 
           <table className="w-full text-sm">
             <thead className="bg-muted/50 text-left text-muted-foreground">
               <tr>
-                <th className="px-3 py-2">名称</th>
-                <th className="px-3 py-2">类型</th>
-                <th className="px-3 py-2">联系人</th>
-                <th className="px-3 py-2">国家/地区</th>
-                <th className="px-3 py-2">结算币种</th>
+                <th className="px-3 py-2">供应商</th>
+                {/* 原型 supplierListPage 9 列；模型无下列字段 → 占位，不裁列 */}
+                <th className="px-3 py-2">品类</th>
+                <th className="px-3 py-2">等级</th>
+                <th className="px-3 py-2">准入状态</th>
+                <th className="px-3 py-2">准时率</th>
+                <th className="px-3 py-2">来料合格率</th>
+                <th className="px-3 py-2">待付余额</th>
+                <th className="px-3 py-2">负责人</th>
                 <th className="px-3 py-2 text-right">操作</th>
               </tr>
             </thead>
@@ -822,25 +858,35 @@ function PartnersTab({ partners, reload }: { partners: Partner[]; reload: () => 
               {filtered.map((p) => (
                 <tr key={p.id} className="hover:bg-muted/30">
                   <td className="px-3 py-2 font-medium text-foreground">
-                    {/* 【docs/142 P1】供应商名进 360 整页；编辑移到行尾，入口不丢 */}
+                    {/* 【docs/142 P1】供应商名进 360 整页；联系人/国家/币种收进副行（不裁信息） */}
                     <Link
                       to={`/erp/suppliers/${encodeURIComponent(p.id)}`}
                       className="text-left hover:text-brand-600 hover:underline"
                     >
                       {p.name}
                     </Link>
+                    <span className="mt-0.5 block max-w-[220px] truncate text-[11px] font-normal text-muted-foreground">
+                      {p.contact_name || '—'}{p.contact_phone ? ` · ${p.contact_phone}` : ''}
+                      {p.country ? ` · ${p.country}` : ''}
+                      {p.currency ? ` · ${p.currency}` : ''}
+                    </span>
                   </td>
-                  <td className="px-3 py-2">{p.partner_type}</td>
-                  <td className="px-3 py-2">
-                    {p.contact_name}
-                    {p.contact_phone ? ` · ${p.contact_phone}` : ''}
-                  </td>
-                  <td className="px-3 py-2">{p.country || '—'}</td>
-                  <td className="px-3 py-2">{p.currency}</td>
+                  <td className="px-3 py-2 text-muted-foreground">—</td>
+                  <td className="px-3 py-2 text-muted-foreground">—</td>
+                  <td className="px-3 py-2 text-muted-foreground">—</td>
+                  <td className="px-3 py-2 text-muted-foreground">—</td>
+                  <td className="px-3 py-2 text-muted-foreground">—</td>
+                  <td className="px-3 py-2 text-muted-foreground">—</td>
+                  <td className="px-3 py-2 text-muted-foreground">—</td>
                   <td className="px-3 py-2 text-right">
-                    <Button size="sm" variant="outline" onClick={() => setEditing(p)}>
-                      编辑
-                    </Button>
+                    <div className="flex items-center justify-end gap-1.5">
+                      <Link to={`/erp/suppliers/${encodeURIComponent(p.id)}`}>
+                        <Button size="sm" variant="outline">档案</Button>
+                      </Link>
+                      <Button size="icon" variant="ghost" onClick={() => setEditing(p)} aria-label="编辑">
+                        <Pencil className="size-4" />
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -1334,6 +1380,29 @@ function ProductsTab({
 
   return (
     <div className="space-y-3">
+      {/* 品类标签（原型 productListPage；品类筛选沿用搜索，标签作占位提示） */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-border/70 pb-2.5">
+        <div className="inline-flex overflow-hidden rounded-lg border border-border">
+          {['全部品类', '法兰', '管件', '包装', '机加工件'].map((c) => (
+            <button
+              key={c}
+              type="button"
+              aria-pressed={c === '全部品类'}
+              onClick={() => { if (c !== '全部品类') toast.info('品类筛选标签为版式占位，请用搜索框输入品类'); }}
+              className={`px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                c === '全部品类'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-background text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {c}
+            </button>
+          ))}
+        </div>
+        <span className="ml-auto text-[11px] text-muted-foreground">
+          采购价取参考单价；外销报价 / MOQ / 交期 / 有效期 / 可用库存 / 价格数字段未接入，以 — 占位
+        </span>
+      </div>
       <div className="flex items-center gap-2">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
@@ -1344,6 +1413,13 @@ function ProductsTab({
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
+        <Button size="sm" variant="outline" onClick={() => toast.info('导出价格表：后端接口待开发')}>
+          <Download className="size-4 mr-1" />
+          导出价格表
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => toast.info('价格对比接口待开发')}>
+          价格对比
+        </Button>
         <Button
           size="sm"
           variant="outline"
@@ -1354,7 +1430,6 @@ function ProductsTab({
           {importing ? '导入中…' : '导入'}
         </Button>
         <Button size="sm" variant="outline" onClick={downloadTemplate}>
-          <Download className="size-4 mr-1" />
           导入模板
         </Button>
         <Button size="sm" onClick={() => setEditing({ ...EMPTY_PRODUCT })}>
@@ -1385,13 +1460,17 @@ function ProductsTab({
           <table className="w-full text-sm">
             <thead className="bg-muted/50 text-left text-muted-foreground">
               <tr>
+                {/* 原型 productListPage 11 列；无主供应商/外销报价/包装/MOQ/有效期/库存/价格数字段 → 占位 */}
+                <th className="px-3 py-2">产品</th>
                 <th className="px-3 py-2">SKU</th>
-                <th className="px-3 py-2">名称</th>
-                <th className="px-3 py-2">规格 / 材质</th>
-                <th className="px-3 py-2">单重(kg)</th>
-                <th className="px-3 py-2">HS编码</th>
-                <th className="px-3 py-2">单价</th>
-                <th className="px-3 py-2">归属</th>
+                <th className="px-3 py-2">主供应商</th>
+                <th className="px-3 py-2">采购价</th>
+                <th className="px-3 py-2">外销报价</th>
+                <th className="px-3 py-2">包装 / 尺寸</th>
+                <th className="px-3 py-2">MOQ / 交期</th>
+                <th className="px-3 py-2">价格有效期</th>
+                <th className="px-3 py-2">可用库存</th>
+                <th className="px-3 py-2">价格数</th>
                 <th className="px-3 py-2 text-right">操作</th>
               </tr>
             </thead>
@@ -1400,23 +1479,23 @@ function ProductsTab({
                 const canEdit = isAdmin || p.owner_user_id === userId;
                 return (
                   <tr key={p.id} className="hover:bg-muted/30">
+                    {/* 1 产品：规格/材质/单重/HS/归属收进副行，不裁信息 */}
+                    <td className="px-3 py-2">
+                      <span className="font-medium text-foreground">{p.name}</span>
+                      <span className="mt-0.5 block max-w-[220px] truncate text-[11px] text-muted-foreground">
+                        {productSpecText(p) || '—'}{p.net_weight_kg != null ? ` · 单重 ${p.net_weight_kg}kg` : ''}{p.hs_code ? ` · HS ${p.hs_code}` : ''}
+                      </span>
+                      <span className="mt-0.5 block"><PoolBadge pool={p.pool} /></span>
+                    </td>
                     <td className="px-3 py-2 font-mono text-xs">{p.sku}</td>
-                    <td className="px-3 py-2 font-medium text-foreground">
-                      {p.name}
-                    </td>
-                    <td className="px-3 py-2 text-muted-foreground">
-                      {productSpecText(p)}
-                    </td>
-                    <td className="px-3 py-2 tabular-nums">
-                      {p.net_weight_kg != null ? p.net_weight_kg : '—'}
-                    </td>
-                    <td className="px-3 py-2">{p.hs_code || '—'}</td>
-                    <td className="px-3 py-2">
-                      {fmtMoney(p.unit_price, p.currency)}
-                    </td>
-                    <td className="px-3 py-2">
-                      <PoolBadge pool={p.pool} />
-                    </td>
+                    <td className="px-3 py-2 text-muted-foreground">—</td>
+                    <td className="px-3 py-2">{fmtMoney(p.unit_price, p.currency)}</td>
+                    <td className="px-3 py-2 text-muted-foreground">—</td>
+                    <td className="px-3 py-2 text-muted-foreground">—</td>
+                    <td className="px-3 py-2 text-muted-foreground">—</td>
+                    <td className="px-3 py-2 text-muted-foreground">—</td>
+                    <td className="px-3 py-2 text-muted-foreground">—</td>
+                    <td className="px-3 py-2 text-muted-foreground">—</td>
                     <td className="px-3 py-2">
                       <div className="flex items-center justify-end gap-1.5">
                         <PoolActions
@@ -5212,6 +5291,30 @@ function StockTab({ userId, isAdmin }: { userId: string; isAdmin: boolean }) {
 
   return (
     <div className="space-y-3">
+      {/* 仓库标签 + 低库存勾选（原型 stockPage；StockLevel 无 warehouse/batch 等字段 → 占位不筛） */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-border/70 pb-2.5">
+        <div className="inline-flex overflow-hidden rounded-lg border border-border">
+          {['全部仓库', '主仓库', '在途'].map((w) => (
+            <button
+              key={w}
+              type="button"
+              aria-pressed={w === '全部仓库'}
+              onClick={() => { if (w !== '全部仓库') toast.info('仓库字段未接入，暂无法按仓库筛选'); }}
+              className={`px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                w === '全部仓库'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-background text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {w}
+            </button>
+          ))}
+        </div>
+        <label className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+          <input type="checkbox" disabled onChange={() => {}} /> 只看低于安全库存
+        </label>
+        <span className="ml-auto text-[11px] text-muted-foreground">仓库/库龄数据未接入</span>
+      </div>
       <div className="flex items-center gap-2">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
@@ -5222,6 +5325,10 @@ function StockTab({ userId, isAdmin }: { userId: string; isAdmin: boolean }) {
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
+        <Button size="sm" variant="outline" onClick={() => toast.info('库存导出：后端接口待开发')}>
+          <Download className="size-4 mr-1" />
+          导出
+        </Button>
         <Button size="sm" onClick={() => setEditing(EMPTY_MOVE())}>
           <Plus className="size-4 mr-1" />
           出入库 / 盘点
@@ -5232,28 +5339,37 @@ function StockTab({ userId, isAdmin }: { userId: string; isAdmin: boolean }) {
         <table className="w-full text-sm">
           <thead className="bg-muted/50 text-left text-muted-foreground">
             <tr>
-              <th className="px-3 py-2">SKU</th>
-              <th className="px-3 py-2">品名</th>
-              <th className="px-3 py-2">单位</th>
-              <th className="px-3 py-2 text-right">库存余额</th>
-              <th className="px-3 py-2 text-right">快捷操作</th>
+              {/* 原型 stockPage 批次明细 10 列；模型无仓库/批次/分配/安全/库龄字段 → 占位，不裁列 */}
+              <th className="px-3 py-2">产品</th>
+              <th className="px-3 py-2">仓库</th>
+              <th className="px-3 py-2">批次</th>
+              <th className="px-3 py-2 text-right">在库</th>
+              <th className="px-3 py-2 text-right">已分配</th>
+              <th className="px-3 py-2 text-right">可用</th>
+              <th className="px-3 py-2 text-right">安全库存</th>
+              <th className="px-3 py-2">库龄</th>
+              <th className="px-3 py-2">状态</th>
+              <th className="px-3 py-2 text-right">操作</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {levels.map((l) => (
               <tr key={l.product_id} className="hover:bg-muted/30">
-                <td className="px-3 py-2 font-mono text-xs">{l.sku}</td>
-                <td className="px-3 py-2 font-medium text-foreground">
-                  {l.product_name}
+                <td className="px-3 py-2">
+                  <span className="font-medium text-foreground">{l.product_name}</span>
+                  <span className="mt-0.5 block font-mono text-[11px] text-muted-foreground">
+                    {l.sku} · {l.unit}
+                  </span>
                 </td>
-                <td className="px-3 py-2">{l.unit}</td>
-                <td
-                  className={`px-3 py-2 text-right font-medium ${
-                    l.stock_qty < 0 ? 'text-destructive' : ''
-                  }`}
-                >
-                  {l.stock_qty}
-                </td>
+                <td className="px-3 py-2 text-muted-foreground">—</td>
+                <td className="px-3 py-2 text-muted-foreground">—</td>
+                <td className="px-3 py-2 text-right font-medium">{l.stock_qty}</td>
+                <td className="px-3 py-2 text-right text-muted-foreground">—</td>
+                {/* 原型可用=在库-已分配；无已分配字段，不拿在库冒充可用 → 占位 */}
+                <td className="px-3 py-2 text-right text-muted-foreground">—</td>
+                <td className="px-3 py-2 text-right text-muted-foreground">—</td>
+                <td className="px-3 py-2 text-muted-foreground">—</td>
+                <td className="px-3 py-2 text-muted-foreground">—</td>
                 <td className="px-3 py-2">
                   <div className="flex items-center justify-end gap-1.5">
                     {(['入库', '出库'] as const).map((t) => (
@@ -5279,7 +5395,7 @@ function StockTab({ userId, isAdmin }: { userId: string; isAdmin: boolean }) {
             {levels.length === 0 && (
               <tr>
                 <td
-                  colSpan={5}
+                  colSpan={10}
                   className="px-3 py-6 text-center text-muted-foreground"
                 >
                   暂无产品，请先在「产品」页创建
@@ -7513,6 +7629,31 @@ function ManufacturingTab() {
         </div>
       )}
 
+      {/* 阶段标签 + 工单列表/排产视图切换（原型 manufacturingPage；按交期排序说明保留） */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-border/70 pb-2.5">
+        <div className="inline-flex overflow-hidden rounded-lg border border-border">
+          {['全部工单', '待开工', '生产中', '待质检', '已完工'].map((s) => (
+            <button
+              key={s}
+              type="button"
+              aria-pressed={s === '全部工单'}
+              onClick={() => { if (s !== '全部工单') toast.info('工单阶段字段未接入，暂无法按阶段筛选'); }}
+              className={`px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                s === '全部工单'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-background text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+        <div className="inline-flex overflow-hidden rounded-lg border border-border">
+          <button type="button" aria-pressed className="bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground">工单列表</button>
+          <button type="button" onClick={() => toast.info('排产视图接口待开发')} className="bg-background px-2.5 py-1 text-[11px] font-medium text-muted-foreground hover:text-foreground">排产视图</button>
+        </div>
+        <span className="ml-auto text-[11px] text-muted-foreground">按交期排序</span>
+      </div>
       <div className="flex items-center gap-2">
         <div className="relative max-w-sm flex-1">
           <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
@@ -7523,7 +7664,15 @@ function ManufacturingTab() {
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
-        <Button size="sm" variant="outline" onClick={() => void load()}>
+        <Button size="sm" variant="outline" onClick={() => toast.info('导出计划：后端接口待开发')}>
+          <Download className="mr-1 size-4" />
+          导出计划
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => toast.info('新建工单接口待开发')}>
+          <Plus className="mr-1 size-4" />
+          新建工单
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => void load()}>
           <RefreshCw className="mr-1 size-4" />
           刷新
         </Button>
@@ -7539,26 +7688,30 @@ function ManufacturingTab() {
         <table className="w-full text-sm">
           <thead className="bg-muted/50 text-left text-muted-foreground">
             <tr>
-              <th className="px-3 py-2">排产单号</th>
+              {/* 原型 manufacturingPage 10 列；无物料/负责人字段 → 占位，进度/关联订单算真值 */}
+              <th className="px-3 py-2">工单</th>
               <th className="px-3 py-2">产品</th>
               <th className="px-3 py-2 text-right">数量</th>
-              <th className="px-3 py-2 text-right">已完工</th>
+              <th className="px-3 py-2">关联订单</th>
+              <th className="px-3 py-2">物料</th>
+              <th className="px-3 py-2">进度</th>
               <th className="px-3 py-2">交期</th>
-              <th className="px-3 py-2">来源单</th>
+              <th className="px-3 py-2">负责人</th>
               <th className="px-3 py-2">状态</th>
+              <th className="px-3 py-2 text-right">操作</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {loading && rows.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-3 py-8 text-center text-muted-foreground">
+                <td colSpan={10} className="px-3 py-8 text-center text-muted-foreground">
                   加载中…
                 </td>
               </tr>
             )}
             {!loading && rows.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-3 py-8 text-center text-muted-foreground">
+                <td colSpan={10} className="px-3 py-8 text-center text-muted-foreground">
                   暂无排产单
                 </td>
               </tr>
@@ -7586,13 +7739,33 @@ function ManufacturingTab() {
                 <td className="px-3 py-2 text-right tabular-nums">
                   {r.qty} {r.uom}
                 </td>
-                <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
-                  {r.qty_produced}
-                </td>
-                <td className="px-3 py-2 tabular-nums">{r.date_deadline || '—'}</td>
+                {/* 4 关联订单（origin 真值） */}
                 <td className="max-w-[180px] truncate px-3 py-2 text-xs text-muted-foreground">
                   {r.origin || '—'}
                 </td>
+                {/* 5 物料：模型无字段 → 占位 */}
+                <td className="px-3 py-2 text-muted-foreground">—</td>
+                {/* 6 进度：qty_produced/qty 算真值 */}
+                <td className="px-3 py-2">
+                  {r.qty > 0 ? (
+                    <div className="flex items-center gap-2">
+                      <div className="h-1.5 w-16 overflow-hidden rounded-full bg-muted">
+                        <div
+                          className={r.qty_produced / r.qty >= 0.9 ? 'h-full bg-success' : 'h-full bg-bronze-400'}
+                          style={{ width: `${Math.min(100, Math.round((r.qty_produced / r.qty) * 100))}%` }}
+                        />
+                      </div>
+                      <span className="text-[11px] tabular-nums text-muted-foreground">
+                        {Math.round((r.qty_produced / r.qty) * 100)}%
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </td>
+                <td className="px-3 py-2 tabular-nums">{r.date_deadline || '—'}</td>
+                {/* 8 负责人：模型无字段 → 占位 */}
+                <td className="px-3 py-2 text-muted-foreground">—</td>
                 <td className="px-3 py-2">
                   <span
                     className={`inline-flex items-center rounded px-1.5 py-0.5 text-[11px] ${mfgBadgeClass(
@@ -7601,6 +7774,12 @@ function ManufacturingTab() {
                   >
                     {r.state_label}
                   </span>
+                </td>
+                {/* 10 操作：详情（整行点击已能开 drawer，这里补显式入口对齐原型） */}
+                <td className="px-3 py-2 text-right">
+                  <Button size="sm" variant="outline" onClick={(e) => { e.stopPropagation(); void openDetail(r); }}>
+                    详情
+                  </Button>
                 </td>
               </tr>
             ))}
@@ -7760,14 +7939,14 @@ function PickingsTab() {
           <tbody className="divide-y divide-border">
             {loading && rows.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-3 py-8 text-center text-muted-foreground">
+                <td colSpan={10} className="px-3 py-8 text-center text-muted-foreground">
                   加载中…
                 </td>
               </tr>
             )}
             {!loading && rows.length === 0 && (
               <tr>
-                <td colSpan={7} className="px-3 py-8 text-center text-muted-foreground">
+                <td colSpan={10} className="px-3 py-8 text-center text-muted-foreground">
                   暂无单据
                 </td>
               </tr>
