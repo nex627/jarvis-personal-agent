@@ -273,6 +273,13 @@ const SalesOrderDetailPage = lazy(() =>
     default: m.default,
   })),
 );
+// 【docs/145 §2.1】询盘 / 报价详情整页（原型 inquiryDetailPage / quoteDetailPage）
+const InquiryDetailPage = lazy(() =>
+  import('./pages/InquiryDetailPage').then((m) => ({ default: m.default })),
+);
+const QuotationDetailPage = lazy(() =>
+  import('./pages/QuotationDetailPage').then((m) => ({ default: m.default })),
+);
 const DevicesPage = lazy(() =>
   import('./pages/DevicesPage').then((m) => ({ default: m.DevicesPage })),
 );
@@ -884,6 +891,24 @@ const appRoutes = createRoutesFromElements(
           }
         />
       ))}
+      {/* 【docs/145 §2.1】询盘 / 报价详情整页。数据走订单中心同一条管线
+          （trade-order-demo.ts 的 loadTradeBoardFromApi 同时填充询盘与报价）。 */}
+      <Route
+        path="/orders/inquiries/:id"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <InquiryDetailPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/orders/quotes/:id"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <QuotationDetailPage />
+          </Suspense>
+        }
+      />
       {/* 【docs/142 P1】销售订单详情整页（原型 orderDetailPage）。数据走订单中心
           同一条管线（trade-order-demo.ts），不另起第二套订单读取。 */}
       <Route

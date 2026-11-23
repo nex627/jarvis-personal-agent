@@ -1797,9 +1797,16 @@ export function OrderCenterPage() {
                       </td>
                       <td className="px-4 py-3 text-[#8f8373]">—</td>
                       <td
-                        className="px-4 py-3 text-right"
+                        className="whitespace-nowrap px-4 py-3 text-right"
                         onClick={(e) => e.stopPropagation()}
                       >
+                        <button
+                          type="button"
+                          className="mr-2 text-[10px] font-medium text-primary hover:underline"
+                          onClick={() => navigate(`/orders/inquiries/${item.id}`)}
+                        >
+                          详情
+                        </button>
                         {item.voided ? (
                           <button
                             type="button"
@@ -1953,9 +1960,16 @@ export function OrderCenterPage() {
                         <StatusBadge status={item.status} />
                       </td>
                       <td
-                        className="px-4 py-3 text-right"
+                        className="whitespace-nowrap px-4 py-3 text-right"
                         onClick={(e) => e.stopPropagation()}
                       >
+                        <button
+                          type="button"
+                          className="mr-2 text-[10px] font-medium text-primary hover:underline"
+                          onClick={() => navigate(`/orders/quotes/${item.id}`)}
+                        >
+                          详情
+                        </button>
                         {item.voided ? (
                           <button
                             type="button"
