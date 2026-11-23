@@ -263,6 +263,16 @@ const Supplier360Page = lazy(() =>
     default: m.Supplier360Page,
   })),
 );
+const PurchaseOrderDetailPage = lazy(() =>
+  import('./components/erp/PurchaseOrderDetailPage').then((m) => ({
+    default: m.default,
+  })),
+);
+const SalesOrderDetailPage = lazy(() =>
+  import('./pages/SalesOrderDetailPage').then((m) => ({
+    default: m.default,
+  })),
+);
 const DevicesPage = lazy(() =>
   import('./pages/DevicesPage').then((m) => ({ default: m.DevicesPage })),
 );
@@ -874,6 +884,16 @@ const appRoutes = createRoutesFromElements(
           }
         />
       ))}
+      {/* 【docs/142 P1】销售订单详情整页（原型 orderDetailPage）。数据走订单中心
+          同一条管线（trade-order-demo.ts），不另起第二套订单读取。 */}
+      <Route
+        path="/orders/sales/:id"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <SalesOrderDetailPage />
+          </Suspense>
+        }
+      />
       <Route
         path="/documents"
         element={
@@ -942,6 +962,17 @@ const appRoutes = createRoutesFromElements(
         element={
           <Suspense fallback={<ShellFallback />}>
             <Supplier360Page />
+          </Suspense>
+        }
+      />
+      {/* 【docs/142 P1】采购单详情整页（原型 purchaseDetailPage）：
+          独立组件而不是塞进 ErpPage 的 Tabs —— 详情页没有板块页签，
+          和供应商 360 同一模式。列表入口在 PurchaseOrdersTab 的单号列。 */}
+      <Route
+        path="/erp/purchases/:id"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <PurchaseOrderDetailPage />
           </Suspense>
         }
       />

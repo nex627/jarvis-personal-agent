@@ -1380,7 +1380,16 @@ export function OrderCenterPage() {
                       onClick={() => openOrderDetail(order)}
                       className="cursor-pointer text-xs hover:bg-[#fcfaf6]"
                     >
-                      <td className="px-4 py-3 font-semibold">{order.code}</td>
+                      <td className="px-4 py-3 font-semibold">
+                        {/* 【docs/142 P1】单号进详情整页；行其余位置仍开抽屉（与客户列表同口径） */}
+                        <Link
+                          to={`/orders/sales/${encodeURIComponent(order.id)}`}
+                          className="hover:underline"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {order.code}
+                        </Link>
+                      </td>
                       <td className="px-3 py-3">
                         <strong className="block font-semibold">
                           {order.customer}

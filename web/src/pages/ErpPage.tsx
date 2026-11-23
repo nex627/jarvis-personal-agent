@@ -4078,7 +4078,12 @@ function ProcurementPlanView({
                   return (
                     <tr key={r.key} className="hover:bg-muted/20">
                       <td className="px-4 py-2">
-                        <div className="font-mono text-xs text-foreground">{r.poNo}</div>
+                        <Link
+                          to={`/erp/purchases/${encodeURIComponent(r.poId)}`}
+                          className="font-mono text-xs text-primary hover:underline"
+                        >
+                          {r.poNo}
+                        </Link>
                         <div className="text-[11px] text-muted-foreground">
                           {PO_STATUS_LABEL[r.poStatus] || r.poStatus} · {r.supplier}
                         </div>
@@ -4706,7 +4711,12 @@ function PurchaseOrdersTab({
                 return (
                   <tr key={po.id} className="hover:bg-muted/30">
                     <td className="px-3 py-2 font-mono text-xs">
-                      {po.order_no}
+                      <Link
+                        to={`/erp/purchases/${encodeURIComponent(po.id)}`}
+                        className="text-primary hover:underline"
+                      >
+                        {po.order_no}
+                      </Link>
                     </td>
                     <td className="px-3 py-2 font-medium text-foreground">
                       {po.partner_name}
