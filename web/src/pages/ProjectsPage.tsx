@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
@@ -53,6 +53,30 @@ const STATUS_BADGE: Record<string, string> = {
   已暂停: 'bg-muted text-muted-foreground',
 };
 
+/**
+ * 原型 bizProjectListPage 的阶段标签（全部项目/启动/计划中/实施中/验收中/已完成）。
+ * 我们 PROJECT_STAGES 的措辞与原型不同，这里做映射；「已完成」同时兼容 status=已交付。
+ */
+const PROJECT_STAGE_FILTERS: ReadonlyArray<readonly [string, string]> = [
+  ['all', '全部项目'],
+  ['启动准备', '启动'],
+  ['方案确认', '计划中'],
+  ['实施交付', '实施中'],
+  ['验收上线', '验收中'],
+  ['已上线', '已完成'],
+];
+const stageFilterCount = (projects: BizProject[], key: string) =>
+  key === 'all'
+    ? projects.length
+    : key === '已上线'
+      ? projects.filter((p) => p.stage === key || p.status === '已交付').length
+      : projects.filter((p) => p.stage === key).length;
+const stageFilterHit = (p: BizProject, key: string) =>
+  key === 'all' ||
+  (key === '已上线'
+    ? p.stage === key || p.status === '已交付'
+    : p.stage === key);
+
 interface ProjectForm {
   name: string;
   customer_id: string;
@@ -102,6 +126,7 @@ export function ProjectsPage() {
   const { uiStyle } = useUiStyle();
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [expandedProjectId, setExpandedProjectId] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<BizProject | null>(null);
   const [form, setForm] = useState<ProjectForm>(EMPTY_FORM);
@@ -122,7 +147,7 @@ export function ProjectsPage() {
 
   const filtered = useMemo(() => {
     return projects.filter((p) => {
-      if (statusFilter !== 'all' && p.status !== statusFilter) return false;
+      if (!stageFilterHit(p, statusFilter)) return false;
       if (!query.trim()) return true;
       const q = query.trim().toLowerCase();
       return (
@@ -245,27 +270,24 @@ export function ProjectsPage() {
                 className="h-9 pl-8"
               />
             </div>
-            {/* 原型 bizProjectListPage 用状态标签筛选（不用下拉，docs/145 §2.0 #7） */}
+            {/* 原型 bizProjectListPage 的阶段标签：全部项目/启动/计划中/实施中/验收中/已完成（docs/145 §2.0 #7） */}
             <div className="inline-flex flex-wrap overflow-hidden rounded-lg border border-border">
-              {['all', ...PROJECT_STATUSES].map((s) => {
-                const n = s === 'all' ? projects.length : projects.filter((p) => p.status === s).length;
-                return (
-                  <button
-                    key={s}
-                    type="button"
-                    aria-pressed={statusFilter === s}
-                    onClick={() => setStatusFilter(s)}
-                    className={`px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
-                      statusFilter === s
-                        ? 'bg-primary text-primary-foreground'
-                        : 'bg-background text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    {s === 'all' ? '全部' : s}
-                    <span className="ml-1 opacity-60">{n}</span>
-                  </button>
-                );
-              })}
+              {PROJECT_STAGE_FILTERS.map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={statusFilter === key}
+                  onClick={() => setStatusFilter(key)}
+                  className={`px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
+                    statusFilter === key
+                      ? 'bg-primary text-primary-foreground'
+                      : 'bg-background text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {label}
+                  <span className="ml-1 opacity-60">{stageFilterCount(projects, key)}</span>
+                </button>
+              ))}
             </div>
             <Button size="sm" onClick={openCreate}>
               <Plus className="size-4" />
@@ -323,13 +345,83 @@ export function ProjectsPage() {
               </div>
             )
           )}
+          {/* 原型 bizProjectListPage 9 列表格；原卡片信息不裁，收进「工作台」展开行 */}
+          <div className="overflow-x-auto rounded-lg border border-border">
+            <table className="w-full text-sm">
+              <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
+                <tr>
+                  <th className="px-3 py-2 font-medium">项目</th>
+                  <th className="px-3 py-2 font-medium">客户 / 订单</th>
+                  <th className="px-3 py-2 font-medium">阶段</th>
+                  <th className="px-3 py-2 font-medium">健康度</th>
+                  <th className="px-3 py-2 font-medium">进度</th>
+                  <th className="px-3 py-2 font-medium">计划结束</th>
+                  <th className="px-3 py-2 font-medium">负责人</th>
+                  <th className="px-3 py-2 font-medium">验收</th>
+                  <th className="px-3 py-2 text-right font-medium">操作</th>
+                </tr>
+              </thead>
+              <tbody>
           {filtered.map((p) => {
             const linked = linkedProposals(p.id);
+            // 进度用真实待办统计算（done/total）；健康度原型有、我们无字段 → 占位
+            const todoTotal = p.todo_total || 0;
+            const progress = todoTotal > 0
+              ? Math.round(((todoTotal - (p.todo_open || 0)) / todoTotal) * 100)
+              : null;
+            const expanded = expandedProjectId === p.id;
             return (
-              <div
-                key={p.id}
-                className="rounded-xl border border-border bg-card p-4 transition-shadow hover:shadow-sm"
-              >
+              <Fragment key={p.id}>
+                <tr className="hover:bg-muted/30">
+                  <td className="px-3 py-2 font-medium text-foreground">
+                    {p.name}
+                    <div className="mt-0.5 font-mono text-[11px] font-normal text-muted-foreground">
+                      {p.id}
+                    </div>
+                  </td>
+                  <td className="px-3 py-2">
+                    {p.customer_name || '—'}
+                    <div className="mt-0.5 text-[11px] text-muted-foreground">订单号 —</div>
+                  </td>
+                  <td className="px-3 py-2">
+                    <Badge variant="outline" className="whitespace-nowrap">{p.stage}</Badge>
+                  </td>
+                  <td className="px-3 py-2 text-muted-foreground">—</td>
+                  <td className="px-3 py-2">
+                    {progress == null ? (
+                      <span className="text-muted-foreground">—</span>
+                    ) : (
+                      <div className="flex items-center gap-1.5">
+                        <div className="h-1.5 w-16 overflow-hidden rounded-full bg-muted">
+                          <div className="h-full rounded-full bg-primary" style={{ width: `${progress}%` }} />
+                        </div>
+                        <span className="text-[11px] tabular-nums">{progress}%</span>
+                      </div>
+                    )}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2 tabular-nums">
+                    {p.plan_end ? p.plan_end.slice(0, 10) : '—'}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2">{p.owner_person || '—'}</td>
+                  <td className="max-w-[180px] truncate px-3 py-2 text-xs text-muted-foreground" title={p.acceptance_milestones || ''}>
+                    {p.acceptance_milestones || '—'}
+                  </td>
+                  <td className="px-3 py-2 text-right">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      aria-expanded={expanded}
+                      onClick={() => setExpandedProjectId(expanded ? null : p.id)}
+                    >
+                      工作台
+                      {expanded ? <ChevronUp className="ml-1 size-3.5" /> : <ChevronDown className="ml-1 size-3.5" />}
+                    </Button>
+                  </td>
+                </tr>
+                {expanded && (
+                <tr>
+                  <td colSpan={9} className="bg-muted/20 p-3">
+                    <div className="rounded-xl border border-border bg-card p-4">
                 <div className="flex flex-wrap items-start gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -517,9 +609,16 @@ export function ProjectsPage() {
                     )}
                   </div>
                 </div>
-              </div>
+                    </div>
+                  </td>
+                </tr>
+                )}
+              </Fragment>
             );
           })}
+              </tbody>
+            </table>
+          </div>
         </div>
       </PageShell>
 

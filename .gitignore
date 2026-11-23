@@ -54,3 +54,6 @@ web/.dist-*/
 
 # TypeScript 增量构建缓存（非源码，docs/131 版本治理）
 web/.tsbuildinfo
+
+# 本地干净构建目录（绕过 prepareOutDir 偶发失败，非产物交付）
+web/dist-fresh/

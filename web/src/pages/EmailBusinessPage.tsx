@@ -88,6 +88,20 @@ const EMPTY_ACCOUNTS: MailAccountCard[] = [];
 const EMPTY_ALERTS: MailAlertItem[] = [];
 const EMPTY_CAMPAIGNS: MailCampaignCard[] = [];
 
+/**
+ * 原型 emailCampaignsPage 的活动状态标签：全部/待审批/已排期/发送中/已发送/草稿/已暂停。
+ * 键用后端 mail_campaigns.status；canceled 不进任何桶（与订单「已取消」口径一致）。
+ */
+const CAMPAIGN_STATUS_FILTERS: ReadonlyArray<readonly [string, string]> = [
+  ['all', '全部'],
+  ['pending_approval', '待审批'],
+  ['approved', '已排期'],
+  ['queued', '发送中'],
+  ['completed', '已发送'],
+  ['draft', '草稿'],
+  ['paused', '已暂停'],
+];
+
 const STATUS_STYLE: Record<DeliveryStatus, string> = {
   已发送: 'bg-sky-50 text-sky-700 ring-sky-200',
   已打开: 'bg-indigo-50 text-indigo-700 ring-indigo-200',
@@ -213,6 +227,8 @@ export function EmailBusinessPage() {
   const { uiStyle } = useUiStyle();
   // 五个业务区：总览 / 营销活动 / 客户回复 / 发送设置 / 使用指南
   const [section, setSection] = useState('mail-overview');
+  /** 原型 emailCampaignsPage 的活动状态标签（默认全部） */
+  const [campaignFilter, setCampaignFilter] = useState('all');
   const navigate = useNavigate();
   const meId = useAuthStore((s) => s.user?.id ?? '');
   const isAdmin = useAuthStore((s) => s.user?.role === 'admin');
@@ -1074,6 +1090,135 @@ export function EmailBusinessPage() {
               </strong>
             </div>
           ))}
+        </section>
+
+        {/* 原型 emailCampaignsPage：活动 8 列表格是主位；下方原「外发记录 + 活动卡片」整块保留，能力不裁 */}
+        <section data-mail-campaign-table hidden={uiStyle === 'neo' && section !== 'mail-campaigns'} className="overflow-hidden rounded-2xl border border-[#e4dacc] bg-white">
+          <div className="flex flex-col gap-3 border-b border-[#ece4d8] p-4 sm:flex-row sm:items-center">
+            <div className="mr-auto">
+              <h2 className="text-sm font-bold">邮件活动</h2>
+              <p className="mt-1 text-[10px] text-[#8f8373]">
+                原型 emailCampaignsPage：按状态跟踪活动；打开率来自真实追踪像素，未配置追踪时如实显示 —
+              </p>
+            </div>
+            <div className="inline-flex flex-wrap overflow-hidden rounded-lg border border-[#ded3c3]">
+              {CAMPAIGN_STATUS_FILTERS.map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={campaignFilter === key}
+                  onClick={() => setCampaignFilter(key)}
+                  className={`px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
+                    campaignFilter === key
+                      ? 'bg-[#93622d] text-white'
+                      : 'bg-white text-[#8f8373] hover:text-[#3d352a]'
+                  }`}
+                >
+                  {label}
+                  <span className="ml-1 opacity-60">
+                    {key === 'all' ? campaigns.length : campaigns.filter((c) => c.status === key).length}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[940px] text-left text-xs">
+              <thead className="bg-[#faf8f4] text-[10px] text-[#8f8373]">
+                <tr>
+                  <th className="px-4 py-3 font-medium">活动</th>
+                  <th className="px-3 py-3 font-medium">分组 / 收件人</th>
+                  <th className="px-3 py-3 font-medium">状态</th>
+                  <th className="px-3 py-3 font-medium">发送时间</th>
+                  <th className="px-3 py-3 font-medium">打开率</th>
+                  <th className="px-3 py-3 font-medium">回复率</th>
+                  <th className="px-3 py-3 font-medium">负责人</th>
+                  <th className="px-4 py-3 text-right font-medium">操作</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#f0e9df]">
+                {campaigns.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-10 text-center text-[11px] leading-6 text-[#a99b89]">
+                      还没有邮件活动。新建活动 → 审批 → 系统按限速发送，发送结果与回复可在本页跟踪。
+                    </td>
+                  </tr>
+                ) : null}
+                {campaigns
+                  .filter((c) => campaignFilter === 'all' || c.status === campaignFilter)
+                  .map((campaign) => {
+                    const openRate =
+                      hasData && MAIL_KPIS.trackingEnabled && campaign.sent > 0
+                        ? `${((campaign.opened / campaign.sent) * 100).toFixed(1)}%`
+                        : '—';
+                    return (
+                      <tr key={campaign.id} className="hover:bg-[#fcfaf6]">
+                        <td className="px-4 py-3">
+                          <strong className="block font-semibold">{campaign.name}</strong>
+                          <span className="mt-0.5 block font-mono text-[10px] text-[#958979]">{campaign.id}</span>
+                        </td>
+                        <td className="max-w-52 px-3 py-3">
+                          <span className="block truncate">{campaign.rule}</span>
+                          <span className="mt-0.5 block text-[10px] text-[#958979]">
+                            {campaign.recipientTotal} 位收件人
+                          </span>
+                        </td>
+                        <td className="px-3 py-3">
+                          <span className={`inline-flex rounded-full px-2 py-1 text-[10px] font-semibold ${CAMPAIGN_STATUS_STYLE[campaign.status] ?? 'bg-slate-100 text-slate-600'}`}>
+                            {campaign.statusLabel}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3">
+                          <span className="block">{campaign.nextRun}</span>
+                          <span className="mt-0.5 block text-[10px] text-[#958979]">{campaign.schedule}</span>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 tabular-nums">{openRate}</td>
+                        <td className="whitespace-nowrap px-3 py-3 tabular-nums">{campaign.replyRate || '—'}</td>
+                        <td className="whitespace-nowrap px-3 py-3">{campaign.createdBy || '—'}</td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">
+                            {campaign.status === 'draft' && (
+                              <Button size="sm" className="h-7 bg-[#93622d] px-2 text-[10px] hover:bg-[#7b4f24]"
+                                disabled={campaignActionId === campaign.id}
+                                onClick={() => void runCampaignAction(campaign, 'submit')}>
+                                提交审批
+                              </Button>
+                            )}
+                            {campaign.status === 'pending_approval' && isAdmin && campaign.createdBy !== meId && (
+                              <Button size="sm" className="h-7 bg-[#93622d] px-2 text-[10px] hover:bg-[#7b4f24]"
+                                disabled={campaignActionId === campaign.id}
+                                onClick={() => void runCampaignAction(campaign, 'approve')}>
+                                审批
+                              </Button>
+                            )}
+                            {campaign.status === 'queued' && (
+                              <Button size="sm" variant="outline" className="h-7 border-[#d9ccba] bg-white px-2 text-[10px]"
+                                disabled={campaignActionId === campaign.id}
+                                onClick={() => void runCampaignAction(campaign, 'pause')}>
+                                暂停
+                              </Button>
+                            )}
+                            {campaign.status === 'paused' && (
+                              <Button size="sm" variant="outline" className="h-7 border-[#d9ccba] bg-white px-2 text-[10px]"
+                                disabled={campaignActionId === campaign.id}
+                                onClick={() => void runCampaignAction(campaign, 'resume')}>
+                                恢复
+                              </Button>
+                            )}
+                            {campaign.status === 'completed' && (
+                              <span className="text-[10px] text-[#958979]">已完成</span>
+                            )}
+                            {campaign.status === 'canceled' && (
+                              <span className="text-[10px] text-[#958979]">已取消</span>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          </div>
         </section>
 
         <section id="mail-campaigns" hidden={uiStyle === 'neo' && section !== 'mail-campaigns'} className="grid gap-4 xl:grid-cols-[1.45fr_.75fr]">
