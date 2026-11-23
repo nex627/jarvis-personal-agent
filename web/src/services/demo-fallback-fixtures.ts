@@ -794,6 +794,206 @@ const SITE_PAGES: Row[] = [
   },
 ];
 
+/* ───────────────────── 独立站：档案 / KPI / 关键词 ───────────────────── */
+
+const SITE_PROFILE = {
+  id: 'demo-site',
+  domain: 'www.sanshi-pipe.com',
+  brand_name: 'SANSHI PIPE',
+  platform: 'WordPress',
+  primary_market: '中东 / 东南亚',
+  languages: '["en","ru"]',
+  launch_status: 'live',
+  sitemap_url: 'https://www.sanshi-pipe.com/sitemap.xml',
+  gsc_status: 'connected',
+  ga4_status: 'connected',
+  notes: '主推大口径法兰与对焊管件，询盘主要来自阿联酋与越南。',
+  updated_at: '2026-11-22 09:00:00',
+};
+
+const SITE_KEYWORDS: Row[] = [
+  {
+    id: 'KW-2026-001',
+    keyword: 'astm a234 wpb elbow',
+    engine: 'seo',
+    language: 'en',
+    target_market: 'US',
+    intent: 'commercial',
+    cluster: '弯头 elbow',
+    monthly_volume: 1900,
+    difficulty: 38,
+    priority: 1,
+    priority_value: 1,
+    current_rank: 8,
+    ranking_url: 'https://www.sanshi-pipe.com/blog/astm-a234-wpb-elbow/',
+    clicks_28d: 128,
+    impressions_28d: 7420,
+    ctr: 1.72,
+    coverage: 'live',
+    source: 'GSC 导入',
+    last_checked_at: '2026-11-22 06:00:00',
+  },
+  {
+    id: 'KW-2026-002',
+    keyword: 'dn600 flange dimensions',
+    engine: 'seo',
+    language: 'en',
+    target_market: 'AE',
+    intent: 'informational',
+    cluster: '法兰 flange',
+    monthly_volume: 720,
+    difficulty: 22,
+    priority: 1,
+    priority_value: 1,
+    current_rank: 14,
+    ranking_url: null,
+    clicks_28d: 34,
+    impressions_28d: 2860,
+    ctr: 1.19,
+    coverage: 'planned',
+    source: '手动添加',
+    last_checked_at: '2026-11-21 06:00:00',
+  },
+  {
+    id: 'KW-2026-003',
+    keyword: 'en 10204 3.1 certificate',
+    engine: 'seo',
+    language: 'en',
+    target_market: 'DE',
+    intent: 'informational',
+    cluster: '认证 certificate',
+    monthly_volume: 590,
+    difficulty: 31,
+    priority: 2,
+    priority_value: 2,
+    current_rank: 21,
+    ranking_url: null,
+    clicks_28d: 8,
+    impressions_28d: 640,
+    ctr: 1.25,
+    coverage: 'planned',
+    source: '手动添加',
+    last_checked_at: '2026-11-20 06:00:00',
+  },
+  {
+    id: 'KW-2026-004',
+    keyword: 'carbon steel pipe fittings manufacturer',
+    engine: 'seo',
+    language: 'en',
+    target_market: 'US',
+    intent: 'commercial',
+    cluster: '厂家 manufacturer',
+    monthly_volume: 1300,
+    difficulty: 46,
+    priority: 1,
+    priority_value: 1,
+    current_rank: 5,
+    ranking_url: 'https://www.sanshi-pipe.com/blog/carbon-steel-pipe-fittings-manufacturer/',
+    clicks_28d: 210,
+    impressions_28d: 6980,
+    ctr: 3.01,
+    coverage: 'live',
+    source: 'GSC 导入',
+    last_checked_at: '2026-11-22 06:00:00',
+  },
+  {
+    id: 'KW-2026-005',
+    keyword: 'butt weld elbow 90 degree price',
+    engine: 'seo',
+    language: 'en',
+    target_market: 'VN',
+    intent: 'commercial',
+    cluster: '弯头 elbow',
+    monthly_volume: 880,
+    difficulty: 27,
+    priority: 2,
+    priority_value: 2,
+    current_rank: 17,
+    ranking_url: null,
+    clicks_28d: 0,
+    impressions_28d: 410,
+    ctr: 0,
+    coverage: 'none',
+    source: '手动添加',
+    last_checked_at: '2026-11-19 06:00:00',
+  },
+  {
+    id: 'KW-2026-006',
+    keyword: 'flange packing wooden case',
+    engine: 'geo',
+    language: 'en',
+    target_market: 'AE',
+    intent: 'informational',
+    cluster: '包装 packing',
+    monthly_volume: null,
+    difficulty: null,
+    priority: 3,
+    priority_value: 3,
+    current_rank: null,
+    ranking_url: null,
+    clicks_28d: null,
+    impressions_28d: null,
+    ctr: null,
+    coverage: 'none',
+    source: 'AI 建议',
+    last_checked_at: null,
+  },
+];
+
+const KEYWORD_CLUSTERS: Row[] = [
+  { name: '弯头 elbow', count: 2, avg_rank: 12.5, clicks: 128 },
+  { name: '法兰 flange', count: 2, avg_rank: 14, clicks: 34 },
+  { name: '厂家 manufacturer', count: 1, avg_rank: 5, clicks: 210 },
+  { name: '认证 certificate', count: 1, avg_rank: 21, clicks: 8 },
+  { name: '包装 packing', count: 1, avg_rank: null, clicks: null },
+];
+
+const SITE_OVERVIEW: Row = {
+  profile: SITE_PROFILE,
+  kpis: {
+    keywords_total: 6,
+    keywords_tracked: 6,
+    keywords_top10: 2,
+    clicks_28d: 372,
+    impressions_28d: 18740,
+    avg_ctr: 1.99,
+    geo_prompts: 3,
+    geo_checks: 12,
+    geo_citation_rate: 25,
+    gaps: 1,
+    pipeline_active: 6,
+    published_pages: 1,
+    health_score: 72,
+  },
+  pipeline: {
+    backlog: 2,
+    assigned: 1,
+    drafting: 1,
+    review: 1,
+    approved: 1,
+    published: 1,
+  },
+  alerts: [
+    { level: 'info', text: '「dn600 flange dimensions」已进前 15，补齐页面即可冲首页。' },
+    { level: 'warn', text: '1 个关键词有流量但没有落地页，建议本周排期。' },
+  ],
+  recent_citations: [],
+};
+
+const SITE_DIAGNOSTICS: Row = {
+  gaps: [
+    { keyword_id: 'KW-2026-005', keyword: 'butt weld elbow 90 degree price', volume: 880, cluster: '弯头 elbow', engine: 'seo' },
+  ],
+  striking: [
+    { keyword_id: 'KW-2026-002', keyword: 'dn600 flange dimensions', rank: 14, clicks: 34, volume: 720 },
+  ],
+  cannibalization: [],
+  clusters: [
+    { name: '弯头 elbow', count: 2, avg_rank: 12.5 },
+    { name: '法兰 flange', count: 2, avg_rank: 14 },
+  ],
+};
+
 /* ─────────────────────────── 登记表 ─────────────────────────── */
 
 export const DEMO_FALLBACK_ENTRIES: DemoFallbackEntry[] = [
@@ -855,6 +1055,38 @@ export const DEMO_FALLBACK_ENTRIES: DemoFallbackEntry[] = [
     label: '内容页面',
     isEmpty: (payload) => ok(payload, ['pages']),
     build: () => ({ pages: SITE_PAGES }),
+    routes: ['/website'],
+  },
+  {
+    path: '/api/business/website/overview',
+    label: '独立站指标',
+    // 概览接口永远返回完整对象（KPI 全 0），空集判定要按「有没有关键词/页面」。
+    isEmpty: (payload) => {
+      if (!payload || typeof payload !== 'object') return false;
+      const kpis = (payload as Row).kpis as Row | undefined;
+      if (!kpis) return true;
+      return Number(kpis.keywords_total ?? 0) === 0 && Number(kpis.published_pages ?? 0) === 0;
+    },
+    build: () => SITE_OVERVIEW,
+    routes: ['/website'],
+  },
+  {
+    path: '/api/business/website/keywords',
+    label: '关键词台账',
+    isEmpty: (payload) => ok(payload, ['keywords']),
+    build: () => ({ keywords: SITE_KEYWORDS, clusters: KEYWORD_CLUSTERS }),
+    routes: ['/website'],
+  },
+  {
+    path: '/api/business/website/diagnostics',
+    label: '关键词诊断',
+    isEmpty: (payload) => {
+      if (!payload || typeof payload !== 'object') return false;
+      const p = payload as Row;
+      const n = (key: string) => (Array.isArray(p[key]) ? (p[key] as unknown[]).length : 0);
+      return n('gaps') === 0 && n('striking') === 0;
+    },
+    build: () => SITE_DIAGNOSTICS,
     routes: ['/website'],
   },
 ];

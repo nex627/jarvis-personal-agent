@@ -114,6 +114,26 @@ check('内容：brief 标题出现', t.includes('ASTM A234 WPB 弯头'));
 check('内容：大纲样例出现', t.includes('压力等级与壁厚对照'));
 await page.screenshot({ path: `${OUT}/06-content.png` });
 
+/* ── 6b. 独立站概览 + 关键词 ───────────────────────────────── */
+await open('/website', 'www.sanshi-pipe.com');
+t = await bodyText();
+check('独立站：概览档案域名出现', t.includes('www.sanshi-pipe.com'));
+check('独立站：KPI 取样例（28 天点击 372）', t.includes('372') && t.includes('Top10 关键词'));
+check('独立站：诊断样例出现（有量无页）', t.includes('butt weld elbow 90 degree price'));
+await page.screenshot({ path: `${OUT}/06b-site-overview.png` });
+
+await page.getByRole('tab', { name: '关键词' }).first().click();
+await page.waitForFunction(
+  () => document.body.innerText.includes('astm a234 wpb elbow'),
+  null,
+  { timeout: 15000 },
+);
+await page.waitForTimeout(300);
+t = await bodyText();
+check('独立站：关键词台账 6 行', t.includes('astm a234 wpb elbow') && t.includes('dn600 flange dimensions'));
+check('独立站：关键词通栏', (await bannerText()).includes('关键词台账'));
+await page.screenshot({ path: `${OUT}/06c-site-keywords.png` });
+
 /* ── 7. 真实数据页面不应挂样例通栏 ─────────────────────────── */
 await open('/orders/sales', 'S00169');
 t = await bodyText();
