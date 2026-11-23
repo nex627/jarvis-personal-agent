@@ -494,7 +494,9 @@ export function FinanceDashboard() {
                       <th className={TH}>币种</th>
                       <th className={`${TH} text-right`}>应收</th>
                       <th className={`${TH} text-right`}>应付</th>
+                      {/* 原型 5 列：净敞口=原币应收-应付，折人民币=净敞口×汇率（docs/145 §2.0 #6） */}
                       <th className={`${TH} text-right`}>净敞口</th>
+                      <th className={`${TH} text-right`}>折人民币</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -508,6 +510,9 @@ export function FinanceDashboard() {
                           {e.payable.toLocaleString('zh-CN')}
                         </td>
                         <td className={`${TD} text-right font-medium tabular-nums`}>
+                          {(e.receivable - e.payable).toLocaleString('zh-CN')}
+                        </td>
+                        <td className={`${TD} text-right tabular-nums`}>
                           {moneyCny(e.net_cny)}
                         </td>
                       </tr>

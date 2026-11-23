@@ -282,15 +282,20 @@ export function InvoiceLedgerPage() {
               <table className={TABLE}>
                 <thead>
                   <tr className="border-b border-border/60 bg-secondary/40">
-                    <th className={TH}>发票</th>
+                    {/* 原型 invoiceLedgerView 11 列；保留前端已收/未收不裁，补类型/开票日期/税额/负责人占位 */}
+                    <th className={TH}>发票号码</th>
+                    <th className={TH}>类型</th>
                     <th className={TH}>客户</th>
-                    <th className={TH}>关联订单</th>
-                    <th className={`${TH} text-right`}>金额</th>
+                    <th className={TH}>关联单据</th>
+                    <th className={TH}>开票日期</th>
+                    <th className={`${TH} text-right`}>价税合计</th>
+                    <th className={`${TH} text-right`}>税额</th>
                     <th className={`${TH} text-right`}>已收</th>
                     <th className={`${TH} text-right`}>未收</th>
-                    <th className={TH}>到期日</th>
+                    <th className={TH}>到期 / 认证</th>
                     <th className={TH}>状态</th>
-                    <th className={TH} />
+                    <th className={TH}>负责人</th>
+                    <th className={`${TH} text-right`}>操作</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -322,10 +327,9 @@ export function InvoiceLedgerPage() {
                       <tr key={inv.id} className={TR}>
                         <td className={TD}>
                           <span className="block font-mono text-xs">{inv.invoice_no}</span>
-                          <span className="text-xs text-muted-foreground">
-                            开票 {(inv.invoice_date || '').slice(0, 10) || '—'}
-                          </span>
                         </td>
+                        {/* 类型：模型无销项/进项标记 → 占位 */}
+                        <td className={`${TD} text-muted-foreground`}>—</td>
                         <td className={TD}>
                           <span className="block max-w-[220px] truncate">{inv.partner_name}</span>
                         </td>
@@ -334,9 +338,15 @@ export function InvoiceLedgerPage() {
                             {(inv.order_id || '').replace(/^so:/, '') || '—'}
                           </span>
                         </td>
+                        {/* 开票日期：真值 */}
+                        <td className={`${TD} tabular-nums text-muted-foreground`}>
+                          {(inv.invoice_date || '').slice(0, 10) || '—'}
+                        </td>
                         <td className={`${TD} text-right tabular-nums`}>
                           {money(inv.total_amount, inv.currency)}
                         </td>
+                        {/* 税额：模型无字段 → 占位 */}
+                        <td className={`${TD} text-right text-muted-foreground`}>—</td>
                         <td className={`${TD} text-right tabular-nums text-muted-foreground`}>
                           {money(inv.paid_amount, inv.currency)}
                         </td>
@@ -370,6 +380,8 @@ export function InvoiceLedgerPage() {
                             {badgeText}
                           </span>
                         </td>
+                        {/* 负责人：模型无字段 → 占位 */}
+                        <td className={`${TD} text-muted-foreground`}>—</td>
                         <td className={`${TD} text-right`}>
                           {left > 0.005 && inv.status !== '已作废' ? (
                             <Button

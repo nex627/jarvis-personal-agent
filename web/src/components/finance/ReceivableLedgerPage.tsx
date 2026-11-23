@@ -261,6 +261,9 @@ export function ReceivableLedgerPage() {
                     <th className={TH}>到期日</th>
                     <th className={TH}>账龄</th>
                     <th className={TH}>状态</th>
+                    {/* 原型 receivablesPage 有负责人 + 操作列，模型无负责人字段 → 占位 */}
+                    <th className={TH}>负责人</th>
+                    <th className={`${TH} text-right`}>操作</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -314,6 +317,17 @@ export function ReceivableLedgerPage() {
                         </td>
                         <td className={`${TD} text-muted-foreground`}>
                           {inv.status === '部分付款' ? '部分收款' : '待收款'}
+                        </td>
+                        <td className={`${TD} text-muted-foreground`}>—</td>
+                        <td className={`${TD} text-right`}>
+                          {/* 应收详情整页需收款计划/催收时间线模型，尚未建（docs/145 §2.1），不假装可点 */}
+                          <button
+                            type="button"
+                            className="text-xs text-primary hover:underline"
+                            onClick={() => toast.info('应收详情需要收款计划与催收记录模型，接口待开发')}
+                          >
+                            详情
+                          </button>
                         </td>
                       </tr>
                     );

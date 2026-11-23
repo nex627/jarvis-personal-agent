@@ -245,19 +245,28 @@ export function ProjectsPage() {
                 className="h-9 pl-8"
               />
             </div>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="h-9 w-28">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">全部状态</SelectItem>
-                {PROJECT_STATUSES.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {s}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {/* 原型 bizProjectListPage 用状态标签筛选（不用下拉，docs/145 §2.0 #7） */}
+            <div className="inline-flex flex-wrap overflow-hidden rounded-lg border border-border">
+              {['all', ...PROJECT_STATUSES].map((s) => {
+                const n = s === 'all' ? projects.length : projects.filter((p) => p.status === s).length;
+                return (
+                  <button
+                    key={s}
+                    type="button"
+                    aria-pressed={statusFilter === s}
+                    onClick={() => setStatusFilter(s)}
+                    className={`px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
+                      statusFilter === s
+                        ? 'bg-primary text-primary-foreground'
+                        : 'bg-background text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {s === 'all' ? '全部' : s}
+                    <span className="ml-1 opacity-60">{n}</span>
+                  </button>
+                );
+              })}
+            </div>
             <Button size="sm" onClick={openCreate}>
               <Plus className="size-4" />
               新增项目

@@ -586,6 +586,9 @@ export function KeywordsTab({ onChanged }: KeywordsTabProps) {
                   <th className="px-2 py-2 text-right font-medium">排名</th>
                   <th className="px-2 py-2 text-right font-medium">点击 / 展现</th>
                   <th className="w-24 px-2 py-2 font-medium">覆盖</th>
+                  {/* 原型 websiteKeywordsPage 有落地页/负责人列（docs/145 §2.0 #8） */}
+                  <th className="px-2 py-2 font-medium">落地页</th>
+                  <th className="px-2 py-2 font-medium">负责人</th>
                   <th className="px-4 py-2 text-right font-medium">操作</th>
                 </tr>
               </thead>
@@ -653,6 +656,11 @@ export function KeywordsTab({ onChanged }: KeywordsTabProps) {
                           </p>
                         )}
                       </td>
+                      {/* 落地页：ranking_url 真值；负责人：模型无字段 → 占位 */}
+                      <td className="max-w-[160px] truncate px-2 py-2 text-xs text-muted-foreground" title={keyword.ranking_url || undefined}>
+                        {keyword.ranking_url || '—'}
+                      </td>
+                      <td className="px-2 py-2 text-muted-foreground">—</td>
                       <td className="px-4 py-2">
                         <div className="flex items-center justify-end gap-1">
                           <Button

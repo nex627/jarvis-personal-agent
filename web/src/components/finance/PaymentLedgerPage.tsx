@@ -147,6 +147,15 @@ export function PaymentLedgerPage() {
                 </button>
               );
             })}
+            {/* 原型 paymentLedgerView 有「待核销」档，核销状态模型无字段 → 占位提示 */}
+            <button
+              type="button"
+              aria-pressed={false}
+              onClick={() => toast.info('核销状态字段未接入，暂无法按待核销筛选')}
+              className="flex h-8 items-center gap-1.5 rounded-md px-3 text-[13px] text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+            >
+              待核销
+            </button>
           </div>
           <div className="relative ml-auto">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -190,13 +199,17 @@ export function PaymentLedgerPage() {
               <table className={TABLE}>
                 <thead>
                   <tr className="border-b border-border/60 bg-secondary/40">
+                    {/* 原型 paymentLedgerView 10 列；核销状态/负责人/操作模型无字段 → 占位；凭证号并入流水号副行 */}
+                    <th className={TH}>流水号</th>
                     <th className={TH}>日期</th>
                     <th className={TH}>方向</th>
-                    <th className={TH}>往来单位</th>
-                    <th className={`${TH} text-right`}>金额</th>
-                    <th className={TH}>方式</th>
+                    <th className={TH}>对方</th>
                     <th className={TH}>关联单据</th>
-                    <th className={TH}>凭证号</th>
+                    <th className={`${TH} text-right`}>金额</th>
+                    <th className={TH}>方式 / 账户</th>
+                    <th className={TH}>核销状态</th>
+                    <th className={TH}>负责人</th>
+                    <th className={`${TH} text-right`}>操作</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -204,6 +217,13 @@ export function PaymentLedgerPage() {
                     const inbound = p.direction === '收款';
                     return (
                       <tr key={p.id} className={TR}>
+                        {/* 1 流水号（凭证号收进副行，不裁） */}
+                        <td className={TD}>
+                          <span className="block font-mono text-xs">{p.id}</span>
+                          {p.ref_no && (
+                            <span className="block text-xs text-muted-foreground">凭证 {p.ref_no}</span>
+                          )}
+                        </td>
                         <td className={`${TD} tabular-nums`}>{(p.pay_date || '').slice(0, 10) || '—'}</td>
                         <td className={TD}>
                           <span
@@ -225,6 +245,11 @@ export function PaymentLedgerPage() {
                         <td className={TD}>
                           <span className="block max-w-[240px] truncate">{p.partner_name || '—'}</span>
                         </td>
+                        <td className={TD}>
+                          <span className="font-mono text-xs text-muted-foreground">
+                            {p.invoice_no || p.purchase_no || '—'}
+                          </span>
+                        </td>
                         <td
                           className={[
                             `${TD} text-right font-medium tabular-nums`,
@@ -234,16 +259,9 @@ export function PaymentLedgerPage() {
                           {money(p.amount, p.currency)}
                         </td>
                         <td className={`${TD} text-muted-foreground`}>{p.method || '—'}</td>
-                        <td className={TD}>
-                          <span className="font-mono text-xs text-muted-foreground">
-                            {p.invoice_no || p.purchase_no || '—'}
-                          </span>
-                        </td>
-                        <td className={TD}>
-                          <span className="font-mono text-xs text-muted-foreground">
-                            {p.ref_no || '—'}
-                          </span>
-                        </td>
+                        <td className={`${TD} text-muted-foreground`}>—</td>
+                        <td className={`${TD} text-muted-foreground`}>—</td>
+                        <td className={`${TD} text-right text-muted-foreground`}>—</td>
                       </tr>
                     );
                   })}
