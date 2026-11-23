@@ -4,7 +4,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useUiStyle } from '../hooks/useUiStyle';
-import { NeoModuleNav } from '../components/common/NeoModuleNav';
 import { NeoOrderOverview } from '../components/NeoOrderOverview';
 import { DocumentOrderPanel } from '../components/documents/DocumentOrderPanel';
 import { createOrderReceivable } from '../services/documents-api';
@@ -19,6 +18,7 @@ import {
   FileWarning,
   FlaskConical,
   Inbox,
+  Search,
   ShieldCheck,
   Sparkles,
   Truck,
@@ -42,7 +42,7 @@ import {
   SheetTitle,
   SheetDescription,
 } from '@/components/ui/sheet';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
 import {
   invokeDigitalEmployee,
   type AgentTaskKind,
@@ -56,7 +56,6 @@ import {
   orderOutstanding,
   orderReceived,
   INQUIRY_STATUSES,
-  ORDER_STATUSES,
   QUOTATION_STATUSES,
   QUOTE_MARGIN_FLOOR,
   SAMPLE_STATUSES,
@@ -167,6 +166,119 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
+/**
+ * 状态标签条（原型 `.view-tabs`）：一行胶囊，当前项白底，右侧带条数。
+ * 询盘 / 报价 / 销售订单三个一级列表共用，避免三处各写一套样式。
+ */
+function StatusChips({
+  value,
+  onChange,
+  options,
+  counts,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  options: readonly string[];
+  counts: Record<string, number>;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-[3px] rounded-lg border border-[#e9e0d1] bg-[#f3eee4] p-0.5">
+      {options.map((item) => (
+        <button
+          key={item}
+          type="button"
+          onClick={() => onChange(item)}
+          aria-pressed={value === item}
+          className={[
+            'whitespace-nowrap rounded-md px-2.5 py-1.5 text-[10.5px] font-semibold transition-colors',
+            value === item
+              ? 'bg-white text-[#1c2b3a] shadow-[0_1px_4px_rgba(28,43,58,.08)]'
+              : 'text-[#857c6d] hover:text-[#1c2b3a]',
+          ].join(' ')}
+        >
+          {item}
+          <span className="ml-1.5 text-[9px] tabular-nums opacity-70">
+            {counts[item] ?? 0}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// ---------- 销售订单状态桶：对齐原型 orderListPage 的 6 个标签 ----------
+/**
+ * 原型销售订单列表只有 6 个状态标签：待生产 / 生产中 / 待出运 / 待尾款 / 已完成 / 异常。
+ *
+ * 我们以 Odoo 为主数据，后端状态档位不足（只有 草稿/已确认/生产中/已发货/已取消），
+ * 原型的「待出运 / 待尾款 / 已完成」在那边并不存在。所以这里**不新增枚举**，而是：
+ *
+ *   1) 有履约节点进度时，按节点推导（与原型「状态由进度决定」的模型一致）：
+ *        签收 done            → 已完成
+ *        出运 done 且尾款 done → 已完成
+ *        出运 done 且尾款未收 → 待尾款（货已走，等尾款）
+ *        质检 done            → 待出运
+ *        备料/生产 done       → 生产中
+ *        其余（含无节点）      → 待生产
+ *   2) 一个节点都没勾时，回落到后端状态：
+ *        草稿/待确认/待定金/已确认 → 待生产
+ *        履约中/生产中            → 生产中
+ *        待出运                   → 待出运
+ *        已出运/已发货/待尾款      → 待尾款
+ *        已完成                   → 已完成
+ *   3) 「异常」是叠加条件：交期已过且未完成（派生，优先级最高）
+ *   4) 「已取消」不进任何桶，只在「全部」里出现；作废单另有「作废单筛选」开关
+ *
+ * 因此 6 个标签的人数相加 = 全部人数 − 作废单，页面上能自证。
+ */
+const ORDER_BUCKETS = ['待生产', '生产中', '待出运', '待尾款', '已完成', '异常'] as const;
+type OrderBucket = (typeof ORDER_BUCKETS)[number];
+
+/** 后端状态兜底映射（一个履约节点都没勾时使用） */
+const ORDER_STATUS_BUCKET: Record<string, OrderBucket> = {
+  草稿: '待生产',
+  待确认: '待生产',
+  待定金: '待生产',
+  已确认: '待生产',
+  待生产: '待生产',
+  履约中: '生产中',
+  生产中: '生产中',
+  待出运: '待出运',
+  已出运: '待尾款',
+  已发货: '待尾款',
+  待尾款: '待尾款',
+  已完成: '已完成',
+};
+
+function orderBucketOf(order: TradeOrder, today: string): OrderBucket | null {
+  if (order.status === '已取消') return null;
+
+  const done = new Set(
+    order.milestones.filter((m) => m.state === 'done').map((m) => m.name),
+  );
+
+  let base: OrderBucket;
+  if (done.size === 0) {
+    base = ORDER_STATUS_BUCKET[order.status] ?? '待生产';
+  } else if (done.has('签收')) {
+    base = '已完成';
+  } else if (done.has('出运')) {
+    base = done.has('尾款') ? '已完成' : '待尾款';
+  } else if (done.has('质检')) {
+    base = '待出运';
+  } else if (done.has('生产') || done.has('备料')) {
+    base = '生产中';
+  } else {
+    base = '待生产';
+  }
+
+  // 交期已过仍未完成 → 异常（已完成的不算异常）
+  if (base !== '已完成' && order.deliveryDate && order.deliveryDate < today) {
+    return '异常';
+  }
+  return base;
+}
+
 const MILESTONE_TONE: Record<MilestoneState, string> = {
   done: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
   active: 'bg-amber-500/15 text-amber-600 dark:text-amber-400',
@@ -264,29 +376,34 @@ function EmptyHint({ text }: { text: string }) {
   );
 }
 
-/** 表格卡片容器：标题 + 筛选区 + 可横向滚动表格 */
+/** 表格卡片容器：标题 + 筛选区 + 可横向滚动表格；`stats` 是指标条（可无） */
 function TableCard({
   title,
   desc,
   filters,
+  stats,
   children,
 }: {
   title: string;
   desc: string;
   filters?: React.ReactNode;
+  stats?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
-    <section className="overflow-hidden rounded-2xl border border-[#e4dacc] bg-white">
-      <div className="flex flex-col gap-3 border-b border-[#ece4d8] p-4 lg:flex-row lg:items-center">
-        <div className="mr-auto">
-          <h2 className="text-sm font-bold">{title}</h2>
-          <p className="mt-1 text-[10px] text-[#8f8373]">{desc}</p>
+    <div className="space-y-3">
+      {stats}
+      <section className="overflow-hidden rounded-2xl border border-[#e4dacc] bg-white">
+        <div className="flex flex-col gap-3 border-b border-[#ece4d8] p-4 lg:flex-row lg:items-center">
+          <div className="mr-auto">
+            <h2 className="text-sm font-bold">{title}</h2>
+            <p className="mt-1 text-[10px] text-[#8f8373]">{desc}</p>
+          </div>
+          {filters ? <div className="flex flex-wrap gap-2">{filters}</div> : null}
         </div>
-        {filters ? <div className="flex flex-wrap gap-2">{filters}</div> : null}
-      </div>
-      <div className="overflow-x-auto">{children}</div>
-    </section>
+        <div className="overflow-x-auto">{children}</div>
+      </section>
+    </div>
   );
 }
 
@@ -773,11 +890,34 @@ export function OrderCenterPage() {
     [dataVersion, boardReady],
   );
 
+  /** 全部订单（只按作废单范围过滤）：状态标签的计数与「共 N 张」都以它为准 */
+  const orderScoped = useMemo(
+    () => boardOrders.filter((order) => hitVoidScope(voidScope, order.status, '全部')),
+    [boardOrders, voidScope],
+  );
+
+  /**
+   * 6 个状态标签的计数（原型 `DB.orders.filter(o => o.status === f).length`）。
+   * 按「当前作废单范围」统计，不跟随搜索词——搜索时标签数保持不变，
+   * 否则输入一个字所有计数都变成 0，看不出全局分布。
+   */
+  const orderBucketCounts = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    const counts: Record<string, number> = { 全部: orderScoped.length };
+    for (const bucket of ORDER_BUCKETS) counts[bucket] = 0;
+    for (const order of orderScoped) {
+      const bucket = orderBucketOf(order, today);
+      if (bucket) counts[bucket] += 1;
+    }
+    return counts;
+  }, [orderScoped]);
+
   const orders = useMemo(() => {
     const keyword = orderQuery.trim().toLowerCase();
+    const today = new Date().toISOString().slice(0, 10);
     return boardOrders.filter(
       (order) =>
-        (orderStatus === '全部' || order.status === orderStatus) &&
+        (orderStatus === '全部' || orderBucketOf(order, today) === orderStatus) &&
         hitVoidScope(voidScope, order.status, orderStatus) &&
         (!keyword ||
           [order.code, order.customer, order.country, order.owner]
@@ -816,6 +956,31 @@ export function OrderCenterPage() {
             .includes(keyword)),
     );
   }, [quoteQuery, quoteStatus, voidScope, dataVersion, boardQuotations]);
+
+  /**
+   * 询盘 / 报价两个列表的指标条。
+   *
+   * 这两个列表原型同样只有「状态标签 + 表」，指标条是补齐时加的；
+   * 保留是因为它们算的是「当前筛选结果」，与表格自洽，且待办口径有用。
+   * 销售订单的指标条已按原型撤掉（数字在「订单总览」）。
+   */
+  /** 询盘状态标签的计数（与销售订单同一口径：按作废单范围，不跟搜索词） */
+  const inquiryCounts = useMemo(() => {
+    const base = boardInquiries.filter((item) => hitVoidScope(voidScope, item.status, '全部'));
+    const counts: Record<string, number> = { 全部: base.length };
+    for (const status of INQUIRY_STATUSES) counts[status] = 0;
+    for (const item of base) counts[item.status] = (counts[item.status] ?? 0) + 1;
+    return counts;
+  }, [boardInquiries, voidScope]);
+
+  /** 报价状态标签的计数（同上口径） */
+  const quotationCounts = useMemo(() => {
+    const base = boardQuotations.filter((item) => hitVoidScope(voidScope, item.status, '全部'));
+    const counts: Record<string, number> = { 全部: base.length };
+    for (const status of QUOTATION_STATUSES) counts[status] = 0;
+    for (const item of base) counts[item.status] = (counts[item.status] ?? 0) + 1;
+    return counts;
+  }, [boardQuotations, voidScope]);
 
   const samples = useMemo(() => {
     const keyword = sampleQuery.trim().toLowerCase();
@@ -1045,38 +1210,20 @@ export function OrderCenterPage() {
           </button>
         ) : null}
         <Tabs value={tab} onValueChange={setTab} className="gap-4">
-          {uiStyle === 'neo' ? <NeoModuleNav label="订单中心功能" value={tab} onChange={setTab} groups={[
-            { key:'overview',label:'订单总览',items:[{key:'overview',label:'全部业务概况'}] },
-            { key:'sales',label:'询盘与报价',items:[{key:'inquiries',label:'询盘管理'},{key:'quotations',label:'报价管理'},{key:'samples',label:'样品管理'}] },
-            { key:'delivery',label:'订单与交付',items:[{key:'orders',label:'销售订单'},{key:'fulfillment',label:'履约进度'},{key:'documents',label:'物流与单证'}] },
-            { key:'money',label:'应收与回款',items:[{key:'receivables',label:'收款明细'}] },
-            { key:'supply',label:'供应链',items:[{key:'purchase',label:'采购申请'}] },
-          ]} /> : <TabsList className="h-auto w-full justify-start gap-1 overflow-x-auto rounded-xl bg-[#efe9de] p-1">
-            {[
-              { key: 'overview', label: '订单总览' },
-              { key: 'orders', label: '销售订单' },
-              { key: 'inquiries', label: '询盘管理' },
-              { key: 'quotations', label: '报价管理' },
-              { key: 'samples', label: '样品管理' },
-              { key: 'fulfillment', label: '履约进度' },
-              { key: 'documents', label: '物流与单证' },
-              { key: 'receivables', label: '应收与回款' },
-              { key: 'purchase', label: '采购申请' },
-            ].map((item) => (
-              <TabsTrigger
-                key={item.key}
-                value={item.key}
-                className="h-8 flex-none whitespace-nowrap rounded-lg px-3 text-xs data-active:bg-white"
-              >
-                {item.label}
-                {item.key === 'purchase' && todoUnread > 0 ? (
-                  <span className="ml-1 rounded-full bg-rose-500 px-1.5 text-[9px] font-semibold text-white">
-                    {todoUnread > 99 ? '99+' : todoUnread}
-                  </span>
-                ) : null}
-              </TabsTrigger>
-            ))}
-          </TabsList>}
+          {/* 【2026-11-23】不再用 NeoModuleNav 的五块大导航：
+              它在 1670 宽下把「供应链」挤到第二行，占 122px 高，
+              而且与顶部悬浮栏（工作台/询盘/报价/销售订单/单证/项目交付）
+              重复表达同一件事。统一走一行视图条，与 ERP、单证两个板块同范式。 */}
+          {/* 【2026-11-23 对齐原型】删掉页内标签栏。
+              原型销售订单/询盘/报价是三个独立页，导航只有顶部那条
+              （工作台 / 询盘 / 报价 / 销售订单 / 单证 / 项目交付）。
+              这里再放一条同样的标签栏，等于把同一件事说两遍，
+              还会把「应收与回款」「采购申请」带进销售订单页（原型没有）。
+
+              内容仍按路由切换：/orders→总览、/orders/sales→销售订单、
+              /orders/inquiries→询盘、/orders/quotes→报价。
+              另四个聚合视图（样品管理 / 履约进度 / 物流与单证 / 应收与回款 / 采购申请）
+              暂时只能由页内跳转进入，已在 docs/145 记为待迁项，不在导航里做死链。 */}
 
           {/* ---------- 订单总览 ---------- */}
           <TabsContent value="overview" className="space-y-4">
@@ -1213,7 +1360,7 @@ export function OrderCenterPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setTab('receivables')}
+                  onClick={() => navigate('/finance/receivables')}
                   className={`mt-3 text-[11px] font-semibold underline-offset-2 hover:underline ${
                     abnormal.length > 0 ? 'text-rose-700' : 'text-[#8a5f2e]'
                   }`}
@@ -1336,148 +1483,184 @@ export function OrderCenterPage() {
 
           {/* ---------- 销售订单 ---------- */}
           <TabsContent value="orders">
-            <TableCard
-              title="销售订单"
-              desc="点击行查看订单详情与履约进度"
-              filters={
-                <>
-                  <div className="relative sm:w-64">
-                    <Input
-                      value={orderQuery}
-                      onChange={(event) => setOrderQuery(event.target.value)}
-                      placeholder="搜索订单号、客户或负责人"
-                      className="h-9 border-[#ded3c3] bg-[#fcfbf8] pl-8 text-xs"
-                    />
-                  </div>
-                  <FilterSelect
-                    value={orderStatus}
-                    onChange={setOrderStatus}
-                    options={['全部', ...ORDER_STATUSES]}
-                    label="筛选订单状态"
+            {/* 【原型 orderListPage 对齐，2026-11-23】销售订单列表 = 一行状态标签 + 搜索 + 一张表。
+                原型这页**没有 KPI 卡**（那四个数在「订单总览」/orders），原先的 4 张卡已撤掉；
+                状态筛选也从下拉框改成原型的 6 个标签（带计数）。 */}
+            <section className="overflow-hidden rounded-2xl border border-[#e4dacc] bg-white">
+              <div className="flex flex-col gap-2 border-b border-[#ece4d8] p-3 lg:flex-row lg:items-center">
+                <StatusChips
+                  value={orderStatus}
+                  onChange={setOrderStatus}
+                  options={['全部', ...ORDER_BUCKETS]}
+                  counts={orderBucketCounts}
+                />
+                <div className="relative lg:ml-auto lg:w-64">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#a89b8a]" />
+                  <Input
+                    value={orderQuery}
+                    onChange={(event) => setOrderQuery(event.target.value)}
+                    placeholder="搜索订单号、客户"
+                    className="h-9 border-[#ded3c3] bg-[#fcfbf8] pl-8 text-xs"
                   />
-                  <VoidScopeSelect value={voidScope} onChange={setVoidScope} />
-                </>
-              }
-            >
-              <table className="w-full min-w-[860px] text-left">
-                <thead className="bg-[#faf8f4] text-[10px] text-[#8f8373]">
-                  <tr>
-                    <th className="px-4 py-3 font-medium">订单号</th>
-                    <th className="px-3 py-3 font-medium">客户 / 国家</th>
-                    <th className="px-3 py-3 font-medium">商品</th>
-                    <th className="px-3 py-3 font-medium">金额 / 已收</th>
-                    <th className="px-3 py-3 font-medium">交期</th>
-                    <th className="px-3 py-3 font-medium">当前节点</th>
-                    <th className="px-3 py-3 font-medium">负责人</th>
-                    <th className="px-4 py-3 text-right font-medium">状态</th>
-                    <th className="px-4 py-3 text-right font-medium">操作</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#f0e9df]">
-                  {orders.map((order) => (
-                    <tr
-                      key={order.id}
-                      onClick={() => openOrderDetail(order)}
-                      className="cursor-pointer text-xs hover:bg-[#fcfaf6]"
-                    >
-                      <td className="px-4 py-3 font-semibold">
-                        {/* 【docs/142 P1】单号进详情整页；行其余位置仍开抽屉（与客户列表同口径） */}
-                        <Link
-                          to={`/orders/sales/${encodeURIComponent(order.id)}`}
-                          className="hover:underline"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {order.code}
-                        </Link>
-                      </td>
-                      <td className="px-3 py-3">
-                        <strong className="block font-semibold">
-                          {order.customer}
-                        </strong>
-                        <span className="text-[10px] text-[#958979]">
-                          {order.country}
-                        </span>
-                      </td>
-                      <td className="max-w-44 px-3 py-3">
-                        <span className="block truncate text-[#675f54]">
-                          {order.items.map((item) => item.name).join('、')}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3">
-                        <b className="block">
-                          {formatMoney(order.totalAmount, order.currency)}
-                        </b>
-                        <span className="text-[10px] text-[#978a7a]">
-                          已收{' '}
-                          {real && !hasOrderDetail(order.id)
-                            ? '—'
-                            : formatMoney(
-                                orderReceived(order),
-                                order.currency,
-                              )}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 text-[#675f54]">
-                        {order.deliveryDate}
-                      </td>
-                      <td className="px-3 py-3 text-[#675f54]">
-                        {nextStepOf(order)}
-                      </td>
-                      <td className="px-3 py-3 text-[#675f54]">
-                        {order.owner || (
-                          <span className="text-[#a89b8a]">未分配</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <StatusBadge status={order.status} />
-                      </td>
-                      <td
-                        className="px-4 py-3 text-right"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {order.status === '已取消' ? (
-                          <button
-                            type="button"
-                            className="text-[10px] font-medium text-emerald-600 hover:underline"
-                            onClick={() =>
-                              void submitUnvoid('orders', order.id, order.code)
-                            }
-                          >
-                            撤销作废
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="text-[10px] font-medium text-rose-600 hover:underline"
-                            onClick={() => {
-                              setVoidReason('');
-                              setVoidTarget({
-                                kind: 'orders',
-                                id: order.id,
-                                code: order.code,
-                              });
-                            }}
-                          >
-                            作废
-                          </button>
-                        )}
-                      </td>
+                </div>
+                <VoidScopeSelect value={voidScope} onChange={setVoidScope} />
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[1080px] text-left">
+                  <thead className="bg-[#faf8f4] text-[10px] text-[#8f8373]">
+                    <tr>
+                      <th className="px-4 py-3 font-medium">订单</th>
+                      <th className="px-3 py-3 font-medium">客户</th>
+                      <th className="px-3 py-3 font-medium">金额</th>
+                      <th className="px-3 py-3 font-medium">状态</th>
+                      <th className="px-3 py-3 font-medium">履约进度</th>
+                      <th className="px-3 py-3 font-medium">样品</th>
+                      <th className="px-3 py-3 font-medium">交期</th>
+                      <th className="px-3 py-3 font-medium">已收</th>
+                      <th className="px-3 py-3 font-medium">负责人</th>
+                      <th className="px-4 py-3 text-right font-medium">操作</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-[#f0e9df]">
+                    {orders.map((order) => {
+                      const done = order.milestones.filter((m) => m.state === 'done').length;
+                      const totalNodes = order.milestones.length;
+                      const pct = totalNodes ? Math.round((done / totalNodes) * 100) : 0;
+                      const linkedSamples = boardSamples.filter(
+                        (item) => item.convertedOrderCode === order.code,
+                      );
+                      const pendingSamples = linkedSamples.filter(
+                        (item) => !['已反馈', '已转订单'].includes(item.status),
+                      ).length;
+                      return (
+                        <tr
+                          key={order.id}
+                          onClick={() => openOrderDetail(order)}
+                          className="cursor-pointer text-xs hover:bg-[#fcfaf6]"
+                        >
+                          <td className="px-4 py-3">
+                            {/* 【docs/142 P1】单号进详情整页；行其余位置仍开抽屉（与客户列表同口径） */}
+                            <Link
+                              to={`/orders/sales/${encodeURIComponent(order.id)}`}
+                              className="font-semibold hover:underline"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {order.code}
+                            </Link>
+                            <span className="mt-0.5 block text-[10px] text-[#958979]">
+                              {order.incoterm || '—'}
+                            </span>
+                          </td>
+                          <td className="px-3 py-3">
+                            <strong className="block font-semibold">{order.customer}</strong>
+                            <span className="text-[10px] text-[#958979]">{order.country}</span>
+                          </td>
+                          <td className="px-3 py-3">
+                            <b>{formatMoney(order.totalAmount, order.currency)}</b>
+                          </td>
+                          <td className="px-3 py-3">
+                            <StatusBadge status={order.status} />
+                          </td>
+                          <td className="px-3 py-3">
+                            <div className="h-1.5 w-[88px] overflow-hidden rounded-full bg-[#e7dfd1]">
+                              <span
+                                className={[
+                                  'block h-full rounded-full',
+                                  order.status === '已取消'
+                                    ? 'bg-rose-400'
+                                    : pct >= 70
+                                      ? 'bg-emerald-500'
+                                      : 'bg-[#c19a63]',
+                                ].join(' ')}
+                                style={{ width: `${Math.max(pct, 2)}%` }}
+                              />
+                            </div>
+                            <span className="mt-1 block text-[10px] text-[#958979]">
+                              {done} / {totalNodes || '—'} 节点
+                            </span>
+                          </td>
+                          <td className="px-3 py-3">
+                            {linkedSamples.length > 0 ? (
+                              <>
+                                <b className="block">{linkedSamples.length}</b>
+                                <span className="text-[10px] text-[#958979]">
+                                  {pendingSamples > 0 ? `${pendingSamples} 待反馈` : '全部已反馈'}
+                                </span>
+                              </>
+                            ) : (
+                              <span className="text-[10px] text-[#a89b8a]">—</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-3 text-[#675f54]">{order.deliveryDate}</td>
+                          <td className="px-3 py-3">
+                            {real && !hasOrderDetail(order.id) ? (
+                              <span className="text-[10px] text-[#a89b8a]">—</span>
+                            ) : (
+                              <b>{formatMoney(orderReceived(order), order.currency)}</b>
+                            )}
+                          </td>
+                          <td className="px-3 py-3 text-[#675f54]">
+                            {order.owner || <span className="text-[#a89b8a]">未分配</span>}
+                          </td>
+                          <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                            <div className="flex items-center justify-end gap-2">
+                              {order.status === '已取消' ? (
+                                <button
+                                  type="button"
+                                  className="text-[10px] font-medium text-emerald-600 hover:underline"
+                                  onClick={() => void submitUnvoid('orders', order.id, order.code)}
+                                >
+                                  撤销作废
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="text-[10px] font-medium text-rose-600 hover:underline"
+                                  onClick={() => {
+                                    setVoidReason('');
+                                    setVoidTarget({
+                                      kind: 'orders',
+                                      id: order.id,
+                                      code: order.code,
+                                    });
+                                  }}
+                                >
+                                  作废
+                                </button>
+                              )}
+                              <Link
+                                to={`/orders/sales/${encodeURIComponent(order.id)}`}
+                                className="rounded-md border border-[#ded3c3] px-2 py-1 text-[10px] font-medium text-[#4a4238] hover:bg-[#f7f2e9]"
+                              >
+                                打开
+                              </Link>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
               {orders.length === 0 ? (
                 <EmptyHint
                   text={
-                    boardOrders.length > 0
-                      ? '没有符合条件的在跟订单；作废订单已按筛选隐藏，可切换「作废单筛选」查看'
+                    orderScoped.length > 0
+                      ? '没有符合条件的订单；试试切换状态标签或清除搜索'
                       : ownerScope === 'mine'
                         ? '你名下暂无订单（当前只看「我负责的 + 未分配」）'
-                        : '没有符合条件的订单'
+                        : '还没有订单'
                   }
                 />
               ) : null}
-            </TableCard>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#ece4d8] px-4 py-2 text-[10px] text-[#8f8373]">
+                <span>
+                  共 {orderScoped.length} 张订单 · 当前显示 {orders.length} 条
+                </span>
+                <span>状态按履约阶段归并：待生产 / 生产中 / 待出运 / 待尾款 / 已完成 / 异常</span>
+              </div>
+            </section>
           </TabsContent>
 
           {/* ---------- 询盘管理 ---------- */}
@@ -1495,11 +1678,11 @@ export function OrderCenterPage() {
                       className="h-9 border-[#ded3c3] bg-[#fcfbf8] pl-8 text-xs"
                     />
                   </div>
-                  <FilterSelect
+                  <StatusChips
                     value={inqStatus}
                     onChange={setInqStatus}
                     options={['全部', ...INQUIRY_STATUSES]}
-                    label="筛选询盘状态"
+                    counts={inquiryCounts}
                   />
                   <VoidScopeSelect value={voidScope} onChange={setVoidScope} />
                 </>
@@ -1632,11 +1815,11 @@ export function OrderCenterPage() {
                       className="h-9 border-[#ded3c3] bg-[#fcfbf8] pl-8 text-xs"
                     />
                   </div>
-                  <FilterSelect
+                  <StatusChips
                     value={quoteStatus}
                     onChange={setQuoteStatus}
                     options={['全部', ...QUOTATION_STATUSES]}
-                    label="筛选报价状态"
+                    counts={quotationCounts}
                   />
                   <VoidScopeSelect value={voidScope} onChange={setVoidScope} />
                 </>
