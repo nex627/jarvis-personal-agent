@@ -123,3 +123,48 @@
   [data-ui-style="neo"] [data-neo-phase2="mail"] .nb-mail-navigation { padding-inline: 16px; }
   [data-ui-style="neo"] [data-neo-phase2="mail"] #mail-running > div:last-child { grid-template-columns: 1fr; }
 }
+
+/* ── 订单工作台（/orders）按原型 ordersHomePage 补齐的局部样式 ─────────────
+   8 格指标条、6 格履约看板、节点示例、最近订单行、快速入口九宫格。 */
+
+[data-ui-style="neo"] .nb-metric-strip.is-eight { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+[data-ui-style="neo"] .nb-metric-strip.is-eight > div { padding: 0 14px; }
+[data-ui-style="neo"] .nb-metric-strip.is-eight strong { font-size: 20px; margin: 5px 0; }
+[data-ui-style="neo"] .nb-metric-strip.is-eight small { font-size: 10px; line-height: 1.5; }
+
+[data-ui-style="neo"] .nb-bucket-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+[data-ui-style="neo"] .nb-bucket { text-align: left; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); }
+[data-ui-style="neo"] .nb-bucket:hover { background: var(--secondary); }
+[data-ui-style="neo"] .nb-bucket span { display: block; font-size: 11px; color: var(--muted-foreground); }
+[data-ui-style="neo"] .nb-bucket strong { display: block; font-size: 19px; font-weight: 600; margin: 3px 0 2px; font-variant-numeric: tabular-nums; }
+[data-ui-style="neo"] .nb-bucket small { display: block; font-size: 10px; color: var(--muted-foreground); }
+[data-ui-style="neo"] .nb-bucket.is-warning { border-color: var(--error-bg); background: var(--error-bg); }
+[data-ui-style="neo"] .nb-bucket.is-warning strong { color: var(--destructive); }
+
+[data-ui-style="neo"] .nb-node-row { margin-top: 16px; }
+[data-ui-style="neo"] .nb-node-row p { font-size: 10px; color: var(--muted-foreground); margin-bottom: 6px; }
+[data-ui-style="neo"] .nb-node-row div { display: flex; flex-wrap: wrap; gap: 4px; }
+[data-ui-style="neo"] .nb-node-row span { font-size: 10px; padding: 2px 7px; border-radius: 6px; background: var(--secondary); color: var(--muted-foreground); }
+[data-ui-style="neo"] .nb-node-row span.is-done { background: var(--success-bg, #e9f6ee); color: var(--success, #1c7d4d); }
+[data-ui-style="neo"] .nb-node-row span.is-active { background: var(--warning-bg, #fdf3e2); color: var(--warning, #9a6a1e); }
+
+[data-ui-style="neo"] .nb-order-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; text-align: left; padding: 12px 0; border-top: 1px solid var(--border); }
+[data-ui-style="neo"] .nb-order-row:hover { background: var(--secondary); }
+[data-ui-style="neo"] .nb-order-row > span:first-child { flex: 1; min-width: 0; }
+[data-ui-style="neo"] .nb-order-row strong { display: block; font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-ui-style="neo"] .nb-order-row small { display: block; margin-top: 4px; font-size: 11px; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-ui-style="neo"] .nb-order-row > span:last-child { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+[data-ui-style="neo"] .nb-order-row b { font-size: 12px; font-variant-numeric: tabular-nums; }
+[data-ui-style="neo"] .nb-order-row em { font-style: normal; font-size: 10px; padding: 2px 7px; border-radius: 999px; background: var(--secondary); color: var(--muted-foreground); white-space: nowrap; }
+
+[data-ui-style="neo"] .nb-quick-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+[data-ui-style="neo"] .nb-quick-grid button { text-align: left; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); }
+[data-ui-style="neo"] .nb-quick-grid button:hover { background: var(--secondary); }
+[data-ui-style="neo"] .nb-quick-grid strong { display: block; font-size: 12px; font-weight: 500; }
+[data-ui-style="neo"] .nb-quick-grid small { display: block; margin-top: 3px; font-size: 10px; color: var(--muted-foreground); }
+[data-ui-style="neo"] .nb-quick-foot { display: flex; gap: 16px; margin-top: 12px; font-size: 10px; color: var(--muted-foreground); }
+
+@media (max-width: 1500px) {
+  [data-ui-style="neo"] .nb-metric-strip.is-eight { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 16px; }
+  [data-ui-style="neo"] .nb-bucket-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

@@ -19,6 +19,6 @@ export function NeoContentFrame({ enabled, children }: { enabled: boolean; child
   return enabled ? <div className="nb-module-content">{children}</div> : <>{children}</>;
 }
 
-export function NeoMetricStrip({ items }: { items: { label: string; value: ReactNode; note?: string; onClick?: () => void }[] }) {
-  return <div className="nb-metric-strip">{items.map((item) => <div key={item.label}>{item.onClick ? <button onClick={item.onClick}><span>{item.label}</span><strong>{item.value}</strong><small>{item.note || '查看明细 →'}</small></button> : <><span>{item.label}</span><strong>{item.value}</strong><small>{item.note}</small></>}</div>)}</div>;
+export function NeoMetricStrip({ items, columns = 4 }: { items: { label: string; value: ReactNode; note?: string; onClick?: () => void }[]; columns?: 4 | 8 }) {
+  return <div className={columns === 8 ? 'nb-metric-strip is-eight' : 'nb-metric-strip'}>{items.map((item) => <div key={item.label}>{item.onClick ? <button onClick={item.onClick}><span>{item.label}</span><strong>{item.value}</strong><small>{item.note || '查看明细 →'}</small></button> : <><span>{item.label}</span><strong>{item.value}</strong><small>{item.note}</small></>}</div>)}</div>;
 }

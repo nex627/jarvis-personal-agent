@@ -6,21 +6,33 @@ import { api } from '../api/client';
 
 // ---------- 通用 ----------
 
-export type Currency = 'USD' | 'EUR';
+export type Currency = 'USD' | 'EUR' | 'CNY';
 
-/** 示例汇率快照：仅用于把多币种金额折算成 USD 汇总展示 */
-export const DEMO_FX_TO_USD: Record<Currency, number> = { USD: 1, EUR: 1.08 };
+/**
+ * 固定参考汇率（非实时）：仅用于把多币种金额折算成 USD 汇总展示。
+ *
+ * 【2026-11-23】补 CNY —— 本地库里有 CNY 订单，之前 `toUsd` 查不到汇率返回 NaN，
+ * 工作台「待收款」直接显示 `$NaN`。这是看得见的错数，必须先消掉；
+ * 真要实时汇率，得让后端出 `/api/fx`，届时替换这张表即可（调用点只有 toUsd）。
+ */
+export const DEMO_FX_TO_USD: Record<Currency, number> = {
+  USD: 1,
+  EUR: 1.08,
+  CNY: 0.14,
+};
 
 export function formatMoney(
   amount: number,
   currency: Currency = 'USD',
 ): string {
-  const symbol = currency === 'EUR' ? '€' : '$';
+  const symbol = currency === 'CNY' ? '¥' : currency === 'EUR' ? '€' : '$';
   return `${symbol}${Math.round(amount).toLocaleString('en-US')}`;
 }
 
 export function toUsd(amount: number, currency: Currency): number {
-  return Math.round(amount * DEMO_FX_TO_USD[currency]);
+  // 未知币种按 1:1 兜底：宁可偏大也不要 NaN——NaN 会让整块汇总变成 `$NaN`
+  const rate = DEMO_FX_TO_USD[currency] ?? 1;
+  return Math.round(amount * rate);
 }
 
 // ---------- 询盘 ----------
@@ -1784,7 +1796,7 @@ function mapOrder(
     status: (str(r.status) || '草稿') as OrderStatus,
     currency: (str(r.currency) || 'USD') as Currency,
     totalAmount: num(r.total_amount),
-    incoterm: str(r.delivery_term),
+    incoterm: cleanIncoterm(str(r.delivery_term)),
     paymentTerm: str(r.payment_term),
     createdAt: str(r.created_at).slice(0, 10),
     deliveryDate: str(r.ship_date).slice(0, 10),
@@ -1795,6 +1807,19 @@ function mapOrder(
     shipment,
     automations: [],
   };
+}
+
+/**
+ * Odoo 的贸易条款是 m2o 落库形态，例如 `4,[FOB] FREE ON BOARD`。
+ * 直接显示会把内部 id 和全大写英文一起吐到界面上，这里只保留条款代码。
+ * 认不出形态时原样返回（宁可不美化，也不猜错）。
+ */
+function cleanIncoterm(raw: string): string {
+  const value = raw.trim();
+  if (!value) return '';
+  const bracketed = /\[([A-Za-z]{3})\]/.exec(value);
+  if (bracketed) return bracketed[1].toUpperCase();
+  return value.replace(/^\d+\s*,\s*/, '').trim();
 }
 
 /** 原地替换数组内容，保持引用稳定（页面与 get* 助手共用） */

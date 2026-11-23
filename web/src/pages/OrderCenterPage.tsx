@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useUiStyle } from '../hooks/useUiStyle';
+import { ORDER_BUCKETS, countOrderBuckets, orderBucketOf, todayIso } from '@/components/orders/order-bucket';
 import { NeoOrderOverview } from '../components/NeoOrderOverview';
 import { DocumentOrderPanel } from '../components/documents/DocumentOrderPanel';
 import { createOrderReceivable } from '../services/documents-api';
@@ -206,78 +207,6 @@ function StatusChips({
   );
 }
 
-// ---------- 销售订单状态桶：对齐原型 orderListPage 的 6 个标签 ----------
-/**
- * 原型销售订单列表只有 6 个状态标签：待生产 / 生产中 / 待出运 / 待尾款 / 已完成 / 异常。
- *
- * 我们以 Odoo 为主数据，后端状态档位不足（只有 草稿/已确认/生产中/已发货/已取消），
- * 原型的「待出运 / 待尾款 / 已完成」在那边并不存在。所以这里**不新增枚举**，而是：
- *
- *   1) 有履约节点进度时，按节点推导（与原型「状态由进度决定」的模型一致）：
- *        签收 done            → 已完成
- *        出运 done 且尾款 done → 已完成
- *        出运 done 且尾款未收 → 待尾款（货已走，等尾款）
- *        质检 done            → 待出运
- *        备料/生产 done       → 生产中
- *        其余（含无节点）      → 待生产
- *   2) 一个节点都没勾时，回落到后端状态：
- *        草稿/待确认/待定金/已确认 → 待生产
- *        履约中/生产中            → 生产中
- *        待出运                   → 待出运
- *        已出运/已发货/待尾款      → 待尾款
- *        已完成                   → 已完成
- *   3) 「异常」是叠加条件：交期已过且未完成（派生，优先级最高）
- *   4) 「已取消」不进任何桶，只在「全部」里出现；作废单另有「作废单筛选」开关
- *
- * 因此 6 个标签的人数相加 = 全部人数 − 作废单，页面上能自证。
- */
-const ORDER_BUCKETS = ['待生产', '生产中', '待出运', '待尾款', '已完成', '异常'] as const;
-type OrderBucket = (typeof ORDER_BUCKETS)[number];
-
-/** 后端状态兜底映射（一个履约节点都没勾时使用） */
-const ORDER_STATUS_BUCKET: Record<string, OrderBucket> = {
-  草稿: '待生产',
-  待确认: '待生产',
-  待定金: '待生产',
-  已确认: '待生产',
-  待生产: '待生产',
-  履约中: '生产中',
-  生产中: '生产中',
-  待出运: '待出运',
-  已出运: '待尾款',
-  已发货: '待尾款',
-  待尾款: '待尾款',
-  已完成: '已完成',
-};
-
-function orderBucketOf(order: TradeOrder, today: string): OrderBucket | null {
-  if (order.status === '已取消') return null;
-
-  const done = new Set(
-    order.milestones.filter((m) => m.state === 'done').map((m) => m.name),
-  );
-
-  let base: OrderBucket;
-  if (done.size === 0) {
-    base = ORDER_STATUS_BUCKET[order.status] ?? '待生产';
-  } else if (done.has('签收')) {
-    base = '已完成';
-  } else if (done.has('出运')) {
-    base = done.has('尾款') ? '已完成' : '待尾款';
-  } else if (done.has('质检')) {
-    base = '待出运';
-  } else if (done.has('生产') || done.has('备料')) {
-    base = '生产中';
-  } else {
-    base = '待生产';
-  }
-
-  // 交期已过仍未完成 → 异常（已完成的不算异常）
-  if (base !== '已完成' && order.deliveryDate && order.deliveryDate < today) {
-    return '异常';
-  }
-  return base;
-}
 
 const MILESTONE_TONE: Record<MilestoneState, string> = {
   done: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
@@ -901,20 +830,11 @@ export function OrderCenterPage() {
    * 按「当前作废单范围」统计，不跟随搜索词——搜索时标签数保持不变，
    * 否则输入一个字所有计数都变成 0，看不出全局分布。
    */
-  const orderBucketCounts = useMemo(() => {
-    const today = new Date().toISOString().slice(0, 10);
-    const counts: Record<string, number> = { 全部: orderScoped.length };
-    for (const bucket of ORDER_BUCKETS) counts[bucket] = 0;
-    for (const order of orderScoped) {
-      const bucket = orderBucketOf(order, today);
-      if (bucket) counts[bucket] += 1;
-    }
-    return counts;
-  }, [orderScoped]);
+  const orderBucketCounts = useMemo(() => countOrderBuckets(orderScoped), [orderScoped]);
 
   const orders = useMemo(() => {
     const keyword = orderQuery.trim().toLowerCase();
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIso();
     return boardOrders.filter(
       (order) =>
         (orderStatus === '全部' || orderBucketOf(order, today) === orderStatus) &&
@@ -1227,8 +1147,11 @@ export function OrderCenterPage() {
 
           {/* ---------- 订单总览 ---------- */}
           <TabsContent value="overview" className="space-y-4">
-            {uiStyle === 'neo' && kpis ? <NeoOrderOverview kpis={kpis} orders={boardOrders} abnormal={abnormal} events={recentEvents} quoteCount={boardQuotations.filter((item)=>['待审批','已批准','已发送'].includes(item.status)).length} documentCount={boardDocuments.filter((item)=>item.status!=='齐全').length} onTab={setTab} onOrder={openOrderDetail} /> : <>
-            <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            {uiStyle === 'neo' && kpis ? <NeoOrderOverview kpis={kpis} orders={boardOrders} abnormal={abnormal} events={recentEvents} quoteCount={boardQuotations.filter((item)=>['待审批','已批准','已发送'].includes(item.status)).length} documentCount={boardDocuments.filter((item)=>item.status!=='齐全').length} receivableMoney={kpiMoney} onTab={setTab} onOrder={openOrderDetail} onNavigate={navigate} /> : <>
+            {/* 【原型 ordersHomePage 对齐】8 个指标一排：在途询盘 / 待报价 / 在产订单 / 待出运 /
+                待收款 / 异常订单 / 样品在途 / 待补单证。
+                第 8 个原型是「业务交接待办」，我们没有交接模型，换成同为待办口径的「待补单证」。 */}
+            <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 2xl:grid-cols-8">
               <KpiCard
                 label="在途询盘"
                 value={kpiView.openInquiries}
@@ -1237,59 +1160,52 @@ export function OrderCenterPage() {
                 tone="text-sky-600"
               />
               <KpiCard
-                label="样品进行中"
-                value={kpiView.samplesInTransit}
-                hint="寄出 / 签收 / 反馈"
-                icon={FlaskConical}
+                label="待报价"
+                value={kpis ? kpis.pendingQuoteInquiries : dash}
+                hint="今日需跟进"
+                icon={FileCheck2}
+                tone="text-amber-600"
+              />
+              <KpiCard
+                label="在产订单"
+                value={kpis ? kpis.inProduction : dash}
+                hint="预计本周完工"
+                icon={Boxes}
                 tone="text-violet-600"
               />
               <KpiCard
-                label="应收账款订单"
-                value={kpiView.receivableOrders}
-                hint={kpis ? `预计回款 ${kpiMoney}` : '数据不可用'}
+                label="待出运"
+                value={kpis ? kpis.awaitingShipment : dash}
+                hint="等订舱 / 报关"
+                icon={Truck}
+                tone="text-blue-600"
+              />
+              <KpiCard
+                label="待收款"
+                value={kpiMoney}
+                hint={kpis ? `${kpiView.receivableOrders} 单在回款中` : '数据不可用'}
                 icon={Banknote}
                 tone="text-emerald-600"
               />
               <KpiCard
-                label="生产中 / 待出运"
-                value={kpis ? `${kpis.inProduction} / ${kpis.awaitingShipment}` : dash}
-                hint="按履约节点推进"
-                icon={Boxes}
-                tone="text-blue-600"
-              />
-              <KpiCard
                 label="异常订单"
                 value={kpiView.abnormalOrders}
-                hint="节点受阻或回款逾期"
+                hint="需要立即处理"
                 icon={AlertTriangle}
                 tone="text-rose-600"
               />
               <KpiCard
-                label="销售订单总数"
-                value={boardReady ? boardOrders.length : dash}
-                hint="含已完成与已取消"
-                icon={Container}
-                tone="text-[#966733]"
-              />
-              <KpiCard
-                label="报价在途"
-                value={
-                  boardReady
-                    ? boardQuotations.filter((item) =>
-                        ['待审批', '已批准', '已发送'].includes(item.status),
-                      ).length
-                    : dash
-                }
-                hint="待审批 / 已批准 / 已发送"
-                icon={FileCheck2}
-                tone="text-amber-600"
+                label="样品在途"
+                value={kpiView.samplesInTransit}
+                hint="待寄出 / 运输中"
+                icon={FlaskConical}
+                tone="text-sky-600"
               />
               <KpiCard
                 label="待补单证"
                 value={
                   boardReady
-                    ? boardDocuments.filter((item) => item.status !== '齐全')
-                        .length
+                    ? boardDocuments.filter((item) => item.status !== '齐全').length
                     : dash
                 }
                 hint="影响报关或收汇"
@@ -1298,184 +1214,310 @@ export function OrderCenterPage() {
               />
             </section>
 
-            <section className="grid gap-4 xl:grid-cols-[1.2fr_.8fr]">
-              <div
-                className={`rounded-2xl border p-4 ${
-                  abnormal.length > 0
-                    ? 'border-rose-200 bg-rose-50/60'
-                    : 'border-[#e8dfcf] bg-[#fffdf8]'
-                }`}
-              >
-                <div
-                  className={`flex items-center gap-2 ${
-                    abnormal.length > 0 ? 'text-rose-700' : 'text-[#3d3427]'
-                  }`}
-                >
-                  {abnormal.length > 0 ? (
-                    <AlertTriangle className="size-4" />
-                  ) : (
-                    <ShieldCheck className="size-4 text-emerald-600" />
-                  )}
-                  <h2 className="text-sm font-bold">
-                    需要处理（{abnormal.length}）
-                  </h2>
-                </div>
-                <div className="mt-3 space-y-2">
-                  {abnormal.map((item) => (
+            <section className="grid gap-4 xl:grid-cols-[1.35fr_1fr]">
+              {/* ── 左栏：履约看板 + 最近订单（原型 dash-col 1） ───────────── */}
+              <div className="space-y-4">
+                <div className="rounded-2xl border border-[#e4dacc] bg-[#fffdf8] p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-bold">订单履约看板</h2>
+                      <p className="mt-1 text-[10px] text-[#8f8373]">
+                        当前订单在不同阶段的分布
+                      </p>
+                    </div>
                     <button
-                      key={item.orderCode}
                       type="button"
-                      onClick={() => {
-                        const order = boardOrders.find(
-                          (o) => o.code === item.orderCode,
-                        );
-                        if (order) openOrderDetail(order);
-                      }}
-                      className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left ${
-                        item.severity === 'high'
-                          ? 'bg-white ring-1 ring-rose-200'
-                          : 'bg-white/70 ring-1 ring-amber-200'
-                      }`}
+                      onClick={() => navigate('/orders/sales')}
+                      className="rounded-lg border border-[#ded3c3] px-2.5 py-1 text-[10px] font-medium text-[#4a4238] hover:bg-[#f7f2e9]"
                     >
-                      <span className="min-w-0">
-                        <b className="block truncate text-xs">
-                          {item.orderCode} · {item.customer}
-                        </b>
-                        <span className="mt-0.5 block text-[10px] text-rose-700/80">
-                          {item.reason}
-                        </span>
-                      </span>
-                      <ArrowUpRight className="size-3.5 shrink-0 text-rose-400" />
+                      查看订单 →
                     </button>
-                  ))}
-                  {abnormal.length === 0 && (
-                    <EmptyState
-                      variant="classic"
-                      className="py-6"
-                      icon={ShieldCheck}
-                      title="当前没有异常订单"
-                      description="节点受阻、回款逾期、单证缺失的订单会自动汇总到这里，需要您处理时才会亮起。"
-                    />
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => navigate('/finance/receivables')}
-                  className={`mt-3 text-[11px] font-semibold underline-offset-2 hover:underline ${
-                    abnormal.length > 0 ? 'text-rose-700' : 'text-[#8a5f2e]'
-                  }`}
-                >
-                  查看全部应收与回款 →
-                </button>
-              </div>
-
-              <div className="rounded-2xl border border-[#e4dacc] bg-[#fffdf8] p-4">
-                <div className="flex items-baseline justify-between gap-2">
-                  <h2 className="text-sm font-bold">最近动态</h2>
-                  <span className="text-[10px] text-[#a2947f]">
-                    共 {recentEvents.length} 条
-                  </span>
-                </div>
-                <p className="mt-1 text-[10px] text-[#8f8373]">
-                  业务节点与数字员工动作
-                </p>
-                <div className="mt-3 space-y-3">
-                  {recentEvents.length === 0 && (
-                    <EmptyState
-                      variant="classic"
-                      className="py-6"
-                      icon={Inbox}
-                      title="暂无业务动态"
-                      description="询盘、报价、样品、单证与回款的每一次流转都会记录在这里。"
-                    />
-                  )}
-                  {recentEvents.map((event, index) => (
-                    <div
-                      key={`${event.orderCode}-${index}`}
-                      className="flex gap-2.5"
-                    >
-                      <span
-                        className={`mt-1.5 size-2 shrink-0 rounded-full ${KIND_DOT[event.kind]}`}
-                      />
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-semibold">
-                          {event.title}
-                        </p>
-                        <p className="mt-0.5 text-[10px] text-[#978a7a]">
-                          {event.date} · {event.orderCode} · {event.customer}
-                        </p>
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+                    {ORDER_BUCKETS.map((bucket) => (
+                      <button
+                        key={bucket}
+                        type="button"
+                        onClick={() => navigate('/orders/sales')}
+                        className={`rounded-xl border px-3 py-2 text-left transition-colors ${
+                          bucket === '异常'
+                            ? 'border-rose-200 bg-rose-50/60 hover:bg-rose-50'
+                            : 'border-[#e8dfcf] bg-white hover:bg-[#faf5ea]'
+                        }`}
+                      >
+                        <span className="block text-[10px] text-[#8f8373]">{bucket}</span>
+                        <span
+                          className={`mt-0.5 block text-lg font-semibold tabular-nums ${
+                            bucket === '异常' ? 'text-rose-600' : 'text-[#2d2923]'
+                          }`}
+                        >
+                          {orderBucketCounts[bucket] ?? 0}
+                        </span>
+                        <span className="block text-[9px] text-[#a2947f]">
+                          {bucket === '异常' ? '需处理' : '在途'}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  {/* 十节点：用最近更新的一单做示例（原型这排是装饰，我们标出数据来源避免误读） */}
+                  {boardOrders[0] ? (
+                    <div className="mt-4">
+                      <p className="mb-1.5 text-[10px] text-[#a2947f]">
+                        节点示例：{boardOrders[0].code}
+                      </p>
+                      <div className="flex flex-wrap gap-1">
+                        {boardOrders[0].milestones.map((node) => (
+                          <span
+                            key={node.name}
+                            className={[
+                              'rounded-md px-1.5 py-0.5 text-[10px]',
+                              node.state === 'done'
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : node.state === 'active'
+                                  ? 'bg-amber-50 text-amber-700'
+                                  : 'bg-[#f4efe6] text-[#9a8f7b]',
+                            ].join(' ')}
+                          >
+                            {node.name}
+                          </span>
+                        ))}
                       </div>
                     </div>
-                  ))}
+                  ) : null}
+                </div>
+
+                <div className="rounded-2xl border border-[#e4dacc] bg-[#fffdf8] p-4">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-bold">最近订单</h2>
+                      <p className="mt-1 text-[10px] text-[#8f8373]">按更新时间排序</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/orders/sales')}
+                      className="rounded-lg border border-[#ded3c3] px-2.5 py-1 text-[10px] font-medium text-[#4a4238] hover:bg-[#f7f2e9]"
+                    >
+                      全部订单 →
+                    </button>
+                  </div>
+                  <div className="mt-2 divide-y divide-[#f0e9df]">
+                    {boardOrders.slice(0, 4).map((order) => (
+                      <button
+                        key={order.id}
+                        type="button"
+                        onClick={() => openOrderDetail(order)}
+                        className="flex w-full items-center justify-between gap-3 py-2.5 text-left hover:bg-[#fcfaf6]"
+                      >
+                        <span className="min-w-0">
+                          <b className="block truncate text-xs">
+                            {order.code} · {order.customer}
+                          </b>
+                          <span className="mt-0.5 block truncate text-[10px] text-[#958979]">
+                            {order.incoterm || '—'} · 交期 {order.deliveryDate || '—'} · 负责人{' '}
+                            {order.owner || '未分配'}
+                          </span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-2">
+                          <b className="text-xs">
+                            {formatMoney(order.totalAmount, order.currency)}
+                          </b>
+                          <StatusBadge status={order.status} />
+                        </span>
+                      </button>
+                    ))}
+                    {boardOrders.length === 0 ? (
+                      <EmptyState
+                        variant="classic"
+                        className="py-6"
+                        icon={Inbox}
+                        title="还没有订单"
+                        description="报价批准并转为销售订单后，会在这里出现。"
+                      />
+                    ) : null}
+                  </div>
                 </div>
               </div>
-            </section>
 
-            <section className="rounded-2xl border border-[#e8dfcf] bg-[#fffdf8] p-4">
-              <div className="flex items-baseline justify-between gap-2">
-                <h2 className="text-sm font-bold">快捷入口</h2>
-                <span className="text-[10px] text-[#a2947f]">
-                  点一下直达对应环节
-                </span>
-              </div>
-              <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
-                {[
-                  {
-                    key: 'inquiries',
-                    label: '询盘管理',
-                    hint: '登记与分配询盘',
-                    icon: ClipboardList,
-                  },
-                  {
-                    key: 'quotations',
-                    label: '报价管理',
-                    hint: '报价与审批',
-                    icon: FileCheck2,
-                  },
-                  {
-                    key: 'samples',
-                    label: '样品管理',
-                    hint: '寄样与客户反馈',
-                    icon: FlaskConical,
-                  },
-                  {
-                    key: 'orders',
-                    label: '销售订单',
-                    hint: '订单全流程',
-                    icon: Boxes,
-                  },
-                  {
-                    key: 'documents',
-                    label: '物流与单证',
-                    hint: '报关与收汇单证',
-                    icon: Container,
-                  },
-                  {
-                    key: 'receivables',
-                    label: '应收与回款',
-                    hint: '账期与收款登记',
-                    icon: Banknote,
-                  },
-                ].map((entry) => (
-                  <button
-                    key={entry.key}
-                    type="button"
-                    onClick={() => setTab(entry.key)}
-                    className="flex items-start gap-2.5 rounded-xl border border-[#e8dfcf] bg-white px-3 py-2.5 text-left transition-colors hover:border-[#c9a97a] hover:bg-[#faf5ea]"
+              {/* ── 右栏：需要处理 + 最近动态 + 快捷入口 ─────────────────── */}
+              <div className="space-y-4">
+                <div
+                  className={`rounded-2xl border p-4 ${
+                    abnormal.length > 0
+                      ? 'border-rose-200 bg-rose-50/60'
+                      : 'border-[#e8dfcf] bg-[#fffdf8]'
+                  }`}
+                >
+                  <div
+                    className={`flex items-center gap-2 ${
+                      abnormal.length > 0 ? 'text-rose-700' : 'text-[#3d3427]'
+                    }`}
                   >
-                    <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#faf5ea] text-[#a1743a]">
-                      <entry.icon className="size-3.5" />
-                    </span>
-                    <span className="min-w-0">
-                      <b className="block truncate text-xs font-semibold text-[#3d3427]">
-                        {entry.label}
-                      </b>
-                      <span className="mt-0.5 block truncate text-[10px] text-[#9a8f7b]">
-                        {entry.hint}
-                      </span>
-                    </span>
+                    {abnormal.length > 0 ? (
+                      <AlertTriangle className="size-4" />
+                    ) : (
+                      <ShieldCheck className="size-4 text-emerald-600" />
+                    )}
+                    <h2 className="text-sm font-bold">
+                      需要处理（{abnormal.length}）
+                    </h2>
+                  </div>
+                  <div className="mt-3 space-y-2">
+                    {abnormal.map((item) => (
+                      <button
+                        key={item.orderCode}
+                        type="button"
+                        onClick={() => {
+                          const order = boardOrders.find(
+                            (o) => o.code === item.orderCode,
+                          );
+                          if (order) openOrderDetail(order);
+                        }}
+                        className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left ${
+                          item.severity === 'high'
+                            ? 'bg-white ring-1 ring-rose-200'
+                            : 'bg-white/70 ring-1 ring-amber-200'
+                        }`}
+                      >
+                        <span className="min-w-0">
+                          <b className="block truncate text-xs">
+                            {item.orderCode} · {item.customer}
+                          </b>
+                          <span className="mt-0.5 block text-[10px] text-rose-700/80">
+                            {item.reason}
+                          </span>
+                        </span>
+                        <ArrowUpRight className="size-3.5 shrink-0 text-rose-400" />
+                      </button>
+                    ))}
+                    {abnormal.length === 0 && (
+                      <EmptyState
+                        variant="classic"
+                        className="py-6"
+                        icon={ShieldCheck}
+                        title="当前没有异常订单"
+                        description="节点受阻、回款逾期、单证缺失的订单会自动汇总到这里，需要您处理时才会亮起。"
+                      />
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/finance/receivables')}
+                    className={`mt-3 text-[11px] font-semibold underline-offset-2 hover:underline ${
+                      abnormal.length > 0 ? 'text-rose-700' : 'text-[#8a5f2e]'
+                    }`}
+                  >
+                    查看全部应收与回款 →
                   </button>
-                ))}
+                </div>
+
+                <div className="rounded-2xl border border-[#e4dacc] bg-[#fffdf8] p-4">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h2 className="text-sm font-bold">最近动态</h2>
+                    <span className="text-[10px] text-[#a2947f]">
+                      共 {recentEvents.length} 条
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[10px] text-[#8f8373]">
+                    业务节点与数字员工动作
+                  </p>
+                  <div className="mt-3 space-y-3">
+                    {recentEvents.length === 0 && (
+                      <EmptyState
+                        variant="classic"
+                        className="py-6"
+                        icon={Inbox}
+                        title="暂无业务动态"
+                        description="询盘、报价、样品、单证与回款的每一次流转都会记录在这里。"
+                      />
+                    )}
+                    {recentEvents.map((event, index) => (
+                      <div
+                        key={`${event.orderCode}-${index}`}
+                        className="flex gap-2.5"
+                      >
+                        <span
+                          className={`mt-1.5 size-2 shrink-0 rounded-full ${KIND_DOT[event.kind]}`}
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-semibold">
+                            {event.title}
+                          </p>
+                          <p className="mt-0.5 text-[10px] text-[#978a7a]">
+                            {event.date} · {event.orderCode} · {event.customer}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-[#e8dfcf] bg-[#fffdf8] p-4">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h2 className="text-sm font-bold">快捷入口</h2>
+                    <span className="text-[10px] text-[#a2947f]">
+                      点一下直达对应环节
+                    </span>
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2.5">
+                    {[
+                      {
+                        label: '询盘管理',
+                        hint: '登记与分配询盘',
+                        icon: ClipboardList,
+                        to: '/orders/inquiries',
+                      },
+                      {
+                        label: '报价管理',
+                        hint: '报价与审批',
+                        icon: FileCheck2,
+                        to: '/orders/quotes',
+                      },
+                      {
+                        label: '销售订单',
+                        hint: '订单全流程',
+                        icon: Boxes,
+                        to: '/orders/sales',
+                      },
+                      {
+                        label: '物流与单证',
+                        hint: '报关与收汇单证',
+                        icon: Container,
+                        to: '/documents',
+                      },
+                      {
+                        label: '应收台账',
+                        hint: '账期与收款登记',
+                        icon: Banknote,
+                        to: '/finance/receivables',
+                      },
+                      {
+                        label: '客户列表',
+                        hint: '找客户与联系人',
+                        icon: FileWarning,
+                        to: '/crm/customers',
+                      },
+                    ].map((entry) => (
+                      <button
+                        key={entry.label}
+                        type="button"
+                        onClick={() => navigate(entry.to)}
+                        className="flex items-start gap-2.5 rounded-xl border border-[#e8dfcf] bg-white px-3 py-2.5 text-left transition-colors hover:border-[#c9a97a] hover:bg-[#faf5ea]"
+                      >
+                        <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#faf5ea] text-[#a1743a]">
+                          <entry.icon className="size-3.5" />
+                        </span>
+                        <span className="min-w-0">
+                          <b className="block truncate text-xs font-semibold text-[#3d3427]">
+                            {entry.label}
+                          </b>
+                          <span className="mt-0.5 block truncate text-[10px] text-[#9a8f7b]">
+                            {entry.hint}
+                          </span>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
             </section>
             </>}

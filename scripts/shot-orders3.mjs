@@ -118,6 +118,31 @@ check('报价：有状态标签', quo.chips.length >= 6, `${quo.chips.length} �
 check('报价：标签带计数', quo.chips.every((c) => /\d+$/.test(c)));
 check('报价：无页内重复标签栏', !quo.text.includes('订单总览'));
 
+// ── 4) 工作台（原型 ordersHomePage） ────────────────────────
+await page.goto(LIVE + '/orders', { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(2600);
+await page.screenshot({ path: path.join(OUT, '05-workbench.png'), fullPage: true });
+const wb = await page.evaluate(() => {
+  const main = document.querySelector("main[data-app-scroll-root='true']") || document.querySelector('main');
+  const strip = main.querySelector('.nb-metric-strip');
+  return {
+    metricCount: strip ? strip.children.length : 0,
+    metricLabels: strip ? [...strip.children].map((el) => el.querySelector('span')?.textContent || '') : [],
+    text: main.innerText,
+    buckets: [...main.querySelectorAll('.nb-bucket')].map((el) => el.innerText.replace(/\n/g, ' ')),
+  };
+});
+check('工作台：指标 8 个', wb.metricCount === 8, `实际 ${wb.metricCount}`);
+for (const label of ['在途询盘', '待报价', '在产订单', '待出运', '待收款', '异常订单', '样品在途', '待补单证']) {
+  check(`工作台：指标「${label}」`, wb.metricLabels.includes(label), wb.metricLabels.join('/'));
+}
+check('工作台：履约看板 6 格', wb.buckets.length === 6, `实际 ${wb.buckets.length}`);
+check('工作台：有「最近订单」', wb.text.includes('最近订单'));
+check('工作台：有「优先处理」', wb.text.includes('优先处理'));
+check('工作台：有「快速入口」', wb.text.includes('快速入口'));
+check('工作台：无 $NaN', !wb.text.includes('$NaN'), '出现 $NaN 说明多币种折算又缺汇率');
+check('工作台：条款不带 Odoo 内部 id', !/\d+,\[[A-Z]{3}\]/.test(wb.text), '出现 4,[FOB] 这类原始值');
+
 await b.close();
 
 console.log(`\n${pass} 通过 / ${fails.length} 失败`);
