@@ -1,12 +1,15 @@
 /**
- * 客户列表 `/crm/customers`（docs/137 第三轮，对齐原型 customerListPage）
+ * 客户列表 `/crm/customers`（docs/137 第三轮 + docs/145 §2.0 #3，对齐原型 customerListPage）
  *
- * 原型：三视图（我的客户 / 团队客户 / 回收站）+ 阶段 / 意向筛选 + 13 列表格 + 批量操作。
- * 本轮取舍（不编造字段）：
- *   - 原型有、现有数据源没有的列（客户等级 A/B/C、AI 评分、邮箱/微信）不展示；
- *   - 保留真实可得的列：客户、阶段、意向/概率、来源、国家地区、负责人、下次跟进、预算与加权；
- *   - 「导入」现有系统未实现 → 顶栏占位；「批量转移」管理员可用（真实调 assign），
- *     「批量打标签」现有接口只能逐条改，先占位提示。
+ * 原型：三视图（我的客户 / 团队客户 / 回收站）+ 阶段 / 意向 / 等级筛选 + 13 列表格 + 批量操作。
+ * 列口径（2026-11-23 老牛定「先占位」）：原型 13 列**一列不裁**，模型没字段的用 `—` 占位，
+ * 有真值的照填：
+ *   - 等级 / AI 评分 / 微信：CrmCustomer 无此字段 → `—`；
+ *   - 邮箱：有 `email` 真值（Odoo email_from 回落），填真实值；微信仍 `—`；
+ *   - 最近跟进 / 下次：模型只有 `next_follow_up_at`（下次），最近跟进那一行 `—`；
+ *   - 其余（客户 / 阶段 / 意向·概率 / 来源 / 国家地区 / 负责人 / 预算·加权）真实值。
+ * 「导入」现有系统未实现 → 顶栏占位；「批量转移」管理员可用（真实调 assign），
+ * 「批量打标签」现有接口只能逐条改，先占位提示。
  *
  * 搜索框在顶栏（原型的 topbar），本页只消费 store 里的关键词，不再重复摆一个输入框。
  */
@@ -237,6 +240,21 @@ export function CrmCustomerListPage({
                   ))}
                 </select>
 
+                <label className="sr-only" htmlFor="crm-level-filter">等级</label>
+                <select
+                  id="crm-level-filter"
+                  value="all"
+                  onChange={(e) => {
+                    if (e.target.value !== 'all') toast.info('客户等级字段未接入，暂无法按等级筛选');
+                  }}
+                  className="h-8 rounded-md border border-border bg-card px-2 text-[13px] text-foreground"
+                >
+                  <option value="all">全部等级</option>
+                  <option value="A">A 级</option>
+                  <option value="B">B 级</option>
+                  <option value="C">C 级</option>
+                </select>
+
                 <Button
                   variant="ghost"
                   size="sm"
@@ -335,13 +353,16 @@ export function CrmCustomerListPage({
                     </th>
                   )}
                   <th className={TH}>客户</th>
+                  <th className={TH}>等级</th>
                   <th className={TH}>阶段</th>
                   {!recycle && <th className={TH}>意向 / 概率</th>}
+                  {!recycle && <th className={TH}>AI 评分</th>}
                   <th className={TH}>来源</th>
+                  {!recycle && <th className={TH}>邮箱 / 微信</th>}
                   <th className={TH}>国家 / 地区</th>
                   <th className={TH}>{recycle ? '原负责人' : '负责人'}</th>
-                  {!recycle && <th className={TH}>下次跟进</th>}
-                  {!recycle && <th className={TH}>预算 / 加权</th>}
+                  {!recycle && <th className={TH}>最近跟进 / 下次</th>}
+                  {!recycle && <th className={TH}>商机金额 / 加权</th>}
                   <th className={`${TH} text-right`}>{recycle ? '删除 / 操作' : '操作'}</th>
                 </tr>
               </thead>
@@ -381,6 +402,8 @@ export function CrmCustomerListPage({
                           {c.id} · {c.industry || '行业未填'}
                         </span>
                       </td>
+                      {/* 等级：原型 A/B/C，模型无字段 → 占位 */}
+                      <td className={TD}><span className="text-muted-foreground">—</span></td>
                       <td className={TD}>
                         <span className="inline-flex rounded-full bg-secondary px-2 py-0.5 text-xs text-foreground">
                           {odooStageLabel(c)}
@@ -396,9 +419,23 @@ export function CrmCustomerListPage({
                           </span>
                         </td>
                       )}
+                      {/* AI 评分：原型有分值 + 更新时间，模型无字段 → 占位 */}
+                      {!recycle && (
+                        <td className={TD}>
+                          <span className="text-muted-foreground">—</span>
+                          <span className="mt-0.5 block text-xs text-muted-foreground">—</span>
+                        </td>
+                      )}
                       <td className={TD}>
                         <span className="block max-w-[140px] truncate">{c.source || '未记录'}</span>
                       </td>
+                      {/* 邮箱 / 微信：email 有真值，微信模型无字段 → 占位 */}
+                      {!recycle && (
+                        <td className={TD}>
+                          <span className="block max-w-[180px] truncate text-xs">{c.email || '—'}</span>
+                          <span className="mt-0.5 block text-xs text-muted-foreground">微信 —</span>
+                        </td>
+                      )}
                       <td className={TD}>
                         <span className="block max-w-[120px] truncate">{c.region || '未填写'}</span>
                       </td>
@@ -407,10 +444,12 @@ export function CrmCustomerListPage({
                           {c.owner_name || (c.pool === 'public' ? '公海' : '未分配')}
                         </span>
                       </td>
+                      {/* 最近跟进 / 下次：模型只有 next_follow_up_at（下次），最近跟进那行占位 */}
                       {!recycle && (
                         <td className={TD}>
-                          <span className={overdue ? 'font-medium text-destructive' : 'text-muted-foreground'}>
-                            {c.next_follow_up_at ? c.next_follow_up_at.slice(0, 10) : '未安排'}
+                          <span className="block text-muted-foreground">最近 —</span>
+                          <span className={overdue ? 'mt-0.5 block text-xs font-medium text-destructive' : 'mt-0.5 block text-xs text-muted-foreground'}>
+                            下次 {c.next_follow_up_at ? c.next_follow_up_at.slice(0, 10) : '未安排'}
                             {overdue ? ' · 已逾期' : ''}
                           </span>
                         </td>
