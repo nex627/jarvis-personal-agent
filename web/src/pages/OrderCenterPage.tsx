@@ -1546,6 +1546,10 @@ export function OrderCenterPage() {
                   />
                 </div>
                 <VoidScopeSelect value={voidScope} onChange={setVoidScope} />
+                {/* 【docs/145 §2.2】原型 orderListPage 右上角「新建订单」→ 三步向导 */}
+                <Button size="sm" className="h-9 shrink-0" asChild>
+                  <Link to="/orders/sales/new">新建订单</Link>
+                </Button>
               </div>
 
               <div className="overflow-x-auto">

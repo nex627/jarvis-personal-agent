@@ -268,6 +268,7 @@ const PurchaseOrderDetailPage = lazy(() =>
     default: m.default,
   })),
 );
+const NewSalesOrderPage = lazy(() => import('./pages/NewSalesOrderPage'));
 const SalesOrderDetailPage = lazy(() =>
   import('./pages/SalesOrderDetailPage').then((m) => ({
     default: m.default,
@@ -936,6 +937,15 @@ const appRoutes = createRoutesFromElements(
         element={
           <Suspense fallback={<ShellFallback />}>
             <QuotationDetailPage />
+          </Suspense>
+        }
+      />
+      {/* 【docs/145 §2.2】新建销售订单三步向导（原型 newOrderPage） */}
+      <Route
+        path="/orders/sales/new"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <NewSalesOrderPage />
           </Suspense>
         }
       />
