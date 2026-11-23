@@ -1,4 +1,5 @@
 import { replaceInApp, stripBasePath, withBasePath } from '../utils/url';
+import { applyDemoFallback } from '../services/demo-fallback';
 
 const REQUEST_TIMEOUT_MS = 8000;
 
@@ -111,7 +112,11 @@ export async function apiFetch<T>(
         message: `Invalid API response (content-type: ${ct || 'none'}) for ${requestPath}`,
       } as ApiError;
     }
-    return await res.json();
+    const body = (await res.json()) as unknown;
+    // 「真实可用但为空」的读接口按登记表换成样例（本地默认开，见
+    // services/demo-fallback.ts）；写操作与非登记路径一律原样返回。
+    const isRead = !fetchOptions.method || fetchOptions.method === 'GET';
+    return (isRead ? applyDemoFallback(path, body) : body) as T;
   } catch (err) {
     // Fetch resolves as soon as response headers arrive. Keep cancellation and
     // timeout active through body consumption as well, and normalize an abort

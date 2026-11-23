@@ -7,6 +7,7 @@ import { BugReportDialog } from '../common/BugReportDialog';
 import { useBugReportStore } from '../../stores/bug-report';
 import { BottomTabBar } from './BottomTabBar';
 import { ConnectionBanner } from '../common/ConnectionBanner';
+import { DemoFallbackBanner } from '../common/DemoFallbackBanner';
 import { wsManager } from '../../api/ws';
 import { useTheme } from '../../hooks/useTheme';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
@@ -257,6 +258,8 @@ export function AppLayout() {
 
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
         <ConnectionBanner />
+        {/* docs/145 §3.1：真实库为空的模块回退到样例时，这里必须明示。 */}
+        <DemoFallbackBanner />
         {/* 🔴 2026-11-05：全局顶部条（`Sanshi AI / 经营总览 + 日期`）**全部页面去掉**。
             理由：它只重复侧栏已有的信息（当前模块名）+ 一个日期，却常驻 54px。
             原先它承担的其它职责都已另有归处：
