@@ -980,6 +980,8 @@ const appRoutes = createRoutesFromElements(
         '/erp/suppliers',
         '/erp/products',
         '/erp/products/prices',
+        // 原型产品页 quoteLedger 外销报价台账（ErpPage 的 quotations tab）
+        '/erp/quotations',
         '/erp/purchases',
         '/erp/purchases/plan',
         '/erp/purchases/receipts',

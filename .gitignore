@@ -56,4 +56,4 @@ web/.dist-*/
 web/.tsbuildinfo
 
 # 本地干净构建目录（绕过 prepareOutDir 偶发失败，非产物交付）
-web/dist-fresh/
+web/dist-fresh*/

@@ -492,6 +492,8 @@ const ERP_TAB_PATH: Record<string, string> = {
   dashboard: '/erp',
   partners: '/erp/suppliers',
   products: '/erp/products',
+  // 原型产品页 quoteLedger 的外销报价台账：独立 URL，但不进悬浮栏六标签（docs/143）
+  quotations: '/erp/quotations',
   purchases: '/erp/purchases',
   stock: '/erp/stock',
   manufacturing: '/erp/manufacturing',
@@ -551,6 +553,7 @@ export function ErpPage() {
         'partners',
         'products',
         'prices',
+        'quotations',
         'purchases',
         'manufacturing',
         'stock',
@@ -1413,6 +1416,13 @@ function ProductsTab({
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
+        {/* 原型产品页的「外销报价台账」是同一页的第二张表；我们做成 ERP 独立 URL，这里给入口 */}
+        <Button size="sm" variant="outline" asChild>
+          <Link to="/erp/quotations">
+            <FileText className="size-4 mr-1" />
+            外销报价台账
+          </Link>
+        </Button>
         <Button size="sm" variant="outline" onClick={() => toast.info('导出价格表：后端接口待开发')}>
           <Download className="size-4 mr-1" />
           导出价格表
@@ -6452,19 +6462,24 @@ function QuotationsTab({
                 >
                   客户
                 </th>
-                <th className={th()}>条款</th>
-                {/* 经典版把行数并进报价单号单元格（下方小字），腾出列宽给操作列 */}
-                {!classic && <th className={th()}>行数</th>}
-                <th className={th()}>金额</th>
                 {classic ? (
-                  <th className={th()}>毛重 / 体积</th>
+                  <>
+                    <th className={th()}>条款</th>
+                    <th className={th()}>金额</th>
+                    <th className={th()}>毛重 / 体积</th>
+                  </>
                 ) : (
                   <>
-                    <th className={th()}>毛重(kg)</th>
-                    <th className={th()}>体积(m³)</th>
+                    {/* 原型产品页 quoteLedger 外销报价台账 10 列 */}
+                    <th className={th()}>报价日期</th>
+                    <th className={th()}>有效期至</th>
+                    <th className={th()}>币种汇率</th>
+                    <th className={th()}>数量 / 单价</th>
+                    <th className={th()}>金额</th>
                   </>
                 )}
                 <th className={th()}>状态</th>
+                {!classic && <th className={th()}>来源备注</th>}
                 <th className={th('text-right')}>操作</th>
               </tr>
             </thead>
@@ -6475,48 +6490,53 @@ function QuotationsTab({
                   <tr key={t.id} className="hover:bg-muted/30">
                     <td className={td('font-mono text-xs')}>
                       {t.quote_no}
-                      {classic && (
-                        <span className="block font-sans text-xs text-muted-foreground">
-                          {t.line_count ?? (t.lines?.length || 0)} 行
-                        </span>
-                      )}
+                      <span className="block font-sans text-xs text-muted-foreground">
+                        {classic
+                          ? `${t.line_count ?? (t.lines?.length || 0)} 行`
+                          : [t.incoterm, t.port_loading].filter(Boolean).join(' ') || '条款未填'}
+                      </span>
                     </td>
                     <td className="px-3 py-2 font-medium text-foreground">
                       {t.partner_name || '—'}
                     </td>
-                    <td className={td('text-muted-foreground')}>
-                      {[t.incoterm, t.port_loading].filter(Boolean).join(' ') ||
-                        '—'}
-                    </td>
-                    {!classic && (
-                      <td className={td('tabular-nums')}>
-                        {t.line_count ?? (t.lines?.length || 0)}
-                      </td>
-                    )}
-                    <td className={td('tabular-nums')}>
-                      {fmtMoney(t.total_amount, t.currency)}
-                    </td>
                     {classic ? (
-                      <td className={td('tabular-nums')}>
-                        {Number(t.total_gross_weight_kg || 0).toLocaleString(
-                          'en-US',
-                          { maximumFractionDigits: 1 },
-                        )}{' '}
-                        kg
-                        <span className="block text-xs text-muted-foreground">
-                          {Number(t.total_pack_volume_m3 || 0).toFixed(3)} m³
-                        </span>
-                      </td>
-                    ) : (
                       <>
+                        <td className={td('text-muted-foreground')}>
+                          {[t.incoterm, t.port_loading].filter(Boolean).join(' ') || '—'}
+                        </td>
+                        <td className={td('tabular-nums')}>
+                          {fmtMoney(t.total_amount, t.currency)}
+                        </td>
                         <td className={td('tabular-nums')}>
                           {Number(t.total_gross_weight_kg || 0).toLocaleString(
                             'en-US',
                             { maximumFractionDigits: 1 },
-                          )}
+                          )}{' '}
+                          kg
+                          <span className="block text-xs text-muted-foreground">
+                            {Number(t.total_pack_volume_m3 || 0).toFixed(3)} m³
+                          </span>
+                        </td>
+                      </>
+                    ) : (
+                      <>
+                        <td className={td('whitespace-nowrap tabular-nums')}>
+                          {t.quote_date || '—'}
+                        </td>
+                        <td className={td('whitespace-nowrap tabular-nums')}>
+                          {t.valid_until || '—'}
+                        </td>
+                        <td className={td('whitespace-nowrap tabular-nums')}>
+                          {t.currency} @ {t.exchange_rate ?? '—'}
                         </td>
                         <td className={td('tabular-nums')}>
-                          {Number(t.total_pack_volume_m3 || 0).toFixed(3)}
+                          {t.line_count ?? (t.lines?.length || 0)} 项
+                          <span className="block text-xs text-muted-foreground">
+                            {fmtMoney(t.total_amount, t.currency)}
+                          </span>
+                        </td>
+                        <td className={td('tabular-nums')}>
+                          {fmtMoney(t.total_amount, t.currency)}
                         </td>
                       </>
                     )}
@@ -6528,6 +6548,16 @@ function QuotationsTab({
                         {t.status}
                       </Badge>
                     </td>
+                    {!classic && (
+                      <td className={td('max-w-[180px]')}>
+                        <span className="block truncate" title={t.notes || ''}>
+                          {t.notes || '—'}
+                        </span>
+                        <span className="block text-xs text-muted-foreground">
+                          毛重 {Number(t.total_gross_weight_kg || 0).toLocaleString('en-US', { maximumFractionDigits: 1 })} kg · 体积 {Number(t.total_pack_volume_m3 || 0).toFixed(3)} m³
+                        </span>
+                      </td>
+                    )}
                     <td className={td()}>
                       <div className="flex items-center justify-end gap-1">
                         {canEdit && !t.converted_order_id && (
@@ -6632,6 +6662,13 @@ function QuotationsTab({
               })}
             </tbody>
           </table>
+        </div>
+      )}
+      {/* 原型 quoteLedger 的 table-foot：条数 + 币种/汇率口径 */}
+      {!classic && filtered.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2 text-[11px] text-muted-foreground">
+          <span>当前显示 {filtered.length} 张报价单 · 按更新时间排序</span>
+          <span>金额按报价币种展示，汇率仅供折算参考；毛重与体积见「来源备注」副行</span>
         </div>
       )}
 

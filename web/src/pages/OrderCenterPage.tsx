@@ -1742,6 +1742,8 @@ export function OrderCenterPage() {
                     <th className="px-3 py-3 font-medium">负责人</th>
                     <th className="px-3 py-3 font-medium">优先级</th>
                     <th className="px-4 py-3 text-right font-medium">状态</th>
+                    {/* 原型 inquiryListPage 第 9 列「下一步」，我们无 collab/quote 关联字段 → 占位 */}
+                    <th className="px-4 py-3 font-medium">下一步</th>
                     <th className="px-4 py-3 text-right font-medium">操作</th>
                   </tr>
                 </thead>
@@ -1793,6 +1795,7 @@ export function OrderCenterPage() {
                       <td className="px-4 py-3 text-right">
                         <StatusBadge status={item.status} />
                       </td>
+                      <td className="px-4 py-3 text-[#8f8373]">—</td>
                       <td
                         className="px-4 py-3 text-right"
                         onClick={(e) => e.stopPropagation()}
@@ -1878,6 +1881,8 @@ export function OrderCenterPage() {
                     <th className="px-3 py-3 font-medium">付款 / 贸易条款</th>
                     <th className="px-3 py-3 font-medium">有效期至</th>
                     <th className="px-3 py-3 font-medium">负责人</th>
+                    {/* 原型 quoteListPage 有「更新时间」，我们 updatedAt 是真值 */}
+                    <th className="px-3 py-3 font-medium">更新时间</th>
                     <th className="px-4 py-3 text-right font-medium">状态</th>
                     <th className="px-4 py-3 text-right font-medium">操作</th>
                   </tr>
@@ -1941,6 +1946,9 @@ export function OrderCenterPage() {
                         {item.validUntil}
                       </td>
                       <td className="px-3 py-3 text-[#675f54]">{item.owner}</td>
+                      <td className="whitespace-nowrap px-3 py-3 text-[#675f54]">
+                        {item.updatedAt || '—'}
+                      </td>
                       <td className="px-4 py-3 text-right">
                         <StatusBadge status={item.status} />
                       </td>
@@ -1990,6 +1998,11 @@ export function OrderCenterPage() {
                   }
                 />
               ) : null}
+              {/* 原型 quoteListPage 的 table-foot：范围/条数 + 毛利率口径 */}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#f0e9df] px-4 py-2.5 text-[10px] text-[#8f8373]">
+                <span>当前显示 {quotations.length} 条报价（共 {boardQuotations.length} 条）· 按更新时间排序</span>
+                <span>毛利率仅在成本已录入时计算，未录入显示「—」，不以 0 代替</span>
+              </div>
             </TableCard>
           </TabsContent>
 
