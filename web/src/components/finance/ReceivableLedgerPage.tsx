@@ -9,7 +9,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CalendarClock, Loader2, Search, Wallet } from 'lucide-react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   EmptyHint,
   PageBody,
@@ -41,6 +41,7 @@ type Filter = (typeof FILTERS)[number];
 
 export function ReceivableLedgerPage() {
   const { invoices, loading, error, reload } = useFinanceData();
+  const navigate = useNavigate();
   const [params] = useSearchParams();
   const [filter, setFilter] = useState<Filter>('全部未结');
   const [currency, setCurrency] = useState('all');
@@ -320,11 +321,12 @@ export function ReceivableLedgerPage() {
                         </td>
                         <td className={`${TD} text-muted-foreground`}>—</td>
                         <td className={`${TD} text-right`}>
-                          {/* 应收详情整页需收款计划/催收时间线模型，尚未建（docs/145 §2.1），不假装可点 */}
+                          {/* 【docs/145 §2.1】应收详情整页：发票信息/收款进度用真值，
+                              收款计划/催收时间线无模型 → 详情页内明确空态，不编造 */}
                           <button
                             type="button"
                             className="text-xs text-primary hover:underline"
-                            onClick={() => toast.info('应收详情需要收款计划与催收记录模型，接口待开发')}
+                            onClick={() => navigate(`/finance/receivables/${encodeURIComponent(inv.id)}`)}
                           >
                             详情
                           </button>

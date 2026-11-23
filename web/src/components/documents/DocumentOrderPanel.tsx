@@ -6,6 +6,7 @@
  *   数据口径：全部来自 /api/business/documents，与单证中心同源。
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -435,6 +436,12 @@ function DocRow({
               回草稿
             </Button>
           ) : null}
+          <Link
+            to={`/documents/${encodeURIComponent(doc.id)}`}
+            className="rounded px-1.5 py-0.5 text-[10px] font-medium text-brand-600 hover:bg-muted"
+          >
+            详情
+          </Link>
           <Button size="sm" variant="ghost" className="h-6 px-1.5 text-[10px]" disabled={!!busy} onClick={onPrint}>
             打印
           </Button>

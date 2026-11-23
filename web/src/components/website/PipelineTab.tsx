@@ -4,6 +4,7 @@
 // 具体撰写与改写由建站专家在会话里完成。上线必须填真实可打开地址，
 // 否则验收就形同虚设。
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   Check,
@@ -491,6 +492,13 @@ export function PipelineTab({ onChanged }: PipelineTabProps) {
                           )}
 
                           <div className="mt-2 flex flex-wrap gap-1">
+                            {/* 【docs/145 §2.1】打开内容详情整页（原型 contentDetailPage） */}
+                            <Link
+                              to={`/website/content/${encodeURIComponent(brief.id)}`}
+                              className="inline-flex items-center gap-1 rounded-md border border-input px-1.5 py-0.5 text-[10px] font-medium text-foreground hover:bg-muted"
+                            >
+                              详情 <ExternalLink className="size-3" />
+                            </Link>
                             {column.key === 'backlog' && (
                               <>
                                 <Button

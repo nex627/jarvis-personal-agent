@@ -280,6 +280,18 @@ const InquiryDetailPage = lazy(() =>
 const QuotationDetailPage = lazy(() =>
   import('./pages/QuotationDetailPage').then((m) => ({ default: m.default })),
 );
+// 【docs/145 §2.1】网站内容详情整页（原型 contentDetailPage）
+const ContentDetailPage = lazy(() =>
+  import('./pages/ContentDetailPage').then((m) => ({ default: m.default })),
+);
+// 【docs/145 §2.1】单份单证详情整页（原型 docDetailPage）
+const DocDetailPage = lazy(() =>
+  import('./pages/DocDetailPage').then((m) => ({ default: m.default })),
+);
+// 【docs/145 §2.1】应收详情整页（原型 receivableDetailPage）
+const ReceivableDetailPage = lazy(() =>
+  import('./pages/ReceivableDetailPage').then((m) => ({ default: m.default })),
+);
 const DevicesPage = lazy(() =>
   import('./pages/DevicesPage').then((m) => ({ default: m.DevicesPage })),
 );
@@ -862,11 +874,29 @@ const appRoutes = createRoutesFromElements(
           }
         />
       ))}
+      {/* 【docs/145 §2.1】应收详情整页（原型 receivableDetailPage） */}
+      <Route
+        path="/finance/receivables/:id"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <ReceivableDetailPage />
+          </Suspense>
+        }
+      />
       <Route
         path="/website"
         element={
           <Suspense fallback={<ShellFallback />}>
             <WebsitePage />
+          </Suspense>
+        }
+      />
+      {/* 【docs/145 §2.1】网站内容详情整页（原型 contentDetailPage） */}
+      <Route
+        path="/website/content/:id"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <ContentDetailPage />
           </Suspense>
         }
       />
@@ -957,6 +987,16 @@ const appRoutes = createRoutesFromElements(
         element={
           <Suspense fallback={<ShellFallback />}>
             <DocTemplatesPage />
+          </Suspense>
+        }
+      />
+      {/* 【docs/145 §2.1】单份单证详情整页（原型 docDetailPage）。放在静态路由之后：
+          React Router v6 静态段优先，但显式靠后更保险（templates 不会被 :id 吞）。 */}
+      <Route
+        path="/documents/:id"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <DocDetailPage />
           </Suspense>
         }
       />
