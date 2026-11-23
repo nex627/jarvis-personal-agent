@@ -36,7 +36,7 @@ import {
 import { api } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { EmptyHint, Panel, Stat, StatGrid } from '@/components/biz/ui';
+import { EmptyHint, PageBody, Panel, Stat, StatGrid } from '@/components/biz/ui';
 
 interface Partner {
   id: string;
@@ -267,8 +267,8 @@ export function Supplier360Page() {
   const p = partner;
 
   return (
-    <div className="px-5 py-5 lg:px-7">
-      <div className="mx-auto flex max-w-7xl flex-col gap-4">
+    // 宽度走 PageBody（全宽 + 16/24 边距），与 ERP 其它页同一口径 —— 见 ui.tsx 注释
+    <PageBody>
         {/* ── entity-hero ───────────────────────────────────────────── */}
         <div className="flex flex-wrap items-start gap-3">
           <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-brand-100 text-brand-600">
@@ -365,7 +365,10 @@ export function Supplier360Page() {
                 <div className="space-y-5">
                   <div>
                     <h3 className="mb-2 text-xs font-semibold text-foreground">基本信息</h3>
-                    <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+                    {/* 2026-11-23：随页面宽度统一（全宽）后，两列会把 8 个字段拉成
+                        4 行、每行两端相隔半个屏。md 起改 4 列 —— 与客户 360 字段区
+                        同构（CrmCustomer360Page 的 `grid-cols-2 md:grid-cols-4`）。 */}
+                    <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 md:grid-cols-4">
                       {[
                         ['供应商全称', p.name],
                         ['类型', p.partner_type],
@@ -725,7 +728,6 @@ export function Supplier360Page() {
             </Panel>
           </div>
         </div>
-      </div>
-    </div>
+    </PageBody>
   );
 }

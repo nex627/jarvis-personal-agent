@@ -1581,14 +1581,12 @@ html:not(.dark):not(.theme-orange):not(.theme-neutral):not([data-ui-style="neo"]
     radial-gradient(120% 70% at 12% 0%, rgba(79, 193, 196, 0.08), transparent 55%),
     var(--background);
 }
-/* 统一内容最大宽度与页内边距——作用在每个路由页面的根节点上，
-   不需要逐页改 className。业务页面自身若已设置更精细的内边距/宽度，
-   该页面根节点的直接样式仍可被其自身更具体的规则覆盖。 */
-[data-ui-style="neo"] main[data-app-scroll-root='true'] > * {
-  max-width: 1440px;
-  margin-left: auto;
-  margin-right: auto;
-}
+/* 【2026-11-23 废止】这里原来有一条兜底：
+     [data-ui-style="neo"] main[data-app-scroll-root='true'] > * { max-width: 1440px; }
+   实测它没生效（ERP 内容宽 1670 > 1440，computed max-width = none），
+   但留着是隐患：哪天被修好，全站会从「全宽」突然收窄到 1440。
+   页面宽度现在只有一处口径 —— PageBody / PageShell（全宽 + 16/24 边距），
+   见 web/src/components/biz/ui.tsx 的 PageBody 注释。不要在这里再写 max-width。 */
 
 /* ── 卡片 / 弹层 玻璃质感 ── */
 [data-ui-style="neo"] [data-slot='card'] {

@@ -2155,7 +2155,7 @@ export function CrmPage() {
         (followUpBoard.dueToday > 0 || followUpBoard.overdue > 0) && (
           <section className={isNeo ? 'px-4 pt-4 lg:px-6' : ''}>
             <div
-              className={`${isNeo ? 'mx-auto max-w-7xl ' : ''}rounded-xl border border-amber-300 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950/30`}
+              className={`rounded-xl border border-amber-300 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950/30`}
             >
               <div className="flex items-center gap-2 text-xs font-medium text-amber-800 dark:text-amber-300">
                 <BellRing className="size-4 shrink-0" />
@@ -2216,7 +2216,7 @@ export function CrmPage() {
       {!isNeo && !trashed && (
         <section className={isNeo ? 'px-4 pt-3 lg:px-6' : ''}>
           <div
-            className={`${isNeo ? 'mx-auto max-w-7xl ' : ''}rounded-2xl border border-[#e2d8cc] bg-[#fffdf8] p-4 shadow-[0_2px_18px_rgba(120,100,60,0.08)]`}
+            className={`rounded-2xl border border-[#e2d8cc] bg-[#fffdf8] p-4 shadow-[0_2px_18px_rgba(120,100,60,0.08)]`}
           >
             <div className="mb-2.5 flex flex-wrap items-center gap-2">
               <Target className="size-3.5 text-[#a1743a]" />
@@ -2450,7 +2450,7 @@ export function CrmPage() {
       {!isNeo && crmView === 'public' && !trashed && viewMode === 'list' && poolStrategy && (
           <section className={isNeo ? 'px-4 lg:px-6' : ''}>
             <div
-              className={`${isNeo ? 'mx-auto max-w-7xl ' : ''}rounded-xl border border-[#e8dfcf] bg-white p-3.5`}
+              className={`rounded-xl border border-[#e8dfcf] bg-white p-3.5`}
             >
               <div className="flex flex-wrap items-center gap-2 text-[11px]">
                 <span className="flex items-center gap-1 text-xs font-bold text-foreground">
@@ -2527,7 +2527,7 @@ export function CrmPage() {
       {/* 客户卡片列表（经典版主体；Neo 四页见上面的独立组件） */}
       {!isNeo && (
       <div>
-        <div className={`${isNeo ? 'mx-auto max-w-7xl ' : ''}space-y-2.5`}>
+        <div className={`space-y-2.5`}>
           {!isNeo && trashed && (
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50/70 px-3 py-2 text-[11.5px] text-red-700">
               <Trash2 className="size-3.5 shrink-0" />

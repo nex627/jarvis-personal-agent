@@ -40,7 +40,7 @@ import type { CrmCustomer } from '@/stores/business';
 import { api } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { EmptyHint, Panel, Stat, StatGrid } from '@/components/biz/ui';
+import { EmptyHint, PageBody, Panel, Stat, StatGrid } from '@/components/biz/ui';
 
 type TabKey =
   | 'overview'
@@ -260,7 +260,9 @@ export function CrmCustomer360Page() {
   const attachments = (c.attachments ?? []) as unknown[];
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] px-4 pb-10 pt-4 lg:px-6">
+    // 宽度走 PageBody（全宽 + 16/24 边距）。改前是本页自写的 max-w-[1440px]，
+    // 1920 视口下比 ERP 板块窄 230px，切板块时内容边缘会横跳（见 ui.tsx 注释）
+    <PageBody>
       {/* ── 头部 ── */}
       <div className="rounded-xl border border-border/70 bg-card p-5 shadow-card">
         <div className="flex flex-wrap items-start gap-4">
@@ -862,7 +864,7 @@ export function CrmCustomer360Page() {
       <Link to="/crm/customers" className="sr-only">
         返回客户列表
       </Link>
-    </div>
+    </PageBody>
   );
 }
 

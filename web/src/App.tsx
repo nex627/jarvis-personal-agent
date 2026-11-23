@@ -408,7 +408,9 @@ function ShellFallback() {
       aria-live="polite"
       data-testid="shell-fallback"
     >
-      <div className="mx-auto max-w-7xl">
+      {/* 【2026-11-23】不再限 max-w-7xl：加载态与内容态必须同一条左边缘，
+          否则每次懒加载都会看到内容从 1280 居中跳到全宽。 */}
+      <div>
         <div className="h-7 w-40 max-w-full rounded-md bg-muted motion-safe:animate-pulse" />
         <div className="mt-3 h-4 w-64 max-w-full rounded bg-muted/70 motion-safe:animate-pulse" />
         <div className="mt-6 rounded-xl border border-border bg-card/40 p-6">

@@ -133,7 +133,9 @@ export function NewDocPackagePage() {
   };
 
   return (
-    <PageBody>
+    // 表单页收窄到 1280：全宽下「目的国 / 贸易条款」这些短输入框会被拉到 1600+，
+    // 标签与输入框相距半屏，反而更难填（列表/详情页仍是全宽，见 ui.tsx）
+    <PageBody maxWidth="wide">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-[11px] uppercase tracking-wider text-muted-foreground">

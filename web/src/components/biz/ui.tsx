@@ -255,11 +255,40 @@ export function EmptyHint({
   );
 }
 
-/** 页面内容容器：统一 20/28 内边距 + 最大宽度，和旧 CRM 页保持同一条视觉中线 */
-export function PageBody({ children }: { children: ReactNode }) {
+/**
+ * 页面内容容器：全站唯一的页面宽度口径。
+ *
+ * 【2026-11-23 统一】改前这里写的是 `px-5 py-5 lg:px-7` + `mx-auto max-w-7xl`，
+ * 结果是本组件内的页面内容宽 1280（1920 视口实测），而 ERP 板块（`ErpPage` 根节点
+ * `p-4 space-y-4`，内边距由 neo 的 `.nb-module-content` 给 24px）内容宽 1670。
+ * 同一套后台里两套宽度，切板块时内容左右边缘会横向跳 390px。
+ *
+ * 现在统一为 ERP 的口径：**不设最大宽度**（随视口铺满）+ 左右 16 / 桌面 24 的边距。
+ * 与 `PageShell` 的正文壳（`px-4 pt-6 lg:px-6`）保持同一条边缘线。
+ * 若将来要收窄，只改这一处 + `PageShell.contentWidthCls`，不要再逐页写 `max-w-*`。
+ */
+export function PageBody({
+  children,
+  maxWidth = 'full',
+}: {
+  children: ReactNode;
+  /**
+   * 只有「单列表单 / 长文」这类内容才传 `wide`（1280 居中）：
+   * 输入框被拉到 1600+ 宽会让人读不到行尾。列表、详情、看板一律用默认 `full`。
+   */
+  maxWidth?: 'full' | 'wide';
+}) {
   return (
-    <div className="px-5 py-5 lg:px-7">
-      <div className="mx-auto flex max-w-7xl flex-col gap-4">{children}</div>
+    <div className="px-4 py-5 lg:px-6">
+      <div
+        className={
+          maxWidth === 'wide'
+            ? 'mx-auto flex max-w-7xl flex-col gap-4'
+            : 'flex flex-col gap-4'
+        }
+      >
+        {children}
+      </div>
     </div>
   );
 }

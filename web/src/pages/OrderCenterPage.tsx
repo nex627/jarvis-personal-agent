@@ -1015,9 +1015,10 @@ export function OrderCenterPage() {
         />
       )}
 
-      {/* PageShell 自闭合后，正文用同构 padding 壳（与 page-body 等价，保持 A 包/C 包行为不变） */}
+      {/* PageShell 自闭合后，正文用同构 padding 壳。
+          【2026-11-23】不再套 `mx-auto max-w-7xl`：全站宽度统一为 ERP 板块口径
+          （全宽 + 16/24 边距），见 ui.tsx 的 PageBody 注释。 */}
       <div className="px-4 pt-6 lg:px-6">
-      <div className="mx-auto max-w-7xl">
       <main className="space-y-4">
         {dataState === 'error' && (
           <DataErrorNotice
@@ -2347,7 +2348,6 @@ export function OrderCenterPage() {
           </TabsContent>
         </Tabs>
       </main>
-      </div>
       </div>
 
       {/* ---------- 订单详情抽屉 ---------- */}

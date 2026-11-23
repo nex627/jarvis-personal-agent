@@ -908,9 +908,9 @@ export function EmailBusinessPage() {
         />
       )}
 
-      {/* 正文：与 PageShell page-body 同构的 padding 壳 */}
+      {/* 正文：与 PageShell page-body 同构的 padding 壳。
+          【2026-11-23】不再套 max-w-7xl，全站宽度统一为 ERP 板块口径。 */}
       <div className="px-4 pt-6 lg:px-6">
-      <div className="mx-auto max-w-7xl">
       <main className="space-y-4">
         {dataState === 'error' && (
           <DataErrorNotice
@@ -1498,7 +1498,6 @@ export function EmailBusinessPage() {
           </div>
         </section>
       </main>
-      </div>
       </div>
 
       <Dialog open={instructionOpen} onOpenChange={setInstructionOpen}>

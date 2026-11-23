@@ -45,7 +45,13 @@ export interface PageShellProps {
    * 与 subtitle 互补：subtitle 是灰字一句话，meta 放组件（胶囊/标签）。
    */
   meta?: ReactNode;
-  /** 内容宽度：wide=1280（默认，对齐现有 max-w-7xl）| full=全宽 */
+  /**
+   * 内容宽度：full=全宽（默认，2026-11-23 起与 ERP 板块对齐）| wide=1280 居中。
+   *
+   * 【为什么默认改成 full】改前默认 wide，导致本组件渲染的页面比 ERP 板块窄 390px
+   * （1920 视口实测：1280 vs 1670）。全站统一为 ERP 口径后，`wide` 只在
+   * 「表单 / 单列长文」这类确实需要收窄的页面显式传，业务列表页一律 full。
+   */
   maxWidth?: 'wide' | 'full';
   /** 页头是否吸顶（默认 true；设 false 需给出理由注释） */
   sticky?: boolean;
@@ -73,7 +79,7 @@ export function PageShell({
   filters,
   leading,
   meta,
-  maxWidth = 'wide',
+  maxWidth = 'full',
   sticky = true,
   className,
   children,
