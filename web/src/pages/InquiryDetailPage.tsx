@@ -37,6 +37,7 @@ import {
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { api } from '@/api/client';
 import { EmptyHint, PageBody, Panel, Stat, StatGrid, TABLE, TD, TH } from '@/components/biz/ui';
 import { formatMoney, loadTradeBoardFromApi, TRADE_INQUIRIES, TRADE_QUOTATIONS, type TradeInquiry } from '@/services/trade-order-demo';
 import { invokeDigitalEmployee } from '@/utils/agent-bridge';
@@ -57,11 +58,29 @@ const PRIORITY_TONE: Record<string, string> = {
   未设置: 'bg-muted text-muted-foreground',
 };
 
+/** 备注可能带 HTML 片段（历史导入/Odoo note 字段），渲染前剥成纯文本，避免把标签当正文显示 */
+function plainText(raw: string): string {
+  if (!raw) return '';
+  return raw
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|li)>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 function nextAction(inq: TradeInquiry, quoted: boolean): string {
   if (inq.status === '已转订单') return '询盘已转订单，后续履约、单证和收款以销售订单为准。';
   if (inq.status === '已丢失' || inq.status === '已作废')
     return '询盘已结束；如客户重新启动需求，建议新建询盘以保留完整历史。';
   if (quoted) return '已存在关联报价，建议跟进审批或客户反馈，并确认交期。';
+  if (inq.status === '新建') return '询盘刚进入，先「领取并分配」到业务员，再对客跟进。';
+  if (inq.status === '已分配') return '已分配待跟进，确认需求与目标价后推进到「跟进中」。';
+  if (inq.status === '跟进中') return '已可转报价：用右上「转报价」复用这张 Odoo 草稿单，不另开新单据。';
   return '客户目标价与需求已明确，建议先完成首版报价并确认交期。';
 }
 
@@ -72,6 +91,7 @@ export default function InquiryDetailPage() {
   const [loading, setLoading] = useState(true);
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [agentBusy, setAgentBusy] = useState(false);
+  const [statusBusy, setStatusBusy] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -137,6 +157,21 @@ export default function InquiryDetailPage() {
     }
   };
 
+  /** 推进询盘状态：后端状态机白名单（新建→已分配→跟进中→已报价→已转订单） */
+  const advanceStatus = async (to: string) => {
+    if (!inq) return;
+    setStatusBusy(true);
+    try {
+      await api.post(`/api/business/inquiries/${encodeURIComponent(inq.id)}/status`, { status: to });
+      toast.success(`询盘已推进到「${to}」`);
+      await load();
+    } catch (err) {
+      toast.error((err as { message?: string })?.message || '状态推进失败');
+    } finally {
+      setStatusBusy(false);
+    }
+  };
+
   if (loading) {
     return (
       <PageBody>
@@ -157,6 +192,20 @@ export default function InquiryDetailPage() {
       </PageBody>
     );
   }
+
+  // 状态推进按钮：跟着后端状态机走，不给「一步到底」的假捷径
+  const nextStep =
+    inq.status === '新建'
+      ? { label: '领取并分配', run: () => void advanceStatus('已分配') }
+      : inq.status === '已分配'
+        ? { label: '开始跟进', run: () => void advanceStatus('跟进中') }
+        : inq.status === '跟进中'
+          ? {
+              label: '转报价',
+              run: () => navigate(`/orders/quotes/new?inquiry=${encodeURIComponent(inq.id)}`),
+            }
+          : null;
+  const canLose = ['新建', '已分配', '跟进中', '已报价'].includes(inq.status);
 
   return (
     <PageBody>
@@ -186,9 +235,25 @@ export default function InquiryDetailPage() {
           <Button variant="outline" size="sm" onClick={() => navigate('/orders/inquiries')}>
             <ArrowLeft className="mr-1 size-3.5" /> 返回列表
           </Button>
-          <Button size="sm" disabled={agentBusy} onClick={() => void runQuoteDraft()}>
+          {canLose && (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={statusBusy}
+              onClick={() => void advanceStatus('已丢失')}
+            >
+              标记已丢失
+            </Button>
+          )}
+          <Button variant="outline" size="sm" disabled={agentBusy} onClick={() => void runQuoteDraft()}>
             <Sparkles className="mr-1 size-3.5" /> AI 报价初稿
           </Button>
+          {nextStep && (
+            <Button size="sm" disabled={statusBusy} onClick={nextStep.run}>
+              {statusBusy ? '处理中…' : nextStep.label}
+              <ArrowRight className="ml-1 size-3.5" />
+            </Button>
+          )}
         </div>
       </div>
 
@@ -229,7 +294,9 @@ export default function InquiryDetailPage() {
             </div>
             <div className="border-t border-border/70 px-5 py-3">
               <div className="text-xs font-medium text-muted-foreground">客户备注</div>
-              <p className="mt-1 text-sm leading-6 text-foreground/85">{inq.note || '—'}</p>
+              <p className="mt-1 whitespace-pre-line text-sm leading-6 text-foreground/85">
+                {plainText(inq.note) || '—'}
+              </p>
             </div>
           </Panel>
 

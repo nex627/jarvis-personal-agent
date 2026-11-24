@@ -1731,6 +1731,10 @@ export function OrderCenterPage() {
                     counts={inquiryCounts}
                   />
                   <VoidScopeSelect value={voidScope} onChange={setVoidScope} />
+                  {/* 【docs/145 §2.2】新建询盘（原型 newInquiryPage） */}
+                  <Button size="sm" className="h-9 shrink-0" asChild>
+                    <Link to="/orders/inquiries/new">新建询盘</Link>
+                  </Button>
                 </>
               }
             >
@@ -1878,6 +1882,10 @@ export function OrderCenterPage() {
                     counts={quotationCounts}
                   />
                   <VoidScopeSelect value={voidScope} onChange={setVoidScope} />
+                  {/* 【docs/145 §2.2】新建报价 = 从「跟进中」询盘转出（后端无独立 POST 报价） */}
+                  <Button size="sm" className="h-9 shrink-0" asChild>
+                    <Link to="/orders/quotes/new">新建报价</Link>
+                  </Button>
                 </>
               }
             >

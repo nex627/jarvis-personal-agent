@@ -269,6 +269,8 @@ const PurchaseOrderDetailPage = lazy(() =>
   })),
 );
 const NewSalesOrderPage = lazy(() => import('./pages/NewSalesOrderPage'));
+const NewInquiryPage = lazy(() => import('./pages/NewInquiryPage'));
+const NewQuotationPage = lazy(() => import('./pages/NewQuotationPage'));
 const SalesOrderDetailPage = lazy(() =>
   import('./pages/SalesOrderDetailPage').then((m) => ({
     default: m.default,
@@ -922,6 +924,24 @@ const appRoutes = createRoutesFromElements(
           }
         />
       ))}
+      {/* 【docs/145 §2.2】新建询盘 / 新建报价。报价不是凭空新建——后端只有
+          「询盘转报价」一个写入路径，页面据此做成「从跟进中的询盘转出」。 */}
+      <Route
+        path="/orders/inquiries/new"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <NewInquiryPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/orders/quotes/new"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <NewQuotationPage />
+          </Suspense>
+        }
+      />
       {/* 【docs/145 §2.1】询盘 / 报价详情整页。数据走订单中心同一条管线
           （trade-order-demo.ts 的 loadTradeBoardFromApi 同时填充询盘与报价）。 */}
       <Route
