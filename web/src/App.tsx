@@ -379,6 +379,10 @@ const ErpPage = lazy(() =>
     default: m.ErpPage,
   })),
 );
+// 【docs/145 §2.0】采购板块第 2 个标签「询价协作」（原型 collabListPage）。
+// 独立页而不是 ErpPage 的一个 tab：它有自己的 URL（/erp/collabs），
+// 且数据源是询盘、与 ErpPage 的 /api/erp/* 那套无关。
+const SourcingCollabPage = lazy(() => import('./pages/SourcingCollabPage'));
 // These four were the only synchronous authed routes left. CapabilitiesPage in
 // particular statically pulls SkillsPage → MarkdownRenderer → KaTeX +
 // highlight.js, which hoisted that whole chain into the entry chunk (~1.74MB
@@ -894,6 +898,20 @@ const appRoutes = createRoutesFromElements(
           </Suspense>
         }
       />
+      {/* 【docs/145 §2.0】原型把「关键词 / 技术体检」做成独立 URL（/website/keywords、
+          /website/audit），我们合成单页六页签。这两条让原型的深链落到对应页签，
+          不再掉进兜底（→ /chat）。 */}
+      {['/website/keywords', '/website/audit'].map((path) => (
+        <Route
+          key={path}
+          path={path}
+          element={
+            <Suspense fallback={<ShellFallback />}>
+              <WebsitePage />
+            </Suspense>
+          }
+        />
+      ))}
       {/* 【docs/145 §2.1】网站内容详情整页（原型 contentDetailPage） */}
       <Route
         path="/website/content/:id"
@@ -1046,6 +1064,16 @@ const appRoutes = createRoutesFromElements(
           </Suspense>
         }
       />
+      {/* 【docs/145 §2.0】询价协作（原型 collabListPage）：采购与库存的第 2 个标签。
+          独立页，不并进 ErpPage —— 数据取询盘，不碰 /api/erp/*。 */}
+      <Route
+        path="/erp/collabs"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <SourcingCollabPage />
+          </Suspense>
+        }
+      />
       {/* 【docs/137 第四轮】采购与库存：同上，五个子标签共用 ErpPage，按 pathname 选 tab。
           【docs/142 P0】采购管理再拆三个视图（原型 purchaseListPage 的 viewTabs）：
           采购订单 / 采购计划 / 到货入库，各有独立 URL。
@@ -1141,6 +1169,12 @@ const appRoutes = createRoutesFromElements(
       {/* 【T21①③】旧路由重定向：询盘并入订单中心、方案库迁入知识库 */}
       <Route path="/inquiries" element={<Navigate to="/orders?tab=inquiries" replace />} />
       <Route path="/proposals" element={<Navigate to="/knowledge?tab=proposals" replace />} />
+      {/* 【docs/145 §2.0】原型里点得进去、我们这边会掉到兜底（→ /chat）的老 URL 补别名：
+          · /orders/receivables 原型是应收台账的旧入口（subnav 里按财务应收高亮）；
+          · /email、/email/campaigns 原型是「邮件营销」标签下的子页，我们合成了一页。 */}
+      <Route path="/orders/receivables" element={<Navigate to="/finance/receivables" replace />} />
+      <Route path="/email" element={<Navigate to="/email-business" replace />} />
+      <Route path="/email/campaigns" element={<Navigate to="/email-business" replace />} />
       {/* 【docs/136 业务经营板块】7 板块入口路由别名。
           /todo 是待办中心在「业务经营」分区的入口，指向现有页面本体 /todo-center（去重）。
           /growth 已由上方真页接管（docs/140），这里不再 redirect。 */}

@@ -7,7 +7,7 @@
  *   ③ 右：当前页操作（原型 `syncTopbarActions()` 把当前页 `page-actions` 搬进顶栏）。
  *
  * 七个板块的标签清单**逐字取自原型** `subnavHtml()`（2026-11-22 复核）：
- *   客户与商机 4 项 / 订单与交付 6 项 / 采购与库存 6 项 / 营销增长 4 项
+ *   客户与商机 4 项 / 订单与交付 6 项 / 采购与库存 7 项 / 营销增长 4 项
  *   / 财务 4 项（原型 6 项，其余 2 个缺数据模型）/ 经营看板 / 待办中心（原型只有板块名）
  * 未实现的页面**不进标签栏** —— 宁缺一个标签，不做死链。
  *
@@ -95,8 +95,11 @@ const BOARDS: BoardDef[] = [
   {
     label: '采购与库存',
     match: (p) => p === '/erp' || p.startsWith('/erp/'),
+    // 原型 7 项：总览 / 询价协作 / 供应商 / 产品与价格 / 采购管理 / 库存 / 生产工单。
+    // 「询价协作」此前漏做（2026-11-24 补，见 docs/145 §2.0），位置照原型排在第 2。
     tabs: [
       { label: '总览', to: '/erp', page: 'erp-dashboard' },
+      { label: '询价协作', to: '/erp/collabs', page: 'erp-collabs' },
       { label: '供应商', to: '/erp/suppliers', page: 'erp-partners' },
       { label: '产品与价格', to: '/erp/products', page: 'erp-products' },
       { label: '采购管理', to: '/erp/purchases', page: 'erp-purchases' },
@@ -167,6 +170,11 @@ const PAGE_ACTIONS: Record<string, ActionDef[]> = {
   'erp-dashboard': [
     { key: 'goto-stock', label: '看库存', icon: Warehouse, variant: 'outline', to: '/erp/stock' },
     { key: 'new-purchase', label: '新建采购单', icon: Plus, variant: 'primary', hint: '新建采购单：请到「采购管理」页新建' },
+  ],
+  // 原型 collabListPage 的按钮是「对话发起询价」（走 AI 会话）。
+  // 我们没有那条对话入口，换成真实存在的「新建询盘」表单，不做死按钮。
+  'erp-collabs': [
+    { key: 'new-inquiry', label: '新建询盘', icon: Plus, variant: 'primary', to: '/orders/inquiries/new' },
   ],
   'erp-partners': [
     { key: 'export-partners', label: '导出', icon: Download, variant: 'outline', hint: '导出供应商：后续版本开放' },

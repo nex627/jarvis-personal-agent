@@ -8,6 +8,7 @@
 //   概览（看效果 + 派活）、关键词（资产台账）、内容流水线（验收看板）、
 //   GEO 监测（AI 引用抽样）、技术体检（规则体检）、站点设置（口径登记）。
 import { useCallback, useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   Bot,
   KeyRound,
@@ -46,11 +47,30 @@ const TABS: Array<{ key: WebsiteTabKey; label: string; icon: typeof LayoutDashbo
   { key: 'settings', label: '站点设置', icon: Settings2 },
 ];
 
+/**
+ * 原型里这两个页签是**独立 URL**（`/website/keywords`、`/website/audit`），
+ * 用户从原型点过来会落到对应页签。我们是单页 + 页签，所以这里做「URL → 页签」的
+ * 单向映射：进页面按 URL 选页签，页面内切页签不改 URL
+ * （双向同步会把页签切换变成 history 噪声，参考订单中心的教训）。
+ */
+const TAB_PATH: Record<string, WebsiteTabKey> = {
+  '/website': 'overview',
+  '/website/keywords': 'keywords',
+  '/website/audit': 'audit',
+};
+
 export default function WebsitePage() {
-  const [tab, setTab] = useState<WebsiteTabKey>('overview');
+  const { pathname } = useLocation();
+  const [tab, setTab] = useState<WebsiteTabKey>(() => TAB_PATH[pathname] ?? 'overview');
   const [overview, setOverview] = useState<WebsiteOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // 从别的路由进到 /website/keywords 这类深链时，页签要跟着 URL 走
+  useEffect(() => {
+    const target = TAB_PATH[pathname];
+    if (target) setTab(target);
+  }, [pathname]);
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
