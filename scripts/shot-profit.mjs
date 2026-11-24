@@ -88,19 +88,49 @@ check('数据：页面出现估算毛利率百分比', hasPct);
 const ratio = text.match(/(\d+)\/(\d+) 张可计价/);
 check('数据：可计价订单计数', Boolean(ratio), ratio?.[0] || '未找到');
 
-/* 币种护栏：订单标 USD、标准成本是 CNY，两者直接相减会让毛利率虚高。
-   不根治，但要让人一眼看出这数不能直接用。 */
-const doubt = text.match(/(\d+) 张币种存疑/);
-check('护栏：KPI 标出币种存疑张数', Boolean(doubt), doubt?.[0] || '未找到');
-const warned = text.match(/(\d+) 张毛利率高于 60%/);
-check('护栏：脚注统计异常毛利率', Boolean(warned), warned?.[0] || '未找到');
+/* 币种护栏：外币单的行单价与产品人民币标价一字不差 → 价目表没换汇（docs/146 §7）。
+   这不是毛利高，是不改数据就不能用的数，页面上必须能一眼看出来。 */
+const doubt = text.match(/(\d+) 张未换汇/);
+check('护栏：KPI 标出未换汇张数', Boolean(doubt), doubt?.[0] || '未找到');
+const warned = text.match(/(\d+) 张标「⚠未换汇」/);
+check('护栏：脚注统计未换汇张数', Boolean(warned), warned?.[0] || '未找到');
+check('护栏：脚注给出正确处置（先修价目表）', text.includes('先修价目表再拿毛利率做判断'));
+// 未换汇的单不能进合计 —— 否则 KPI 上那个毛利率就是放大 7 倍后的假数
 check(
-  '护栏：异常数给出正确处置（先核对币种）',
-  text.includes('先核对币种再拿这个数做判断'),
+  '护栏：未换汇订单不计入 KPI 合计',
+  text.includes('张未换汇不计入'),
+  (text.match(/只算 \d+ 张[^。\n]*/) || ['未找到'])[0],
 );
-// ⚠ 必须真出现在页面上，不能只写在脚注里
-const warnMarks = await page.locator('text=⚠').count();
-check('护栏：毛利率单元格带 ⚠ 标记', warnMarks > 0, `页面上 ${warnMarks} 处`);
+// 客户行同理：该客户只要有未换汇单，毛利整列 `—`，不给半真半假的数
+const custRows = await page.evaluate(() => {
+  const t = [...document.querySelectorAll('table')].find((x) =>
+    (x.querySelector('thead')?.innerText || '').includes('估算毛利率'),
+  );
+  if (!t) return [];
+  return [...t.querySelectorAll('tbody tr')].map((tr) =>
+    [...tr.querySelectorAll('td')].map((td) => td.innerText.trim()),
+  );
+});
+const han = custRows.find((r) => (r[0] || '').includes('HANOI'));
+check(
+  '护栏：未换汇客户的毛利列留空（不拿假数填）',
+  Boolean(han) && (han[4] === '—' || han[5] === '—'),
+  han ? han.join(' | ') : '客户表首列未找到 HANOI',
+);
+// 标记必须真出现在表格里，不能只写在脚注
+const warnMarks = await page.getByText('⚠未换汇').count();
+check('护栏：毛利率单元格带「⚠未换汇」', warnMarks > 0, `页面上 ${warnMarks} 处`);
+
+// 接口要多返回 list_price，否则前端没法判「单价 == 人民币标价」
+const listRes = await ctx.request.get(
+  LIVE + '/api/business/finance/product-costs?ids=odoo:4735,odoo:4734',
+);
+const listJson = await listRes.json();
+check(
+  '接口：同时返回产品标价 list_prices（换汇检测用）',
+  listRes.status() === 200 && Object.keys(listJson.list_prices || {}).length > 0,
+  JSON.stringify(listJson.list_prices || {}).slice(0, 80),
+);
 
 await page.screenshot({ path: `${OUT}/01-profitability.png`, fullPage: true });
 

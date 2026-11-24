@@ -107,11 +107,15 @@ async function invoicedAmountByOrder(orderNos: string[]): Promise<Map<string, nu
  * 产品标准成本（成本估算的唯一数据源，见 docs/146）
  *
  * `GET /api/business/finance/product-costs?ids=odoo:4783,odoo:4734`
- * → `{ costs: {"odoo:4783": 25.2}, missing: [...], source: 'odoo.standard_price' }`
+ * → `{ costs: {"odoo:4783": 25.2}, list_prices: {...}, missing: [...], source: 'odoo.standard_price' }`
  *
  * 为什么只有这个来源：这个 Odoo 库没装 sale_margin，`sale.order.line.purchase_price`
  * 不存在（实测 Invalid field）；本地 erp_* 表全空。所以成本只能是「产品标准成本」，
  * 是**估算**不是实际采购成本 —— 页面必须这样标注，别当毛利真相。
+ *
+ * `list_prices` 是给「出口价目表漏换汇」检测用的（docs/146 §7）：外币单的行单价
+ * 若与产品人民币标价一模一样，说明开单时没做汇率换算，不是毛利高。多返回这一个字段
+ * 比再加一个接口省一次往返。
  *
  * 失败不阻断页面：返回 `source:'unavailable'` + 空 costs，前端把毛利列显示 `—`。
  */
@@ -124,19 +128,22 @@ finance.get('/product-costs', async (c) => {
     .map((s) => Number(s.replace(/^odoo:/, '')))
     .filter((n) => Number.isInteger(n) && n > 0);
   const uniq = [...new Set(nums)].slice(0, 500);
-  if (!uniq.length) return c.json({ costs: {}, missing: [], source: 'empty' });
+  if (!uniq.length) return c.json({ costs: {}, list_prices: {}, missing: [], source: 'empty' });
 
   try {
     const rows = (await odooCallKw('product.product', 'read', [uniq], {
-      fields: ['id', 'standard_price'],
-    })) as Array<{ id: number; standard_price?: number | false }>;
+      fields: ['id', 'standard_price', 'list_price'],
+    })) as Array<{ id: number; standard_price?: number | false; list_price?: number | false }>;
     const costs: Record<string, number> = {};
+    const listPrices: Record<string, number> = {};
     for (const r of rows) {
       costs[`odoo:${r.id}`] = Number(r.standard_price || 0);
+      listPrices[`odoo:${r.id}`] = Number(r.list_price || 0);
     }
     const missing = uniq.filter((n) => costs[`odoo:${n}`] === undefined).map((n) => `odoo:${n}`);
     return c.json({
       costs,
+      list_prices: listPrices,
       missing,
       source: 'odoo.standard_price',
       fetched_at: new Date().toISOString(),
@@ -148,6 +155,7 @@ finance.get('/product-costs', async (c) => {
     );
     return c.json({
       costs: {},
+      list_prices: {},
       missing: uniq.map((n) => `odoo:${n}`),
       source: 'unavailable',
     });

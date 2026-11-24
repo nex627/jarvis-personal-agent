@@ -18,6 +18,15 @@
  * 部分产品（运费、服务）`standard_price = 0`，这些行不能当 0 成本 ——
  * 只要一单里有一行缺成本，该单毛利就显示 `—`，并计入「未计价」计数。
  *
+ * ## ⚠未换汇：这不是毛利高，是价目表没换汇（docs/146 §7）
+ *
+ * 外币单的收入按参考汇率折 CNY，成本是本位币不折 —— 数学没错。但实测发现
+ * `S00165~S00169` 这批 USD 单的行单价与产品**人民币标价一模一样**
+ * （如 3,053.4598 对 3,053.4598），价目表「出口价目表 (USD)」沿用了人民币数字，
+ * 等于按 1:1 报美元价。收入折 CNY 后被放大 7.1 倍，毛利率冲到 89.9%。
+ * 判据：外币单里过半行的单价与 `list_price` 相差 ≤0.5% → 标「⚠未换汇」。
+ * 这是**数据问题，不是算错**，所以只在页面上标出来，不擅自改口径也不改 Odoo。
+ *
  * ## 客户不含链接
  *
  * 发票只带 `partner_name`，没有 CRM 客户 ID。所以客户名不做成链接——
@@ -123,6 +132,7 @@ export function ProfitabilityPage() {
   /* ── 订单口径数据：订单 + 产品标准成本（docs/146 方案 A） ───── */
   const [orders, setOrders] = useState<BizOrder[]>([]);
   const [costs, setCosts] = useState<Record<string, number>>({});
+  const [listPrices, setListPrices] = useState<Record<string, number>>({});
   const [costSource, setCostSource] = useState<string>('pending');
   const [orderLoading, setOrderLoading] = useState(true);
   const [orderError, setOrderError] = useState<string | null>(null);
@@ -148,14 +158,18 @@ export function ProfitabilityPage() {
         }
         if (!ids.size) {
           setCosts({});
+          setListPrices({});
           setCostSource('empty');
           return;
         }
-        const costRes = await api.get<{ costs?: Record<string, number>; source?: string }>(
-          `/api/business/finance/product-costs?ids=${encodeURIComponent([...ids].join(','))}`,
-        );
+        const costRes = await api.get<{
+          costs?: Record<string, number>;
+          list_prices?: Record<string, number>;
+          source?: string;
+        }>(`/api/business/finance/product-costs?ids=${encodeURIComponent([...ids].join(','))}`);
         if (!alive) return;
         setCosts(costRes.costs ?? {});
+        setListPrices(costRes.list_prices ?? {});
         setCostSource(costRes.source || 'unknown');
       } catch (err) {
         if (alive) setOrderError((err as { message?: string })?.message || '订单数据加载失败');
@@ -180,7 +194,8 @@ export function ProfitabilityPage() {
   /**
    * 每张订单的估算成本。
    * 口径（见 docs/146 §2 方案 A）：Σ(行数量 × 产品标准成本)。
-   * 标准成本以公司本位币（CNY）计价，所以不再乘订单汇率。
+   * 标准成本以公司本位币（CNY）计价，所以不乘订单汇率 —— 收入折 CNY、成本是 CNY，
+   * 两边同量纲。唯一的例外是价目表漏换汇（见文件头注释），那种情况单独标出来。
    * 只要有一行查不到成本（无 product_id 或标准成本 ≤ 0），该单标 `partial`/`none`，
    * 毛利一律不给数 —— 拿 0 顶上去会算出虚高毛利。
    */
@@ -196,39 +211,65 @@ export function ProfitabilityPage() {
           costed += 1;
         }
       }
+      /**
+       * 「价格疑未换汇」检测（docs/146 §7）：
+       * 外币单里，行单价与产品**人民币标价**一字不差 —— 这不是巧合，是开单时
+       * 没做汇率换算（USD 价目表直接沿用了 CNY 报价数字）。此时收入按汇率折 CNY
+       * 会被放大，毛利率自然虚高，跟赚多赚少无关。
+       * 判据取宽松些（±0.5%），只要求过半行命中，避免尾差漏判。
+       */
+      let sameAsList = 0;
+      let priceRows = 0;
+      for (const it of items) {
+        const list = it.product_id ? listPrices[it.product_id] : undefined;
+        const px = Number(it.price) || 0;
+        if (!list || list <= 0 || px <= 0) continue;
+        priceRows += 1;
+        if (Math.abs(px - list) / list <= 0.005) sameAsList += 1;
+      }
+      const foreign = (o.currency || 'CNY').toUpperCase() !== 'CNY';
+      const unconverted = foreign && priceRows > 0 && sameAsList / priceRows >= 0.5;
+
       const amountCny = toCny(Number(o.total_amount ?? 0), o.currency || 'CNY');
       const complete = items.length > 0 && costed === items.length;
       return {
         order: o.order_no || o.id,
         customer: o.customer_name || '未命名客户',
         date: String(o.created_at ?? '').slice(0, 10),
+        currency: (o.currency || 'CNY').toUpperCase(),
         amountCny,
         costCny: cost,
         complete,
         costed,
         lines: items.length,
+        unconverted,
         margin: complete ? amountCny - cost : null,
         marginPct: complete && amountCny > 0 ? ((amountCny - cost) / amountCny) * 100 : null,
       };
     });
     return rows.sort((a, b) => b.amountCny - a.amountCny);
-  }, [scopedOrders, costs]);
+  }, [scopedOrders, costs, listPrices]);
 
   const orderTotals = useMemo(() => {
     const complete = orderMargin.filter((o) => o.complete);
+    // 未换汇的单：数学算得出，但收入被汇率放大，算进去等于把假数当结论
+    const usable = complete.filter((o) => !o.unconverted);
     const amount = orderMargin.reduce((s, o) => s + o.amountCny, 0);
-    const cost = complete.reduce((s, o) => s + o.costCny, 0);
-    const margin = complete.reduce((s, o) => s + (o.margin ?? 0), 0);
-    const completeAmount = complete.reduce((s, o) => s + o.amountCny, 0);
+    const cost = usable.reduce((s, o) => s + o.costCny, 0);
+    const margin = usable.reduce((s, o) => s + (o.margin ?? 0), 0);
+    const usableAmount = usable.reduce((s, o) => s + o.amountCny, 0);
     return {
       amount,
       cost,
       margin,
-      marginPct: completeAmount > 0 ? (margin / completeAmount) * 100 : null,
+      marginPct: usableAmount > 0 ? (margin / usableAmount) * 100 : null,
+      usableCount: usable.length,
       completeCount: complete.length,
       incompleteCount: orderMargin.length - complete.length,
-      // 毛利率 >60% 基本不是"赚得多"，而是售价与成本币种不一致（docs/146 §7）
-      highMarginCount: complete.filter((o) => (o.marginPct ?? 0) > 60).length,
+      // 毛利率 >60% 基本不是"赚得多"，而是售价与成本不同量纲（docs/146 §7）
+      highMarginCount: usable.filter((o) => (o.marginPct ?? 0) > 60).length,
+      // 外币单行单价 == 产品人民币标价 → 价目表漏换汇，不是成本口径问题
+      unconvertedCount: complete.filter((o) => o.unconverted).length,
     };
   }, [orderMargin]);
 
@@ -238,21 +279,25 @@ export function ProfitabilityPage() {
     for (const o of orderMargin) {
       const cur = map.get(o.customer) ?? { margin: 0, cost: 0, amount: 0 };
       cur.amount += o.amountCny;
-      if (o.complete) {
+      if (o.complete && !o.unconverted) {
         cur.margin = (cur.margin ?? 0) + (o.margin ?? 0);
         cur.cost += o.costCny;
       } else {
-        cur.margin = null; // 该客户有未计价订单 → 整体不给毛利，避免半真半假
+        // 缺成本 or 未换汇 → 该客户整体不给毛利，避免把放大后的收入当毛利
+        cur.margin = null;
       }
       map.set(o.customer, cur);
     }
     return map;
   }, [orderMargin]);
 
-  /** 产品维度毛利（估算）：订单行 × 标准成本 */
+  /** 产品维度毛利（估算）：订单行 × 标准成本。未换汇的单整单排除，否则单价被高估 7 倍 */
   const byProduct = useMemo(() => {
     const map = new Map<string, { name: string; qty: number; amountCny: number; costCny: number; complete: boolean }>();
+    const skipped = new Set(orderMargin.filter((o) => o.unconverted).map((o) => o.order));
     for (const o of scopedOrders) {
+      const key = o.order_no || o.id;
+      if (skipped.has(key)) continue;
       const items = parseOrderItems(o.items);
       for (const it of items) {
         const qty = Number(it.qty) || 0;
@@ -268,7 +313,7 @@ export function ProfitabilityPage() {
       }
     }
     return [...map.values()].sort((a, b) => b.amountCny - a.amountCny).slice(0, 8);
-  }, [scopedOrders, costs]);
+  }, [scopedOrders, costs, orderMargin]);
 
 
   /** 周期内发票（按开票日） */
@@ -439,7 +484,9 @@ export function ProfitabilityPage() {
           value={orderMargin.length}
           meta={
             orderMargin.length
-              ? `${orderTotals.completeCount} 张可计价 · ${orderTotals.incompleteCount} 张缺成本`
+              ? `${orderTotals.usableCount} 张可用于毛利 · ${orderTotals.incompleteCount} 张缺成本${
+                  orderTotals.unconvertedCount > 0 ? ` · ${orderTotals.unconvertedCount} 张未换汇` : ''
+                }`
               : '周期内无订单'
           }
           tone="bronze"
@@ -460,9 +507,11 @@ export function ProfitabilityPage() {
               ? orderLoading
                 ? '成本加载中…'
                 : '无可计价订单'
-              : orderTotals.highMarginCount > 0
-                ? `估算毛利 ${wan(orderTotals.margin)} · ${orderTotals.highMarginCount} 张币种存疑`
-                : `估算毛利 ${wan(orderTotals.margin)} · 按标准成本`
+              : orderTotals.unconvertedCount > 0
+                ? `只算 ${orderTotals.usableCount} 张 · ${orderTotals.unconvertedCount} 张未换汇不计入`
+                : orderTotals.highMarginCount > 0
+                  ? `估算毛利 ${wan(orderTotals.margin)} · ${orderTotals.highMarginCount} 张毛利率异常`
+                  : `估算毛利 ${wan(orderTotals.margin)} · 按标准成本`
           }
           tone="amber"
         />
@@ -547,6 +596,9 @@ export function ProfitabilityPage() {
               action={
                 <span className="text-[11px] text-muted-foreground">
                   {orderTotals.completeCount}/{orderMargin.length} 张可计价
+                  {orderTotals.unconvertedCount > 0
+                    ? `，其中 ${orderTotals.unconvertedCount} 张未换汇`
+                    : ''}
                 </span>
               }
             >
@@ -594,20 +646,22 @@ export function ProfitabilityPage() {
                             ) : (
                               <span
                                 className={
-                                  o.marginPct > 60
+                                  o.marginPct > 60 || o.unconverted
                                     ? 'font-medium text-amber-600'
                                     : o.marginPct < 0
                                       ? 'font-medium text-rose-600'
                                       : undefined
                                 }
                                 title={
-                                  o.marginPct > 60
-                                    ? '毛利率异常高：通常是售价与标准成本币种不一致，先核对币种'
-                                    : undefined
+                                  o.unconverted
+                                    ? `这张单是 ${o.currency} 单，但行单价与产品人民币标价一致 —— 出口价目表大概率没做汇率换算，收入折 CNY 后会被放大。不是毛利高，先改价目表`
+                                    : o.marginPct > 60
+                                      ? '毛利率异常高：先核对这张单的价目表有没有换汇，再看产品标准成本是否只含材料'
+                                      : undefined
                                 }
                               >
                                 {o.marginPct.toFixed(1)}%
-                                {o.marginPct > 60 ? ' ⚠' : ''}
+                                {o.unconverted ? ' ⚠未换汇' : o.marginPct > 60 ? ' ⚠' : ''}
                               </span>
                             )}
                           </td>
@@ -625,8 +679,13 @@ export function ProfitabilityPage() {
                   ? `本周期 ${orderTotals.incompleteCount} 张订单因产品缺标准成本未计价。`
                   : '本周期订单全部可计价，但仍不含运费/关税/退税。'}
                 {orderTotals.highMarginCount > 0
-                  ? ` ${orderTotals.highMarginCount} 张毛利率高于 60%（标 ⚠）：通常不是赚得多，而是售价与标准成本的币种不一致，先核对币种再拿这个数做判断。`
+                  ? ` ${orderTotals.highMarginCount} 张毛利率高于 60%（标 ⚠）：这不是赚得多。`
                   : ''}
+                {orderTotals.unconvertedCount > 0
+                  ? `其中 ${orderTotals.unconvertedCount} 张标「⚠未换汇」——外币单的行单价与产品人民币标价一字不差，说明出口价目表沿用了人民币数字没做换算，收入折 CNY 后被放大，毛利率是算出来的假象。先修价目表再拿毛利率做判断。`
+                  : orderTotals.highMarginCount > 0
+                    ? '先核对订单价目表有没有换汇，再看产品标准成本是否只含材料。'
+                    : ''}
               </p>
             </Panel>
           </div>
@@ -650,7 +709,14 @@ export function ProfitabilityPage() {
               </ul>
             </Panel>
 
-            <Panel title="产品毛利（估算）" subtitle="按订单行聚合，成本取产品标准成本">
+            <Panel
+              title="产品毛利（估算）"
+              subtitle={
+                orderTotals.unconvertedCount > 0
+                  ? '按订单行聚合，成本取产品标准成本；未换汇的单不计入'
+                  : '按订单行聚合，成本取产品标准成本'
+              }
+            >
               {byProduct.length === 0 ? (
                 <EmptyHint title="周期内没有订单行" hint="订单行带不出产品或没有订单时，这里无从聚合。" />
               ) : (
