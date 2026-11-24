@@ -12,9 +12,16 @@
  *
  * 这两条都不是"现金预测"：工资、税费、租金、设备款一概没有。所以：
  *   1. 图表标题写「已知应收应付到期分布」，不写「现金预测」；
- *   2. 期初现金 / 期末余额**不显示数字**（没有账户余额表），KPI 显示 `—`；
+ *   2. 期初现金取 **Odoo 银行/现金日记账的已过账余额**（真值，docs/147），
+ *      期末余额 = 期初 + 13 周净额，标注「预测」；
  *   3. 全周到期的应收应付都为 0 时，显示空态并说明缺什么，**不画 13 根 0 柱**——
  *      0 柱会被读成"预测未来没钱进来"，比空白更误导（docs/142 §3.6 的原始风险）。
+ *
+ * ⚠️ 2026-11-24 更正：这里原来写「没有账户余额表，所以期初现金显示 `—`」——**是错的**。
+ * Odoo 本来就有日记账 + `asset_cash` 科目 + 已过账分录，一条 read_group 就能算。
+ * 实测（docs/147 §1）两个 `BNK1` 日记账余额都是 0，因为**没录银行流水**，
+ * 不是系统算不出。所以现在照实显示 0，并在 meta 里用「未录银行流水」说清原因 ——
+ * `¥0.00` 单独出现会被读成"公司没钱"。
  *
  * ## 为什么可以用 `expected_date` 近似支出
  *
@@ -44,6 +51,7 @@ import { EmptyHint, PageBody, Panel, Stat, StatGrid } from '@/components/biz/ui'
 import {
   daysFromToday,
   downloadCsv,
+  fetchCashBalance,
   fetchDashboard,
   isOverdue,
   money,
@@ -52,6 +60,7 @@ import {
   toCny,
   useFinanceData,
   wan,
+  type CashBalance,
   type FinanceDashboardData,
 } from './finance-data';
 
@@ -89,6 +98,7 @@ export function CashflowPage() {
   const navigate = useNavigate();
   const { invoices, purchases, loading, error, reload } = useFinanceData();
   const [dash, setDash] = useState<FinanceDashboardData | null>(null);
+  const [cash, setCash] = useState<CashBalance | null>(null);
   const [scenario, setScenario] = useState<ScenarioKey>('base');
 
   const loadDash = useCallback(async () => {
@@ -100,9 +110,19 @@ export function CashflowPage() {
     }
   }, []);
 
+  const loadCash = useCallback(async () => {
+    try {
+      setCash(await fetchCashBalance());
+    } catch {
+      // 期初现金回落到 `—`，不拿 0 冒充
+      setCash(null);
+    }
+  }, []);
+
   useEffect(() => {
     void loadDash();
-  }, [loadDash]);
+    void loadCash();
+  }, [loadDash, loadCash]);
 
   const factors = SCENARIOS.find((s) => s.key === scenario) ?? SCENARIOS[0];
 
@@ -170,6 +190,9 @@ export function CashflowPage() {
   const hasAnyFlow = weeks.some((w) => w.inflow > 0 || w.outflow > 0);
   const maxBar = Math.max(...scaled.flatMap((w) => [w.inflow, w.outflow]), 1);
 
+  /** 期末余额（预测）= 期初已过账余额 + 13 周净额。期初取不到就不给数（docs/147 §2.1） */
+  const closingBalance = cash?.total_cny == null ? null : cash.total_cny + totalIn - totalOut;
+
   /** 未来 30 天到期应收（原型第 4 张 KPI，这张是真数据） */
   const due30 = useMemo(() => {
     return invoices.reduce((s, inv) => {
@@ -218,7 +241,7 @@ export function CashflowPage() {
           >
             <ArrowDownLeft className="mr-1 size-3" /> 财务看板
           </Button>
-          <Button size="sm" variant="outline" className="h-8 text-[11px]" onClick={() => void reload()}>
+          <Button size="sm" variant="outline" className="h-8 text-[11px]" onClick={() => { void reload(); void loadCash(); }}>
             <RefreshCw className={['mr-1 size-3', loading ? 'animate-spin' : ''].join(' ')} /> 刷新
           </Button>
         </div>
@@ -258,8 +281,16 @@ export function CashflowPage() {
         <Stat
           icon={Wallet}
           label="期初现金"
-          value="—"
-          meta="无银行账户余额表"
+          value={cash?.total_cny == null ? '—' : moneyCny(cash.total_cny)}
+          meta={
+            !cash
+              ? '读取失败'
+              : cash.source === 'unavailable'
+                ? 'Odoo 取不到账户余额'
+                : cash.posted_entries === 0
+                  ? `${cash.accounts.length} 个银行账户 · 未录银行流水`
+                  : `${cash.accounts.length} 个账户 · 已过账 ${cash.posted_entries} 笔`
+          }
           tone="bronze"
         />
         <Stat
@@ -350,7 +381,16 @@ export function CashflowPage() {
               <span>
                 流入按发票 <b className="text-foreground">到期日</b>落周（金额 = 未收部分）；
                 流出按采购单 <b className="text-foreground">预计到货日</b>近似落周（金额 = 未付部分），
-                实际付款日以对账为准。<b className="text-foreground">期末余额不显示</b>：没有期初账户余额，算不出余额曲线。
+                实际付款日以对账为准。
+                {closingBalance == null ? (
+                  <>期初账户余额取不到，所以不给期末余额。</>
+                ) : (
+                  <>
+                    <b className="text-foreground">期末余额（预测）＝期初 + {WEEKS} 周净额 = {moneyCny(closingBalance)}</b>
+                    ，只含已知应收应付，不含工资/税费/租金。
+                    {cash?.total_cny === 0 ? ' 期初为 0 是因为 Odoo 里没有银行流水，这条预测参考意义有限。' : ''}
+                  </>
+                )}
               </span>
             </p>
           </div>

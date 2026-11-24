@@ -162,6 +162,91 @@ finance.get('/product-costs', async (c) => {
   }
 });
 
+/**
+ * `GET /api/business/finance/cash-balance?as_of=YYYY-MM-DD`
+ *
+ * 银行/现金账户的**已过账**余额（本位币），现金流页的「期初现金」用它。
+ *
+ * 为什么需要这个接口：现金流页原来把期初余额写成「没有账户余额表」——**这是错的**。
+ * Odoo 本来就有日记账 + `asset_cash` 科目 + 已过账分录，一条 read_group 就能算。
+ * 实测（docs/147 §1）库里两个 `BNK1` 日记账余额都是 0，因为没有录银行流水；
+ * 所以要把「功能有、数据是 0」和「功能都没有」区分开 —— 靠 `posted_entries` 计数。
+ *
+ * 多公司：两家公司各有一个同名 `BNK1`，逐条列出来（company/journal），
+ * 合计只给一个数但可回溯，不把两个同名日记账糊成一个。
+ *
+ * 只读，不改 Odoo。Odoo 不可用 → `total_cny: null`，前端回落到 `—`（不拿 0 冒充）。
+ */
+finance.get('/cash-balance', async (c) => {
+  const asOf = String(c.req.query('as_of') || '').slice(0, 10) || new Date().toISOString().slice(0, 10);
+
+  try {
+    const journals = (await odooCallKw('account.journal', 'search_read',
+      [[['type', 'in', ['bank', 'cash']]]],
+      { fields: ['id', 'name', 'code', 'type', 'currency_id', 'company_id'] },
+    )) as Array<{
+      id: number;
+      name: string;
+      code: string;
+      type: string;
+      currency_id?: [number, string] | false;
+      company_id?: [number, string] | false;
+    }>;
+
+    const accounts: Array<{
+      company: string;
+      journal: string;
+      name: string;
+      type: string;
+      currency: string;
+      balance: number;
+    }> = [];
+    let total = 0;
+    let postedEntries = 0;
+
+    for (const j of journals) {
+      const rows = (await odooCallKw('account.move.line', 'read_group',
+        [[['journal_id', '=', j.id], ['parent_state', '=', 'posted'], ['date', '<=', asOf]], ['balance:sum'], []],
+      )) as Array<{ balance?: number; __count?: number }>;
+      const balance = Number(rows?.[0]?.balance || 0);
+      postedEntries += Number(rows?.[0]?.__count || 0);
+      total += balance;
+      accounts.push({
+        company: Array.isArray(j.company_id) ? j.company_id[1] : '未命名公司',
+        journal: j.code || '',
+        name: j.name || '',
+        type: j.type,
+        // 日记账没设币种 → 跟随公司本位币（本项目三家公司都是 CNY，实测）
+        currency: Array.isArray(j.currency_id) ? j.currency_id[1] : 'CNY',
+        balance,
+      });
+    }
+
+    return c.json({
+      as_of: asOf,
+      total_cny: total,
+      accounts,
+      posted_entries: postedEntries,
+      currency: 'CNY',
+      source: 'odoo.account.move.line',
+      fetched_at: new Date().toISOString(),
+    });
+  } catch (err) {
+    logger.warn(
+      { err: (err as Error).message?.slice(0, 120) },
+      '[business-finance] 读银行账户余额失败（期初现金按不可用处理）',
+    );
+    return c.json({
+      as_of: asOf,
+      total_cny: null,
+      accounts: [],
+      posted_entries: 0,
+      currency: 'CNY',
+      source: 'unavailable',
+    });
+  }
+});
+
 finance.get('/dashboard', async (c) => {
   const user = c.get('user') as AuthUser;
   const db = getDb();

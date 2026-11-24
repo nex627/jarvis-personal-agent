@@ -194,6 +194,28 @@ export async function fetchDashboard(): Promise<FinanceDashboardData> {
   return api.get<FinanceDashboardData>('/api/business/finance/dashboard');
 }
 
+/** 银行/现金账户已过账余额（docs/147 §3）。`total_cny = null` 表示 Odoo 取不到，页面显示 `—` */
+export interface CashBalance {
+  as_of: string;
+  total_cny: number | null;
+  accounts: Array<{
+    company: string;
+    journal: string;
+    name: string;
+    type: string;
+    currency: string;
+    balance: number;
+  }>;
+  /** 已过账分录条数：为 0 说明「没录银行流水」，不是「公司没钱」 */
+  posted_entries: number;
+  currency: string;
+  source: string;
+}
+
+export async function fetchCashBalance(): Promise<CashBalance> {
+  return api.get<CashBalance>('/api/business/finance/cash-balance');
+}
+
 /**
  * 三张台账共用的一次性取数。
  *
