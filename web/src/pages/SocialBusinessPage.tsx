@@ -2,11 +2,12 @@
 // 数据看板。数据全部来自后端 /api/business/social（social_accounts / social_posts），
 // 无示例假数据——后端不可达或空库时如实显示空态。
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   CalendarDays,
   CheckCircle2,
   Globe2,
+  Info,
   Linkedin as LinkedinIcon,
   Loader2,
   Plus,
@@ -100,7 +101,28 @@ export default function SocialBusinessPage() {
   const [accToken, setAccToken] = useState('');
   const [accBusy, setAccBusy] = useState(false);
   // 【T16②B1】五 Tab：overview | schedule | compose | accounts | guide
-  const [tab, setTab] = useState<'overview' | 'schedule' | 'compose' | 'accounts' | 'guide'>('overview');
+  type SocialTab = 'overview' | 'schedule' | 'compose' | 'accounts' | 'guide';
+  /**
+   * 原型里这三条是**独立 URL**，我们同页换成页签（URL → 状态单向映射）。
+   * `/social/posts/new` 意图很明确就是新建，所以额外把 composer 直接打开。
+   * `/social/analytics` 原型是数据分析页（曝光/互动/受众画像），我们没有那套
+   * 回传数据（LinkedIn 只给了发布结果），落 overview 但顶部必须说明缺什么，
+   * 否则会被读成「数据分析页做好了只是空的」。
+   */
+  const PATH_TAB: Record<string, SocialTab> = {
+    '/social/posts/new': 'compose',
+    '/social/accounts': 'accounts',
+    '/social/analytics': 'overview',
+  };
+  const { pathname } = useLocation();
+  const [tab, setTab] = useState<SocialTab>(() => PATH_TAB[pathname] ?? 'overview');
+  const isAnalyticsPath = pathname === '/social/analytics';
+
+  // 从原型深链进来时把 composer 打开（只在挂载时做一次，用户关掉不要再弹）
+  useEffect(() => {
+    if (PATH_TAB[pathname] === 'compose') setComposerOpen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -288,6 +310,21 @@ export default function SocialBusinessPage() {
         </>
       }
     >
+
+      {/* 原型 `/social/analytics` 是数据分析页，我们没有对应的回传数据源。
+          不造 KPI，但也不能让人以为「这页做好了只是空的」。 */}
+      {isAnalyticsPath && (
+        <div className="mb-3 flex gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-[12px] leading-relaxed text-amber-900">
+          <Info className="mt-0.5 size-3.5 shrink-0" />
+          <span>
+            原型这里是<b>数据分析</b>页（曝光 / 互动 / 受众画像 / 内容效果排名）。
+            当前系统只接入了 LinkedIn 的<b>发布结果</b>（是否发成功、外链、时间），
+            拿不到曝光与互动回传 —— 缺的是数据源，不是版式。要补齐需先申请
+            LinkedIn 组织页的 analytics 权限，再把回传统计落到 `social_posts` 的指标字段。
+            下面显示的是<b>运营总览</b>，不是分析报表。
+          </span>
+        </div>
+      )}
 
       {/* ──【T16③B2】排期与发布：月视图（列表/月历切换） ── */}
       {tab === 'schedule' && <ScheduleCalendar posts={posts} onPick={() => { void load(); }} />}

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
   FolderKanban,
@@ -107,6 +107,9 @@ const EMPTY_FORM: ProjectForm = {
 
 export function ProjectsPage() {
   const navigate = useNavigate();
+  // 原型 `/projects/new` 是独立整页，我们的新建是列表页的对话框。
+  // 从这条 URL 进来直接把对话框打开（只作初值，用户关掉就停在列表）。
+  const { pathname } = useLocation();
   const meId = useAuthStore((s) => s.user?.id || '');
   const {
     projects,
@@ -127,7 +130,7 @@ export function ProjectsPage() {
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [expandedProjectId, setExpandedProjectId] = useState<string | null>(null);
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(pathname === '/projects/new');
   const [editing, setEditing] = useState<BizProject | null>(null);
   const [form, setForm] = useState<ProjectForm>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);

@@ -48,7 +48,7 @@ const TABS: Array<{ key: WebsiteTabKey; label: string; icon: typeof LayoutDashbo
 ];
 
 /**
- * 原型里这两个页签是**独立 URL**（`/website/keywords`、`/website/audit`），
+ * 原型里这几个是**独立 URL**（`/website/keywords`、`/website/audit`、`/website/content`），
  * 用户从原型点过来会落到对应页签。我们是单页 + 页签，所以这里做「URL → 页签」的
  * 单向映射：进页面按 URL 选页签，页面内切页签不改 URL
  * （双向同步会把页签切换变成 history 噪声，参考订单中心的教训）。
@@ -57,6 +57,9 @@ const TAB_PATH: Record<string, WebsiteTabKey> = {
   '/website': 'overview',
   '/website/keywords': 'keywords',
   '/website/audit': 'audit',
+  // 原型 `/website/content` 是「内容管道」看板（待立项/写作中/待审/已批准/已上线 五列），
+  // 对应我们的「内容流水线」页签。
+  '/website/content': 'pipeline',
 };
 
 export default function WebsitePage() {

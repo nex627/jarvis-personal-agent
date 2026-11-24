@@ -61,10 +61,15 @@ async function open(path) {
 const CASES = [
   { path: '/website/keywords', wantPath: '/website/keywords', want: '关键词', via: 'tab' },
   { path: '/website/audit', wantPath: '/website/audit', want: '技术体检', via: 'tab' },
+  { path: '/website/content', wantPath: '/website/content', want: '内容流水线', via: 'tab' },
   { path: '/erp/collabs', wantPath: '/erp/collabs', want: '询价协作', via: 'nav' },
   { path: '/orders/receivables', wantPath: '/finance/receivables', want: '应收台账', via: 'nav' },
   { path: '/email', wantPath: '/email-business', want: '邮件营销', via: 'nav' },
   { path: '/email/campaigns', wantPath: '/email-business', want: '邮件营销', via: 'nav' },
+  { path: '/email/inbox', wantPath: '/email-business', want: '邮件营销', via: 'nav' },
+  { path: '/social/accounts', wantPath: '/social/accounts', want: '账号管理', via: 'tab' },
+  { path: '/social/posts/new', wantPath: '/social/posts/new', want: '内容创作', via: 'tab' },
+  { path: '/social/analytics', wantPath: '/social/analytics', want: '总览', via: 'tab' },
 ];
 
 for (const c of CASES) {
@@ -95,6 +100,60 @@ const dialogOpen = await page.evaluate(() => {
   return Boolean(d && (d.textContent || '').includes('客户'));
 });
 check('/crm/customers/new 自动打开新建表单', dialogOpen);
+
+/* ---- /projects/new：原型是独立新建页，我们是列表页 Dialog，进来要自动打开 ---- */
+await page.goto(LIVE + '/projects/new', { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(3200);
+check(
+  '/projects/new 落到项目列表（不是空页）',
+  (await page.evaluate(() => document.body.innerText)).trim().length > 120,
+);
+const projDialog = await page.evaluate(() => {
+  const d = document.querySelector('[role="dialog"]');
+  return d ? (d.textContent || '').slice(0, 120) : '';
+});
+check(
+  '/projects/new 自动打开新建项目表单',
+  Boolean(projDialog) && /项目/.test(projDialog),
+  projDialog ? projDialog.replace(/\s+/g, ' ').slice(0, 40) : '(无对话框)',
+);
+
+/* ---- /email/campaigns/new：原型是独立新建活动页，我们是对话框 ---- */
+await page.goto(LIVE + '/email/campaigns/new', { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(3200);
+const campDialog = await page.evaluate(() => {
+  const ds = [...document.querySelectorAll('[role="dialog"]')];
+  const hit = ds.find((d) => (d.textContent || '').includes('新建开发信活动'));
+  return hit ? '新建开发信活动' : '';
+});
+check('/email/campaigns/new 自动打开「新建开发信活动」', Boolean(campDialog), campDialog || '(无对话框)');
+
+/* ---- /email/inbox：一期不接 IMAP，落客户回复区 + 必须说明口径 ---- */
+await page.goto(LIVE + '/email/inbox', { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(2600);
+const inbox = await page.evaluate(() => (document.body.innerText || ''));
+check('/email/inbox 说明「不接 IMAP」', /不接\s*IMAP|不接.{0,4}IMAP/.test(inbox));
+check('/email/inbox 说明这里看到的是什么', inbox.includes('人工标记'));
+
+/* ---- /social/posts/new：会自动打开 composer ---- */
+await page.goto(LIVE + '/social/posts/new', { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(3200);
+const socialComposer = await page.evaluate(() => {
+  const d = document.querySelector('[role="dialog"]');
+  return d ? (d.textContent || '').slice(0, 200) : '';
+});
+check(
+  '/social/posts/new 自动打开新建内容 composer',
+  Boolean(socialComposer) && /内容|帖子|主题|正文/.test(socialComposer),
+  socialComposer ? socialComposer.replace(/\s+/g, ' ').slice(0, 40) : '(无对话框)',
+);
+
+/* ---- /social/analytics：没有回传数据源，落总览但必须说明缺什么 ---- */
+await page.goto(LIVE + '/social/analytics', { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(2800);
+const analytics = await page.evaluate(() => (document.body.innerText || ''));
+check('/social/analytics 说明「缺数据源」', /缺的是数据源/.test(analytics));
+check('/social/analytics 不冒充分析报表', analytics.includes('不是分析报表'));
 
 /* ---- 权限页两个老入口：我们的权限矩阵在设置页的 org-permissions 页签 ---- */
 for (const p of ['/crm/permissions', '/settings/permissions']) {

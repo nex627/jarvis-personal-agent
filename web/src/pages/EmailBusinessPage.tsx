@@ -3,7 +3,7 @@
 // 发送动作走活动审批流（本页不模拟批量发送）；打开数据来自真实追踪像素
 //（需管理员在「打开追踪」里配置外网可达地址），未配置时如实显示未启用。
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useUiStyle } from '../hooks/useUiStyle';
 import { exitDemoMode, useDataSource } from '../hooks/useDataSource';
 import { useAuthStore } from '../stores/auth';
@@ -16,6 +16,7 @@ import {
 import { NeoToolbar } from '../components/common/NeoToolbar';
 import {
   AlertTriangle,
+  Info,
   ArrowUpRight,
   CheckCircle2,
   Clock3,
@@ -225,8 +226,22 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 export function EmailBusinessPage() {
   const { uiStyle } = useUiStyle();
-  // 五个业务区：总览 / 营销活动 / 客户回复 / 发送设置 / 使用指南
-  const [section, setSection] = useState('mail-overview');
+  /**
+   * 原型里 `/email/campaigns/new`、`/email/inbox` 是独立整页。我们统一落在
+   * `/email-business` 上，用 query 区分意图（App 里 Navigate 过来）：
+   *   `?new=campaign` → 自动打开「新建开发信活动」对话框
+   *   `?inbox=1`      → 滚到「客户回复」区并说明口径
+   * 用 query 而不是独立 pathname，是为了不丢板块导航与「邮件营销」标签的高亮。
+   * `/email/inbox` 的口径不同：原型是 IMAP 拉收件箱，我们一期不接 IMAP，
+   * 只汇总外发记录里人工标记「已回复」的邮件（见下方 id=mail-inbox 的注释），
+   * 所以进这页要给一条说明，不然会被当成收件箱做好了。
+   */
+  const [searchParams] = useSearchParams();
+  const isInboxPath = searchParams.get('inbox') === '1';
+  const isNewCampaignPath = searchParams.get('new') === 'campaign';
+  const [section, setSection] = useState(() =>
+    isInboxPath ? 'mail-inbox' : isNewCampaignPath ? 'mail-campaigns' : 'mail-overview',
+  );
   /** 原型 emailCampaignsPage 的活动状态标签（默认全部） */
   const [campaignFilter, setCampaignFilter] = useState('all');
   const navigate = useNavigate();
@@ -301,6 +316,19 @@ export function EmailBusinessPage() {
   const [trackVerifying, setTrackVerifying] = useState(false);
   const [markingReply, setMarkingReply] = useState(false);
   const [campOpen, setCampOpen] = useState(false);
+  /**
+   * 原型 `/email/campaigns/new` 是独立的新建活动整页，我们的表单是同页对话框，
+   * 所以从这条 URL 进来直接把对话框打开（只在挂载时一次：用户关掉不要再弹）。
+   * `/email/inbox` 再把「客户回复」区滚到视口，否则进来看到的是总览。
+   */
+  useEffect(() => {
+    if (isNewCampaignPath) setCampOpen(true);
+    if (isInboxPath) {
+      const el = document.getElementById('mail-inbox');
+      el?.scrollIntoView({ block: 'start' });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [campSaving, setCampSaving] = useState(false);
   const [campaignActionId, setCampaignActionId] = useState('');
   const [campaignToCancel, setCampaignToCancel] =
@@ -928,6 +956,19 @@ export function EmailBusinessPage() {
           【2026-11-23】不再套 max-w-7xl，全站宽度统一为 ERP 板块口径。 */}
       <div className="px-4 pt-6 lg:px-6">
       <main className="space-y-4">
+        {/* 原型 `/email/inbox` 是 IMAP 收件箱；我们一期不拉 IMAP，这里是
+            「外发记录里人工标记已回复的邮件」，口径不同，必须说明。 */}
+        {isInboxPath && (
+          <div className="flex gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-[12px] leading-relaxed text-amber-900">
+            <Info className="mt-0.5 size-3.5 shrink-0" />
+            <span>
+              原型这里是<b>收件箱</b>（IMAP 拉取客户来信、按会话聚合）。
+              当前系统一期<b>不接 IMAP</b>，所以这一区展示的是外发记录里
+              <b>人工标记为「已回复」</b>的邮件 —— 能看「哪些客户回了」，
+              但看不到回信正文。要补成真收件箱需接 IMAP/Graph 并做会话聚合，属单独一件事。
+            </span>
+          </div>
+        )}
         {dataState === 'error' && (
           <DataErrorNotice
             reason={dataError}

@@ -835,6 +835,17 @@ const appRoutes = createRoutesFromElements(
           </Suspense>
         }
       />
+      {/* 原型 `/projects/new` 是独立整页（newProjectPage）。我们的新建项目是列表页
+          对话框，所以这条 URL 也挂列表页，由 ProjectsPage 读 pathname 自动开表单 ——
+          不做成独立的 /projects/new 空页。 */}
+      <Route
+        path="/projects/new"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <ProjectsPage />
+          </Suspense>
+        }
+      />
       <Route
         path="/todo-center"
         element={
@@ -869,6 +880,28 @@ const appRoutes = createRoutesFromElements(
           </Suspense>
         }
       />
+      {/* 原型这三条是社媒的独立页：/social/posts/new（新建帖子）、/social/accounts
+          （账号）、/social/analytics（数据分析）。我们是同页五页签，按 pathname
+          选页签；analytics 没有回传数据源，落总览并在页内说明缺什么（不造 KPI）。 */}
+      {['/social/posts/new', '/social/accounts', '/social/analytics'].map((path) => (
+        <Route
+          key={path}
+          path={path}
+          element={
+            <Suspense fallback={<ShellFallback />}>
+              <SocialBusinessPage />
+            </Suspense>
+          }
+        />
+      ))}
+      {/* 原型的 /email/campaigns/new（新建活动整页）与 /email/inbox（IMAP 收件箱）。
+          走 Navigate + query 而不是直接挂载：这样 pathname 仍是 /email-business，
+          板块导航和「邮件营销」标签的高亮才不会丢。页面按 query 打开对话框/滚到对应区。 */}
+      <Route
+        path="/email/campaigns/new"
+        element={<Navigate to="/email-business?new=campaign" replace />}
+      />
+      <Route path="/email/inbox" element={<Navigate to="/email-business?inbox=1" replace />} />
       <Route
         path="/finance"
         element={
@@ -907,10 +940,12 @@ const appRoutes = createRoutesFromElements(
           </Suspense>
         }
       />
-      {/* 【docs/145 §2.0】原型把「关键词 / 技术体检」做成独立 URL（/website/keywords、
-          /website/audit），我们合成单页六页签。这两条让原型的深链落到对应页签，
-          不再掉进兜底（→ /chat）。 */}
-      {['/website/keywords', '/website/audit'].map((path) => (
+      {/* 【docs/145 §2.0】原型把「关键词 / 技术体检 / 内容管道」做成独立 URL
+          （/website/keywords、/website/audit、/website/content），我们合成单页六页签。
+          这几条让原型的深链落到对应页签，不再掉进兜底（→ /chat）。
+          注意 `/website/content` 必须和 `/website/content/:id` 并存：前者是内容管道看板，
+          后者是单篇内容详情，React Router 按段数区分，不会打架。 */}
+      {['/website/keywords', '/website/audit', '/website/content'].map((path) => (
         <Route
           key={path}
           path={path}
