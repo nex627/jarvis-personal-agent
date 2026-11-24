@@ -868,6 +868,15 @@ export interface SupplierPriceEngine {
   valid_until: string;
   source: string;
   notes: string;
+  /**
+   * Odoo 的 product.supplierinfo 只回 product_tmpl_id / partner_id（many2one），
+   * 前端「供应商价格」表却要显示名称。many2one 自带 display_name，读出来直接带上，
+   * 否则前端用本地 erp_products 按 `odoo:<template id>` 回填永远找不到 → 整列 `—`。
+   * 本地行由 erp.ts 的 LEFT JOIN 提供同名字段，两条来源形状一致。
+   */
+  product_name?: string;
+  product_sku?: string;
+  partner_name?: string;
   /** 与前端一致用数组；本地表存的是 JSON 字符串，Odoo 侧本就没有标签。 */
   tags: string[];
   is_demo: number;
@@ -900,11 +909,16 @@ interface OdooSupplierInfoRow {
 export function supplierInfoToEngine(r: OdooSupplierInfoRow): SupplierPriceEngine {
   const pid = m2oId(r.partner_id);
   const tid = m2oId(r.product_tmpl_id);
+  const sku = (r.product_code as string) || '';
   return {
     id: `odoo:${r.id}`,
     partner_id: pid ? `odoo:${pid}` : '',
     product_id: tid ? `odoo:${tid}` : '',
-    sku: (r.product_code as string) || '',
+    // many2one 的 display_name 直接可用，不额外查 product.template / res.partner
+    product_name: m2oName(r.product_tmpl_id),
+    partner_name: m2oName(r.partner_id),
+    product_sku: sku,
+    sku,
     spec_text: '',
     currency: m2oName(r.currency_id) || '',
     unit_price: Number(r.price || 0),

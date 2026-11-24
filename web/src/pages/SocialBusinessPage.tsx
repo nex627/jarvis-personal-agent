@@ -532,6 +532,13 @@ export default function SocialBusinessPage() {
                               ? `排期 ${formatTime(p.scheduled_at)}`
                               : formatTime(p.created_at)}
                         </span>
+                        {/* 【docs/145 §2.1】原型 socialPostDetailPage 的入口 */}
+                        <Link
+                          to={`/social/posts/${encodeURIComponent(p.id)}`}
+                          className="text-[10px] text-primary hover:underline"
+                        >
+                          详情
+                        </Link>
                       </div>
                       <p className="mt-2 line-clamp-3 whitespace-pre-wrap text-xs leading-5 text-foreground/90">
                         {p.content}

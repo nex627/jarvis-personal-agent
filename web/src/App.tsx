@@ -328,6 +328,19 @@ const SocialBusinessPage = lazy(() =>
     default: m.default,
   })),
 );
+// 【docs/145 §2.1】原型 socialPostDetailPage：单条内容的整页详情。
+// 与 /social/posts/new 并存（静态段优先匹配），不会把 "new" 当内容 id。
+const SocialPostDetailPage = lazy(() =>
+  import('./pages/SocialPostDetailPage').then((m) => ({
+    default: m.SocialPostDetailPage,
+  })),
+);
+// 【docs/145 §2.1】原型 emailCampaignDetailPage：单封活动的整页详情。
+const MailCampaignDetailPage = lazy(() =>
+  import('./pages/MailCampaignDetailPage').then((m) => ({
+    default: m.MailCampaignDetailPage,
+  })),
+);
 const FinancePage = lazy(() =>
   import('./pages/FinancePage').then((m) => ({
     default: m.default,
@@ -894,6 +907,24 @@ const appRoutes = createRoutesFromElements(
           }
         />
       ))}
+      {/* 单条内容详情：列表页卡片右上角「详情」进入。 */}
+      <Route
+        path="/social/posts/:id"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <SocialPostDetailPage />
+          </Suspense>
+        }
+      />
+      {/* 邮件活动详情：列表页活动名进入。 */}
+      <Route
+        path="/email/campaigns/:id"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <MailCampaignDetailPage />
+          </Suspense>
+        }
+      />
       {/* 原型的 /email/campaigns/new（新建活动整页）与 /email/inbox（IMAP 收件箱）。
           走 Navigate + query 而不是直接挂载：这样 pathname 仍是 /email-business，
           板块导航和「邮件营销」标签的高亮才不会丢。页面按 query 打开对话框/滚到对应区。 */}

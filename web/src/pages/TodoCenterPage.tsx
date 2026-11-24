@@ -29,6 +29,7 @@ import {
   UserPlus,
   FolderKanban,
   Search,
+  Target,
 } from 'lucide-react';
 import {
   useBusinessStore,
@@ -36,6 +37,10 @@ import {
   type TodoKind,
 } from '../stores/business';
 import { useAuthStore } from '../stores/auth';
+import {
+  fetchDashboard,
+  type FinanceDashboardData,
+} from '../components/finance/finance-data';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -358,10 +363,13 @@ export function TodoCenterPage() {
         }
         tabs={
           uiStyle === 'neo' ? <div className="nc-todo-summary"><NeoMetricStrip items={[
-            { label: '待办工作', value: counts.work, note: '当前范围内未完成', onClick: () => { setPanel('work'); setStatusFilter('open'); } },
-            { label: '待审批', value: counts.approval, note: '需要人工确认', onClick: () => { setPanel('approval'); setStatusFilter('open'); } },
-            { label: '未处理通知', value: counts.notice, note: '业务通知与提醒', onClick: () => { setPanel('notice'); setStatusFilter('open'); } },
-            { label: '逾期事项', value: todos.filter(t => t.status === 'open' && overdueTodoIds.includes(t.id)).length, note: '列表中红色标记' },
+            // 【docs/145 §4 待办中心对齐】四张 KPI 改原型口径：待处理 / 待审批 / 已逾期 / 今日完成。
+            // 全部取真值；0 就显示 0，不照抄原型截图里的「其中 3 条今天到期 / 本周 74%」——
+            // 那些是样例数字，本地没有对应数据源。
+            { label: '待处理', value: todos.filter(t => t.status === 'open').length, note: '当前范围内未完成', onClick: () => { setPanel('work'); setStatusFilter('open'); } },
+            { label: '待审批', value: counts.approval, note: '报价与审批请求', onClick: () => { setPanel('approval'); setStatusFilter('open'); } },
+            { label: '已逾期', value: todos.filter(t => t.status === 'open' && overdueTodoIds.includes(t.id)).length, note: '需要优先处理' },
+            { label: '今日完成', value: todos.filter(t => t.status === 'done').length, note: doneInPanel > 0 ? `本次操作完成 ${doneInPanel} 项` : '本列表暂无办结记录' },
           ]} /><NeoModuleNav label="待办分类" value={panel} onChange={value => setPanel(value as Panel)} groups={PANELS.map(p => ({ key: p.key, label: p.label, items: [{ key: p.key, label: p.desc }] }))} /></div> : <div className="border-b border-border/70 bg-muted/30 px-4 pt-2 lg:px-6">
             <div className="mx-auto flex max-w-7xl items-end gap-1 overflow-x-auto">
               {PANELS.map(({ key, label, icon: Icon }) => (
@@ -387,6 +395,13 @@ export function TodoCenterPage() {
           </div>
         }
       >
+        <div
+          className={
+            uiStyle === 'neo' && panel !== 'rules'
+              ? 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]'
+              : undefined
+          }
+        >
         <div data-todo-content>
           {uiStyle === 'neo' && panel !== 'rules' && <div className="nc-list-heading"><div><h2>{PANELS.find(p => p.key === panel)?.label}</h2><p>当前显示 {panelTodos.length} 项 · 保留原有排序与审批权限</p></div><div className="nc-actions"><Input aria-label="搜索待办" placeholder="搜索标题或内容" value={keyword} onChange={e => setKeyword(e.target.value)} /><select aria-label="待办状态" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="open">待处理</option><option value="closed">已处理</option><option value="all">全部状态</option></select></div></div>}
 
@@ -696,6 +711,13 @@ export function TodoCenterPage() {
             </div>
           )}
         </div>
+        {/* 【docs/145 §4 待办中心对齐】原型的右栏两张卡（今日节奏 / 风险提醒）。
+            原型写死 09:30/14:30/16:00 和「1 笔逾期 2 天」是样例；我们只用真值：
+            今日节奏 = 今天到期的待办（没有日程接口），风险提醒 = 逾期待办 + 逾期发票。 */}
+        {uiStyle === 'neo' && panel !== 'rules' && (
+          <TodoSideCards todos={todos} overdueIds={overdueTodoIds} />
+        )}
+        </div>
       </PageShell>
 
       {/* 审批弹窗 */}
@@ -883,6 +905,141 @@ export function TodoCenterPage() {
           </div>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+/**
+ * 待办中心的右栏两张卡（docs/145 §4，对齐原型 todoPage 的 side-stack）。
+ *
+ * 原型卡里的「09:30 看经营看板」「1 笔应收已逾期 2 天」是写死的样例文字。
+ * 这里只用真值，取不到就写明缺什么 —— 不拿样例冒充业务数据：
+ *   - 今日节奏：今天到期的待办（没有日程接口，所以不写具体几点）
+ *   - 风险提醒：逾期待办（overdueTodoIds）+ 逾期发票（财务看板 overdue_top）
+ */
+function TodoSideCards({
+  todos,
+  overdueIds,
+}: {
+  todos: BizTodo[];
+  overdueIds: string[];
+}) {
+  const [arOverdue, setArOverdue] = useState<
+    FinanceDashboardData['receivable']['overdue_top'] | null
+  >(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetchDashboard()
+      .then((d) => {
+        if (alive) setArOverdue(d.receivable?.overdue_top ?? []);
+      })
+      .catch(() => {
+        // 财务看板不可达：风险卡只留逾期待办，不把「取不到」显示成 0
+        if (alive) setArOverdue(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const today = todayStr();
+  const todayItems = todos
+    .filter(
+      (t) =>
+        t.status === 'open' &&
+        String(t.due_at || '').slice(0, 10) === today,
+    )
+    .sort((a, b) => String(a.due_at).localeCompare(String(b.due_at)))
+    .slice(0, 3);
+  const overdueTodos = todos.filter(
+    (t) => t.status === 'open' && overdueIds.includes(t.id),
+  );
+  const hasArRisk = (arOverdue?.length ?? 0) > 0;
+  const hasRisk = overdueTodos.length > 0 || hasArRisk;
+
+  return (
+    <div className="space-y-3">
+      <section className="rounded-xl border border-border bg-card p-4">
+        <div className="flex items-center gap-2">
+          <Target className="size-4 text-primary" />
+          <span className="text-[13px] font-semibold">今日节奏</span>
+        </div>
+        <p className="mt-1 text-[11px] text-muted-foreground">
+          按待办截止时间列出今天到期项（未接日程系统）
+        </p>
+        <div className="mt-3 space-y-3">
+          {todayItems.length === 0 ? (
+            <p className="rounded-lg border border-dashed px-3 py-4 text-center text-xs text-muted-foreground">
+              今天没有到期的待办
+              <br />
+              <span className="text-[10px]">有截止时间的待办会自动出现在这里</span>
+            </p>
+          ) : (
+            todayItems.map((t) => (
+              <div key={t.id} className="flex gap-2 border-l-2 border-primary/40 pl-2.5">
+                <div className="min-w-0">
+                  <div className="text-xs font-medium leading-5">{t.title}</div>
+                  <div className="text-[10px] text-muted-foreground">
+                    {String(t.due_at || '').slice(11, 16) || '未设具体时间'} ·{' '}
+                    {PRIORITY_LABEL[t.priority] || t.priority}
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </section>
+
+      <section className="rounded-xl border border-border bg-card p-4">
+        <div className="flex items-center gap-2">
+          <AlertTriangle className="size-4 text-amber-600" />
+          <span className="text-[13px] font-semibold">风险提醒</span>
+        </div>
+        <p className="mt-1 text-[11px] text-muted-foreground">
+          逾期待办与逾期应收（取发票未收部分）
+        </p>
+        <div className="mt-3 space-y-2">
+          {!hasRisk ? (
+            <p className="rounded-lg border border-dashed px-3 py-4 text-center text-xs text-muted-foreground">
+              {arOverdue === null
+                ? '财务看板不可达，仅确认了待办逾期情况'
+                : '当前没有逾期项'}
+              <br />
+              <span className="text-[10px]">
+                {overdueTodos.length === 0 ? '逾期待办 0 条' : ''}
+                {overdueTodos.length === 0 && arOverdue !== null ? ' · ' : ''}
+                {arOverdue === null ? '' : `逾期应收 ${arOverdue.length} 笔`}
+              </span>
+            </p>
+          ) : (
+            <>
+              {overdueTodos.length > 0 && (
+                <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                  <b>{overdueTodos.length} 条逾期待办</b>
+                  {overdueTodos.slice(0, 2).map((t) => (
+                    <div key={t.id} className="mt-1 text-[11px]">
+                      · {t.title}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {hasArRisk && (
+                <div className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
+                  <b>{arOverdue!.length} 笔应收已逾期</b>
+                  {arOverdue!.slice(0, 2).map((r) => (
+                    <div key={r.invoice_no} className="mt-1 text-[11px]">
+                      · {r.invoice_no} · {r.partner} ·{' '}
+                      {Number(r.outstanding).toLocaleString()} {r.currency} · 逾期{' '}
+                      {r.overdue_days} 天
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </section>
     </div>
   );
 }

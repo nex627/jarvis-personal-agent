@@ -3,7 +3,7 @@
 // 发送动作走活动审批流（本页不模拟批量发送）；打开数据来自真实追踪像素
 //（需管理员在「打开追踪」里配置外网可达地址），未配置时如实显示未启用。
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useUiStyle } from '../hooks/useUiStyle';
 import { exitDemoMode, useDataSource } from '../hooks/useDataSource';
 import { useAuthStore } from '../stores/auth';
@@ -1195,7 +1195,13 @@ export function EmailBusinessPage() {
                     return (
                       <tr key={campaign.id} className="hover:bg-[#fcfaf6]">
                         <td className="px-4 py-3">
-                          <strong className="block font-semibold">{campaign.name}</strong>
+                          <Link
+                            to={`/email/campaigns/${encodeURIComponent(campaign.id)}`}
+                            className="block font-semibold hover:underline"
+                            title="打开活动详情"
+                          >
+                            {campaign.name}
+                          </Link>
                           <span className="mt-0.5 block font-mono text-[10px] text-[#958979]">{campaign.id}</span>
                         </td>
                         <td className="max-w-52 px-3 py-3">
