@@ -1,27 +1,29 @@
 /**
  * 客户与订单盈利（`/finance/profitability`，原型 `profitabilityPage`）
  *
- * ## 一句话：这页现在只能算收入，算不出毛利
+ * ## 两个口径，分开算，绝不混减
  *
- * 毛利 = 收入 − 成本。我们有收入（发票），**没有成本**：
- * 采购单里是供应商报价，不含运费/关税/退税/制造费用，拿它当"成本"会算出一个
- * 看起来很专业的假毛利率（比不显示更危险——有人会拿它定价）。
+ * - **发票口径（收入）**：发票金额折 CNY。真值，来自 `/api/erp/invoices`。
+ * - **订单口径（估算毛利）**：`订单额 − Σ(行数量 × 产品标准成本)`，折 CNY。
+ *   成本来自 Odoo `product.standard_price`（docs/146 实测：本库没有
+ *   `sale.order.line.purchase_price`，也没装 sale_margin）。
  *
- * 所以本页的处理原则：
- *   1. 收入、订单数、客户数、月度趋势 **全部真实**（来自发票）；
- *   2. 毛利、毛利率 **一律显示 `—`**，并在页头写明缺什么；
- *   3. 不按"毛利"给空表——表里其它列是满的，只有这两列空，用户能看懂缺的是哪一块；
- *   4. 右栏「观察」不做 AI 结论，只写从数据里直接数出来的事实（收入最高、集中度、逾期）。
+ * ⚠️ 两条不能相减：发票的 `order_id` 当前全是 null（实测），发票与订单关联不上。
+ * 所以「客户收入表」里的收入是发票口径，毛利列是订单口径，页脚明确写「不可相减」，
+ * 并另给一张整表都是订单口径的「订单毛利」表。
  *
- * 原型标题叫「客户与订单盈利」。**不改名**——导航标签、原型、文档三处要对得上；
- * 靠页头副标题把"为什么没有毛利"说清楚，比换个名字藏起来更诚实。
+ * ## 为什么叫「估算」
+ *
+ * 标准成本是**当前**标准成本，不是下单时点快照；不含运费/关税/退税/制造费用；
+ * 部分产品（运费、服务）`standard_price = 0`，这些行不能当 0 成本 ——
+ * 只要一单里有一行缺成本，该单毛利就显示 `—`，并计入「未计价」计数。
  *
  * ## 客户不含链接
  *
  * 发票只带 `partner_name`，没有 CRM 客户 ID。所以客户名不做成链接——
  * 用名字去猜 id 会跳到错误的客户（同名、改名都会错），宁可少一个入口。
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowDownLeft,
@@ -32,6 +34,7 @@ import {
   TrendingUp,
   Users,
 } from 'lucide-react';
+import { api } from '@/api/client';
 import { Button } from '@/components/ui/button';
 import { BarRow, EmptyHint, PageBody, Panel, Stat, StatGrid, TABLE, TD, TH, TR } from '@/components/biz/ui';
 import { usePageActions } from '@/stores/page-actions';
@@ -53,6 +56,50 @@ const PERIODS: Array<{ key: Period; label: string }> = [
   { key: 'year', label: '本年' },
 ];
 
+/* ── 订单口径的类型与解析 ─────────────────────────────────────── */
+
+interface OrderItem {
+  name: string;
+  qty: string | number;
+  price: number;
+  /** `odoo:4783`；缺这个键 = 该行查不到标准成本，不能当 0 */
+  product_id?: string;
+}
+
+interface BizOrder {
+  id: string;
+  order_no?: string;
+  customer_name?: string;
+  currency?: string;
+  total_amount?: number;
+  items?: string | OrderItem[];
+  created_at?: string;
+  status?: string;
+}
+
+function parseOrderItems(raw: BizOrder['items']): OrderItem[] {
+  let arr: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      arr = JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(arr)) return [];
+  return arr
+    .map((x) => {
+      const r = (x ?? {}) as Record<string, unknown>;
+      return {
+        name: String(r.name ?? ''),
+        qty: (r.qty ?? 0) as string | number,
+        price: Number(r.price ?? 0) || 0,
+        product_id: r.product_id ? String(r.product_id) : undefined,
+      };
+    })
+    .filter((x) => x.name);
+}
+
 /** 周期起点（含当天）：本月 1 日 / 本季首月 1 日 / 1 月 1 日 */
 function periodStart(p: Period, now = new Date()): string {
   const y = now.getFullYear();
@@ -72,6 +119,157 @@ export function ProfitabilityPage() {
   const navigate = useNavigate();
   const { invoices, loading, error, reload } = useFinanceData();
   const [period, setPeriod] = useState<Period>('year');
+
+  /* ── 订单口径数据：订单 + 产品标准成本（docs/146 方案 A） ───── */
+  const [orders, setOrders] = useState<BizOrder[]>([]);
+  const [costs, setCosts] = useState<Record<string, number>>({});
+  const [costSource, setCostSource] = useState<string>('pending');
+  const [orderLoading, setOrderLoading] = useState(true);
+  const [orderError, setOrderError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      setOrderLoading(true);
+      setOrderError(null);
+      try {
+        const res = await api.get<{ orders?: BizOrder[] }>('/api/business/orders?limit=500');
+        if (!alive) return;
+        const rows = (res.orders ?? []).filter((o) => o.status !== '已取消' && o.status !== '已作废');
+        setOrders(rows);
+
+        // 只查用到的产品，别整库拉标准成本
+        const ids = new Set<string>();
+        for (const o of rows) {
+          for (const it of parseOrderItems(o.items)) {
+            if (it.product_id) ids.add(it.product_id);
+          }
+        }
+        if (!ids.size) {
+          setCosts({});
+          setCostSource('empty');
+          return;
+        }
+        const costRes = await api.get<{ costs?: Record<string, number>; source?: string }>(
+          `/api/business/finance/product-costs?ids=${encodeURIComponent([...ids].join(','))}`,
+        );
+        if (!alive) return;
+        setCosts(costRes.costs ?? {});
+        setCostSource(costRes.source || 'unknown');
+      } catch (err) {
+        if (alive) setOrderError((err as { message?: string })?.message || '订单数据加载失败');
+      } finally {
+        if (alive) setOrderLoading(false);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [reloadTick]);
+
+  /** 周期内订单（按订单日期） */
+  const scopedOrders = useMemo(() => {
+    const from = periodStart(period);
+    return orders.filter((o) => {
+      const d = String(o.created_at ?? '').slice(0, 10);
+      return !d || d >= from;
+    });
+  }, [orders, period]);
+
+  /**
+   * 每张订单的估算成本。
+   * 口径（见 docs/146 §2 方案 A）：Σ(行数量 × 产品标准成本)。
+   * 标准成本以公司本位币（CNY）计价，所以不再乘订单汇率。
+   * 只要有一行查不到成本（无 product_id 或标准成本 ≤ 0），该单标 `partial`/`none`，
+   * 毛利一律不给数 —— 拿 0 顶上去会算出虚高毛利。
+   */
+  const orderMargin = useMemo(() => {
+    const rows = scopedOrders.map((o) => {
+      const items = parseOrderItems(o.items);
+      let cost = 0;
+      let costed = 0;
+      for (const it of items) {
+        const std = it.product_id ? costs[it.product_id] : undefined;
+        if (std != null && std > 0) {
+          cost += (Number(it.qty) || 0) * std;
+          costed += 1;
+        }
+      }
+      const amountCny = toCny(Number(o.total_amount ?? 0), o.currency || 'CNY');
+      const complete = items.length > 0 && costed === items.length;
+      return {
+        order: o.order_no || o.id,
+        customer: o.customer_name || '未命名客户',
+        date: String(o.created_at ?? '').slice(0, 10),
+        amountCny,
+        costCny: cost,
+        complete,
+        costed,
+        lines: items.length,
+        margin: complete ? amountCny - cost : null,
+        marginPct: complete && amountCny > 0 ? ((amountCny - cost) / amountCny) * 100 : null,
+      };
+    });
+    return rows.sort((a, b) => b.amountCny - a.amountCny);
+  }, [scopedOrders, costs]);
+
+  const orderTotals = useMemo(() => {
+    const complete = orderMargin.filter((o) => o.complete);
+    const amount = orderMargin.reduce((s, o) => s + o.amountCny, 0);
+    const cost = complete.reduce((s, o) => s + o.costCny, 0);
+    const margin = complete.reduce((s, o) => s + (o.margin ?? 0), 0);
+    const completeAmount = complete.reduce((s, o) => s + o.amountCny, 0);
+    return {
+      amount,
+      cost,
+      margin,
+      marginPct: completeAmount > 0 ? (margin / completeAmount) * 100 : null,
+      completeCount: complete.length,
+      incompleteCount: orderMargin.length - complete.length,
+      // 毛利率 >60% 基本不是"赚得多"，而是售价与成本币种不一致（docs/146 §7）
+      highMarginCount: complete.filter((o) => (o.marginPct ?? 0) > 60).length,
+    };
+  }, [orderMargin]);
+
+  /** 客户维度：收入（发票口径）+ 估算毛利（订单口径），两列不相减 */
+  const customerMargin = useMemo(() => {
+    const map = new Map<string, { margin: number | null; cost: number; amount: number }>();
+    for (const o of orderMargin) {
+      const cur = map.get(o.customer) ?? { margin: 0, cost: 0, amount: 0 };
+      cur.amount += o.amountCny;
+      if (o.complete) {
+        cur.margin = (cur.margin ?? 0) + (o.margin ?? 0);
+        cur.cost += o.costCny;
+      } else {
+        cur.margin = null; // 该客户有未计价订单 → 整体不给毛利，避免半真半假
+      }
+      map.set(o.customer, cur);
+    }
+    return map;
+  }, [orderMargin]);
+
+  /** 产品维度毛利（估算）：订单行 × 标准成本 */
+  const byProduct = useMemo(() => {
+    const map = new Map<string, { name: string; qty: number; amountCny: number; costCny: number; complete: boolean }>();
+    for (const o of scopedOrders) {
+      const items = parseOrderItems(o.items);
+      for (const it of items) {
+        const qty = Number(it.qty) || 0;
+        const lineCny = toCny(qty * (Number(it.price) || 0), o.currency || 'CNY');
+        const std = it.product_id ? costs[it.product_id] : undefined;
+        const cur =
+          map.get(it.name) ?? { name: it.name, qty: 0, amountCny: 0, costCny: 0, complete: true };
+        cur.qty += qty;
+        cur.amountCny += lineCny;
+        if (std != null && std > 0) cur.costCny += qty * std;
+        else cur.complete = false;
+        map.set(it.name, cur);
+      }
+    }
+    return [...map.values()].sort((a, b) => b.amountCny - a.amountCny).slice(0, 8);
+  }, [scopedOrders, costs]);
+
 
   /** 周期内发票（按开票日） */
   const scoped = useMemo(() => {
@@ -101,24 +299,10 @@ export function ProfitabilityPage() {
     return [...map.values()].sort((a, b) => b.revenue - a.revenue);
   }, [scoped]);
 
-  /** 按订单汇总：只统计能对上订单的发票（order_id 为空的不硬凑） */
-  const byOrder = useMemo(() => {
-    const map = new Map<string, { order: string; customer: string; month: string; revenue: number }>();
-    for (const inv of scoped) {
-      if (!inv.order_id) continue;
-      const cur = map.get(inv.order_id) ?? {
-        order: inv.order_id,
-        customer: inv.partner_name || '—',
-        month: monthOf(inv.invoice_date),
-        revenue: 0,
-      };
-      cur.revenue += toCny(Number(inv.total_amount ?? 0), inv.currency);
-      map.set(inv.order_id, cur);
-    }
-    return [...map.values()].sort((a, b) => b.revenue - a.revenue);
-  }, [scoped]);
-
-  /** 近 3 个月收入趋势（真实；毛利没有，所以只画收入） */
+  /**
+   * 近 3 个月收入趋势（发票口径，真实）。
+   * 订单口径的月度毛利没有做：订单日期与开票月份不同源，叠在一张图里会误导。
+   */
   const monthly = useMemo(() => {
     const now = new Date();
     const list: Array<{ month: string; revenue: number }> = [];
@@ -156,8 +340,20 @@ export function ProfitabilityPage() {
   const exportCsv = () => {
     downloadCsv(
       '客户收入',
-      ['客户', '订单数', '发票数', '收入（折 CNY）', '毛利', '毛利率'],
-      byCustomer.map((c) => [c.name, c.orders.size, c.invoices, Math.round(c.revenue), '—', '—']),
+      ['客户', '订单数', '发票数', '收入（折 CNY）', '估算毛利（订单口径）', '估算毛利率'],
+      byCustomer.map((c) => {
+        const cm = customerMargin.get(c.name);
+        const margin = cm?.margin ?? null;
+        const pct = margin != null && cm && cm.amount > 0 ? `${((margin / cm.amount) * 100).toFixed(1)}%` : '—';
+        return [
+          c.name,
+          c.orders.size,
+          c.invoices,
+          Math.round(c.revenue),
+          margin == null ? '—' : Math.round(margin),
+          pct,
+        ];
+      }),
     );
   };
 
@@ -173,9 +369,9 @@ export function ProfitabilityPage() {
           </p>
           <h1 className="mt-0.5 text-lg font-semibold text-foreground">客户与订单盈利</h1>
           <p className="mt-1 text-[11px] text-muted-foreground">
-            按客户与订单拆收入。<strong className="text-foreground">成本未接入</strong>
-            （采购价不含运费/关税/退税/制造费用），所以毛利与毛利率一律显示「—」，
-            不用供应商报价冒充成本。
+            收入按发票（真值）；<strong className="text-foreground">毛利为订单口径的估算值</strong>
+            ＝订单额 − Σ(行数量 × 产品标准成本)。标准成本取自 Odoo，不含运费/关税/退税，
+            且是当前标准成本而非下单快照 —— 不能与左侧发票收入相减。
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -187,7 +383,15 @@ export function ProfitabilityPage() {
           >
             <ArrowDownLeft className="mr-1 size-3" /> 财务看板
           </Button>
-          <Button size="sm" variant="ghost" className="h-8 text-[11px]" onClick={() => void reload()}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-8 text-[11px]"
+            onClick={() => {
+              void reload();
+              setReloadTick((t) => t + 1);
+            }}
+          >
             <RefreshCw className={['size-3', loading ? 'animate-spin' : ''].join(' ')} />
           </Button>
         </div>
@@ -232,8 +436,12 @@ export function ProfitabilityPage() {
         <Stat
           icon={Boxes}
           label="订单数"
-          value={byOrder.length}
-          meta={scoped.length - byOrder.length > 0 ? `${scoped.length - byOrder.length} 张发票无订单号` : '全部有订单号'}
+          value={orderMargin.length}
+          meta={
+            orderMargin.length
+              ? `${orderTotals.completeCount} 张可计价 · ${orderTotals.incompleteCount} 张缺成本`
+              : '周期内无订单'
+          }
           tone="bronze"
         />
         <Stat
@@ -245,9 +453,17 @@ export function ProfitabilityPage() {
         />
         <Stat
           icon={Sparkles}
-          label="毛利率"
-          value="—"
-          meta="缺成本：需订单成本表"
+          label="估算毛利率"
+          value={orderTotals.marginPct == null ? '—' : `${orderTotals.marginPct.toFixed(1)}%`}
+          meta={
+            orderTotals.marginPct == null
+              ? orderLoading
+                ? '成本加载中…'
+                : '无可计价订单'
+              : orderTotals.highMarginCount > 0
+                ? `估算毛利 ${wan(orderTotals.margin)} · ${orderTotals.highMarginCount} 张币种存疑`
+                : `估算毛利 ${wan(orderTotals.margin)} · 按标准成本`
+          }
           tone="amber"
         />
       </StatGrid>
@@ -260,11 +476,11 @@ export function ProfitabilityPage() {
         <div className="flex items-center justify-center gap-2 py-16 text-xs text-muted-foreground">
           <Loader2 className="size-4 animate-spin" /> 正在汇总收入…
         </div>
-      ) : scoped.length === 0 ? (
+      ) : scoped.length === 0 && orderMargin.length === 0 ? (
         <div className="rounded-xl border border-border/70 bg-card">
           <EmptyHint
-            title={`${PERIODS.find((p) => p.key === period)?.label}没有开票记录`}
-            hint="换个更长的周期，或在发票台账里确认本期是否已开票。"
+            title={`${PERIODS.find((p) => p.key === period)?.label}既没有开票记录，也没有订单`}
+            hint="换个更长的周期，或在发票台账/订单中心确认本期是否已开票、有订单。"
             action={
               <Button size="sm" variant="outline" className="h-8 text-[11px]" onClick={() => setPeriod('year')}>
                 切到本年
@@ -277,7 +493,7 @@ export function ProfitabilityPage() {
           <div className="flex flex-col gap-4">
             <Panel
               title="客户收入"
-              subtitle="按收入排序；毛利列待成本接入后才有值"
+              subtitle="收入按发票；后两列是订单口径的估算毛利，两列不可相减"
               action={<span className="text-[11px] text-muted-foreground">{byCustomer.length} 位客户</span>}
             >
               <div className="overflow-x-auto">
@@ -288,36 +504,60 @@ export function ProfitabilityPage() {
                       <th className={TH}>订单数</th>
                       <th className={TH}>发票数</th>
                       <th className={TH}>收入</th>
-                      <th className={TH}>毛利</th>
-                      <th className={TH}>毛利率</th>
+                      <th className={TH}>估算毛利</th>
+                      <th className={TH}>估算毛利率</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {byCustomer.map((c) => (
-                      <tr key={c.name} className={TR}>
-                        <td className={TD}>
-                          <span className="block text-[13px] font-medium text-foreground">{c.name}</span>
-                        </td>
-                        <td className={[TD, 'text-[13px] tabular-nums'].join(' ')}>{c.orders.size}</td>
-                        <td className={[TD, 'text-[13px] tabular-nums'].join(' ')}>{c.invoices}</td>
-                        <td className={[TD, 'text-[13px] tabular-nums'].join(' ')}>{moneyCny(c.revenue)}</td>
-                        <td className={[TD, 'text-[13px] text-muted-foreground'].join(' ')}>—</td>
-                        <td className={[TD, 'text-[13px] text-muted-foreground'].join(' ')}>—</td>
-                      </tr>
-                    ))}
+                    {byCustomer.map((c) => {
+                      const cm = customerMargin.get(c.name);
+                      const margin = cm?.margin ?? null;
+                      const pct =
+                        margin != null && cm && cm.amount > 0 ? (margin / cm.amount) * 100 : null;
+                      return (
+                        <tr key={c.name} className={TR}>
+                          <td className={TD}>
+                            <span className="block text-[13px] font-medium text-foreground">{c.name}</span>
+                          </td>
+                          <td className={[TD, 'text-[13px] tabular-nums'].join(' ')}>{c.orders.size}</td>
+                          <td className={[TD, 'text-[13px] tabular-nums'].join(' ')}>{c.invoices}</td>
+                          <td className={[TD, 'text-[13px] tabular-nums'].join(' ')}>{moneyCny(c.revenue)}</td>
+                          <td className={[TD, 'text-[13px] tabular-nums'].join(' ')}>
+                            {margin == null ? '—' : moneyCny(margin)}
+                          </td>
+                          <td className={[TD, 'text-[13px] tabular-nums'].join(' ')}>
+                            {pct == null ? '—' : `${pct.toFixed(1)}%`}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
               <p className="border-t border-border/60 bg-secondary/50 px-5 py-2.5 text-[11px] text-muted-foreground">
-                客户名不做成链接：发票只带客户名称、没有 CRM 客户 ID，按名字猜 id 会跳到错误的客户。
+                「收入」是发票口径，「估算毛利」是订单口径（订单额 − 标准成本），两者统计对象不同，
+                <strong className="text-foreground">不能相减</strong>。客户名不做成链接：发票只带客户名称、没有 CRM
+                客户 ID，按名字猜 id 会跳到错误的客户。
               </p>
             </Panel>
 
-            <Panel title="订单收入" subtitle="只统计能对上销售订单的发票">
-              {byOrder.length === 0 ? (
+            <Panel
+              title="订单毛利（估算）"
+              subtitle="整表订单口径：订单额 − Σ(行数量 × 产品标准成本)"
+              action={
+                <span className="text-[11px] text-muted-foreground">
+                  {orderTotals.completeCount}/{orderMargin.length} 张可计价
+                </span>
+              }
+            >
+              {orderLoading ? (
+                <div className="flex items-center justify-center gap-2 py-10 text-xs text-muted-foreground">
+                  <Loader2 className="size-4 animate-spin" /> 正在取订单与标准成本…
+                </div>
+              ) : orderMargin.length === 0 ? (
                 <EmptyHint
-                  title="周期内没有带订单号的发票"
-                  hint="发票的 order_id 为空时不硬凑到订单维度——凭客户名猜订单会把账算到别的单上。"
+                  title={orderError ? '订单数据加载失败' : '周期内没有订单'}
+                  hint={orderError || '换个更长的周期，或在订单中心确认本期是否有订单。'}
                 />
               ) : (
                 <div className="overflow-x-auto">
@@ -326,23 +566,51 @@ export function ProfitabilityPage() {
                       <tr className="border-b border-border/60">
                         <th className={TH}>订单</th>
                         <th className={TH}>客户</th>
-                        <th className={TH}>月份</th>
-                        <th className={TH}>收入</th>
-                        <th className={TH}>成本</th>
+                        <th className={TH}>日期</th>
+                        <th className={TH}>订单额</th>
+                        <th className={TH}>估算成本</th>
+                        <th className={TH}>估算毛利</th>
                         <th className={TH}>毛利率</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {byOrder.map((o) => (
+                      {orderMargin.slice(0, 20).map((o) => (
                         <tr key={o.order} className={TR}>
                           <td className={TD}>
                             <span className="block text-[13px] font-medium text-foreground">{o.order}</span>
                           </td>
                           <td className={[TD, 'text-[13px]'].join(' ')}>{o.customer}</td>
-                          <td className={[TD, 'text-[12px] text-muted-foreground'].join(' ')}>{o.month}</td>
-                          <td className={[TD, 'text-[13px] tabular-nums'].join(' ')}>{moneyCny(o.revenue)}</td>
-                          <td className={[TD, 'text-[13px] text-muted-foreground'].join(' ')}>—</td>
-                          <td className={[TD, 'text-[13px] text-muted-foreground'].join(' ')}>—</td>
+                          <td className={[TD, 'text-[12px] text-muted-foreground'].join(' ')}>{o.date || '—'}</td>
+                          <td className={[TD, 'text-[13px] tabular-nums'].join(' ')}>{moneyCny(o.amountCny)}</td>
+                          <td className={[TD, 'text-[13px] tabular-nums'].join(' ')}>
+                            {o.complete ? moneyCny(o.costCny) : '—'}
+                          </td>
+                          <td className={[TD, 'text-[13px] tabular-nums'].join(' ')}>
+                            {o.margin == null ? '—' : moneyCny(o.margin)}
+                          </td>
+                          <td className={[TD, 'text-[13px] tabular-nums'].join(' ')}>
+                            {o.marginPct == null ? (
+                              '—'
+                            ) : (
+                              <span
+                                className={
+                                  o.marginPct > 60
+                                    ? 'font-medium text-amber-600'
+                                    : o.marginPct < 0
+                                      ? 'font-medium text-rose-600'
+                                      : undefined
+                                }
+                                title={
+                                  o.marginPct > 60
+                                    ? '毛利率异常高：通常是售价与标准成本币种不一致，先核对币种'
+                                    : undefined
+                                }
+                              >
+                                {o.marginPct.toFixed(1)}%
+                                {o.marginPct > 60 ? ' ⚠' : ''}
+                              </span>
+                            )}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -350,7 +618,15 @@ export function ProfitabilityPage() {
                 </div>
               )}
               <p className="border-t border-border/60 bg-secondary/50 px-5 py-2.5 text-[11px] text-muted-foreground">
-                订单标识是引擎内部 id（`so:12`），发票上没有订单号——要显示 SO 号需要后端按 order_id join 销售订单。
+                成本源：Odoo <code className="rounded bg-muted px-1">product.standard_price</code>
+                {costSource === 'unavailable' ? '（读取失败，成本按不可用处理）' : ''}。
+                一行缺成本即整单不给毛利（不拿 0 顶）；
+                {orderTotals.incompleteCount > 0
+                  ? `本周期 ${orderTotals.incompleteCount} 张订单因产品缺标准成本未计价。`
+                  : '本周期订单全部可计价，但仍不含运费/关税/退税。'}
+                {orderTotals.highMarginCount > 0
+                  ? ` ${orderTotals.highMarginCount} 张毛利率高于 60%（标 ⚠）：通常不是赚得多，而是售价与标准成本的币种不一致，先核对币种再拿这个数做判断。`
+                  : ''}
               </p>
             </Panel>
           </div>
@@ -374,8 +650,38 @@ export function ProfitabilityPage() {
               </ul>
             </Panel>
 
-            <Panel title="产品毛利" subtitle="需要按产品归集的成本">
-              <EmptyHint title="产品维度未接入" hint="成本未接入前，产品毛利无从算起。补齐订单成本表后这里会自动有值。" />
+            <Panel title="产品毛利（估算）" subtitle="按订单行聚合，成本取产品标准成本">
+              {byProduct.length === 0 ? (
+                <EmptyHint title="周期内没有订单行" hint="订单行带不出产品或没有订单时，这里无从聚合。" />
+              ) : (
+                <ul className="space-y-2.5 px-5 pb-4">
+                  {byProduct.map((p) => {
+                    const margin = p.complete ? p.amountCny - p.costCny : null;
+                    const pct =
+                      margin != null && p.amountCny > 0 ? (margin / p.amountCny) * 100 : null;
+                    return (
+                      <li key={p.name} className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="truncate text-[12px] text-foreground" title={p.name}>
+                            {p.name}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground">
+                            数量 {p.qty} · 销售额 {moneyCny(p.amountCny)}
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <div className="text-[12px] font-medium tabular-nums text-foreground">
+                            {margin == null ? '—' : moneyCny(margin)}
+                          </div>
+                          <div className="text-[11px] text-muted-foreground">
+                            {pct == null ? '缺成本' : `${pct.toFixed(1)}%`}
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </Panel>
 
             <Panel title="观察" subtitle="从当前数据直接数出来的，不是推断">

@@ -93,8 +93,12 @@ export interface OrderCenterRow {
   _orphan?: boolean;
 }
 
-/** 把 Odoo 订单明细转成前端认的 `items` JSON（`[{name,qty,price}]`）。 */
-function itemsJson(lines: Array<{ product_name: string; qty: number; unit_price: number }>): string {
+/** 把 Odoo 订单明细转成前端认的 `items` JSON（`[{name,qty,price,product_id?}]`）。
+ *  `product_id`（形如 `odoo:4783`）是成本估算的锚点：盈利页靠它查产品标准成本。
+ *  拿不到就不写这个键，前端据此把该行标成「无成本」，绝不当 0。 */
+function itemsJson(
+  lines: Array<{ product_id?: string; product_name: string; qty: number; unit_price: number }>,
+): string {
   return JSON.stringify(
     lines
       .filter((l) => l.product_name)
@@ -102,6 +106,7 @@ function itemsJson(lines: Array<{ product_name: string; qty: number; unit_price:
         name: l.product_name,
         qty: String(l.qty),
         price: l.unit_price,
+        ...(l.product_id ? { product_id: l.product_id } : {}),
       })),
   );
 }
@@ -183,7 +188,7 @@ async function listOdooOrdersAll(): Promise<
     date_order: string;
     commitment_date: string;
     note: string;
-    lines: Array<{ product_name: string; qty: number; unit_price: number }>;
+    lines: Array<{ product_id?: string; product_name: string; qty: number; unit_price: number }>;
   }>
 > {
   const rows = (await odooCallKw('sale.order', 'search_read', [[]], {
@@ -209,15 +214,22 @@ async function listOdooOrdersAll(): Promise<
   const lineIds = rows.flatMap((r) => (r.order_line as number[] | false) || []);
   const lineRows = lineIds.length
     ? ((await odooCallKw('sale.order.line', 'read', [lineIds], {
-        fields: ['id', 'name', 'product_uom_qty', 'price_unit', 'order_id'],
+        fields: ['id', 'name', 'product_uom_qty', 'price_unit', 'order_id', 'product_id'],
       })) as Array<Record<string, unknown>>)
     : [];
-  const linesOf = new Map<number, Array<{ product_name: string; qty: number; unit_price: number }>>();
+  const linesOf = new Map<
+    number,
+    Array<{ product_id?: string; product_name: string; qty: number; unit_price: number }>
+  >();
   for (const l of lineRows) {
     const oid = m2oId(l.order_id);
     if (!oid) continue;
+    const pid = m2oId(l.product_id);
     const arr = linesOf.get(oid) ?? [];
     arr.push({
+      // 转成 `odoo:<id>`，与 /finance/product-costs 返回的键同形，
+      // 盈利页才能直接对上产品标准成本（docs/146）。
+      ...(pid ? { product_id: `odoo:${pid}` } : {}),
       product_name: String(l.name || '').split('\n')[0],
       qty: Number(l.product_uom_qty || 0),
       unit_price: Number(l.price_unit || 0),
