@@ -78,6 +78,38 @@ for (const c of CASES) {
 const realErrors = errors.filter((e) => !/favicon|net::ERR_|401|403/i.test(e));
 check('console 无 JS 错误', realErrors.length === 0, realErrors.slice(0, 2).join(' | '));
 
+/* ---- /crm/customers/new：原型是独立新建页，我们是 Dialog，进来要自动打开 ---- */
+await page.goto(LIVE + '/crm/customers/new', { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(3000);
+check(
+  '/crm/customers/new 不是「没有找到该客户」的伪详情',
+  !(await page.evaluate(() => document.body.innerText)).includes('没有找到该客户'),
+);
+check(
+  '/crm/customers/new 落到客户列表',
+  (await page.evaluate(() => location.pathname)) === '/crm/customers',
+  await page.evaluate(() => location.pathname),
+);
+const dialogOpen = await page.evaluate(() => {
+  const d = document.querySelector('[role="dialog"]');
+  return Boolean(d && (d.textContent || '').includes('客户'));
+});
+check('/crm/customers/new 自动打开新建表单', dialogOpen);
+
+/* ---- 权限页两个老入口：我们的权限矩阵在设置页的 org-permissions 页签 ---- */
+for (const p of ['/crm/permissions', '/settings/permissions']) {
+  await page.goto(LIVE + p, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(2400);
+  const r = await page.evaluate(() => ({
+    path: location.pathname,
+    search: location.search,
+    len: document.body.innerText.trim().length,
+  }));
+  check(`${p} → /settings?tab=org-permissions`, r.path === '/settings', `${r.path}${r.search}`);
+  check(`${p} 落在权限页签`, r.search.includes('org-permissions'), r.search);
+  check(`${p} 不是空页`, r.len > 120, `${r.len} 字符`);
+}
+
 await b.close();
 const failed = results.filter((x) => !x.ok);
 console.log(`\n通过 ${results.length - failed.length}/${results.length}`);

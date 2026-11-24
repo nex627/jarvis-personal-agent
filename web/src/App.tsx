@@ -778,6 +778,15 @@ const appRoutes = createRoutesFromElements(
           </Suspense>
         }
       />
+      {/* 【docs/145 §2.0】原型 /crm/customers/new 是独立的新建客户页（newCustomerPage）。
+          我们的新建客户是 Dialog，所以这条 URL 带上 state 回列表页，由 CrmPage 开表单。
+          没有这条时 `/crm/customers/:id` 会把 "new" 当客户 id 去查，页面显示
+          「没有找到该客户」—— 比 404 更误导。react-router v6 按静态段优先匹配，
+          这条本来就会赢过 `:id`，写在这里是为了让人一眼看到两条的关系。 */}
+      <Route
+        path="/crm/customers/new"
+        element={<Navigate to="/crm/customers" state={{ newCustomer: true }} replace />}
+      />
       <Route
         path="/crm/customers/:id"
         element={
@@ -1175,6 +1184,17 @@ const appRoutes = createRoutesFromElements(
       <Route path="/orders/receivables" element={<Navigate to="/finance/receivables" replace />} />
       <Route path="/email" element={<Navigate to="/email-business" replace />} />
       <Route path="/email/campaigns" element={<Navigate to="/email-business" replace />} />
+      {/* 原型有两个权限页入口（/crm/permissions 与 /settings/permissions，都渲染
+          permissionsPage）。我们的权限矩阵在设置页的 `org-permissions` 页签，
+          所以两个老 URL 直接指到那个页签（绕开 /org/permissions 再跳一次）。 */}
+      <Route
+        path="/crm/permissions"
+        element={<Navigate to="/settings?tab=org-permissions" replace />}
+      />
+      <Route
+        path="/settings/permissions"
+        element={<Navigate to="/settings?tab=org-permissions" replace />}
+      />
       {/* 【docs/136 业务经营板块】7 板块入口路由别名。
           /todo 是待办中心在「业务经营」分区的入口，指向现有页面本体 /todo-center（去重）。
           /growth 已由上方真页接管（docs/140），这里不再 redirect。 */}

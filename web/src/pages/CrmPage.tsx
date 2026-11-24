@@ -1222,7 +1222,7 @@ export function CrmPage() {
   const isNeo = uiStyle === 'neo';
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, state: navState } = useLocation();
   const isAdmin = useAuthStore((s) => s.user?.role === 'admin');
   const myId = useAuthStore((s) => s.user?.id);
   /** 可编辑某客户：管理员任意；员工仅自己的客户 */
@@ -1325,6 +1325,20 @@ export function CrmPage() {
       setViewMode('list');
     }
   }, [pathname]);
+
+  /**
+   * 【docs/145 §2.0】原型把「新建客户」做成独立 URL（`/crm/customers/new`，
+   * 函数 `newCustomerPage`）。我们的新建客户是一个 Dialog，没有独立页 ——
+   * 所以这条 URL 走 `<Navigate state={{ newCustomer: true }}>` 回到列表页，
+   * 由这里把表单打开。做完关掉就停在列表，不留一个假的 /new 页。
+   */
+  useEffect(() => {
+    if ((navState as { newCustomer?: boolean } | null)?.newCustomer) {
+      setEditing(null);
+      setForm(EMPTY_FORM);
+      setDialogOpen(true);
+    }
+  }, [navState]);
 
   const loadFollowUpBoard = useMemo(() => {
     return () => {
