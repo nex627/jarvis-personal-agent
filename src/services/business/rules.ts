@@ -143,51 +143,13 @@ export function isMarginBelowFloor(
 
 // ── 公海回收（§4.1）──────────────────────────────────────────────────────────
 
-export interface PoolPolicyLike {
-  recycle_days?: number;
-  protection_days?: number;
-  auto_recycle_enabled?: number | boolean;
-}
-
-/** tags 宽容解析：JSON 数组字符串 / 逗号分隔串 / 数组三种形态统一成 string[] */
-function parseTagsLoose(value: unknown): string[] {
-  if (Array.isArray(value)) return value.map(String);
-  const s = String(value ?? '');
-  try {
-    const parsed = JSON.parse(s) as unknown;
-    if (Array.isArray(parsed)) return parsed.map(String);
-  } catch {
-    // 非 JSON：按分隔串处理
-  }
-  return s
-    .split(/[,，]/)
-    .map((t) => t.trim())
-    .filter(Boolean);
-}
-
-/** 私海客户是否到达回收时点：已过预计回收时间且已过保护期 */
-export function isDueForRecycle(
-  customer: {
-    tags?: string | string[];
-    expected_recycle_at?: string | null;
-    claimed_at?: string | null;
-    pool_entered_at?: string | null;
-  },
-  policy: PoolPolicyLike,
-  nowMs: number,
-): boolean {
-  if (!policy.auto_recycle_enabled) return false;
-  const tags = parseTagsLoose(customer.tags);
-  if (tags.includes('公海')) return false; // 已在公海，无需回收
-  const sinceMs = Date.parse(
-    customer.claimed_at || customer.pool_entered_at || '',
-  );
-  if (!Number.isFinite(sinceMs)) return false;
-  const recycleDays = Number(policy.recycle_days) || 30;
-  const protectionDays = Number(policy.protection_days) || 0;
-  const dueMs = sinceMs + Math.max(recycleDays, protectionDays) * 86_400_000;
-  return nowMs >= dueMs;
-}
+// ── 公海回收判定：已下线 ────────────────────────────────────────────────
+//
+// 🔴 2026-11-25（docs/169）：原来这里有 `PoolPolicyLike` / `parseTagsLoose` /
+//   `isDueForRecycle`（判断本地客户是否该被移回公海）。唯一调用方
+//   `runPoolRecycleIfNeeded` 已随本地客户表一起删除，这里也没有第二处使用。
+//   若将来做 Odoo 侧的自动回收，需要重新设计（Odoo 用 `user_id` 表达归属，
+//   没有 tags 里的「公海」标记）。
 
 // ── 导入去重（§4.1：预检 → 去重 → 导入）────────────────────────────────────
 

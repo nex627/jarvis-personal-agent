@@ -145,7 +145,7 @@ interface FollowUpBoardData {
   items: FollowUpItem[];
 }
 
-/** 公海策略可视化（/api/business/pool/strategy） */
+/** 公海策略可视化（/api/business/crm/pool/strategy） */
 interface PoolStrategy {
   policy: {
     recycle_days: number;
@@ -696,7 +696,7 @@ export function CrmOverview({
   /** 空态次要动作：重新拉取客户列表 */
   onRefresh: () => void;
 }) {
-  /** 停滞商机与管道看板同源（/api/business/pipeline 的 14 天口径） */
+  /** 停滞商机与管道看板同源（/api/business/crm/pipeline 的 14 天口径） */
   const [stagnant, setStagnant] = useState<{
     count: number;
     days: number;
@@ -705,7 +705,7 @@ export function CrmOverview({
   useEffect(() => {
     api
       .get<{ stagnant_count: number; stagnant_days: number }>(
-        '/api/business/pipeline',
+        '/api/business/crm/pipeline',
       )
       .then((d) =>
         setStagnant({ count: d.stagnant_count, days: d.stagnant_days }),
@@ -1370,7 +1370,7 @@ export function CrmPage() {
 
   useEffect(() => {
     api
-      .get<PoolStrategy>('/api/business/pool/strategy')
+      .get<PoolStrategy>('/api/business/crm/pool/strategy')
       .then((d) => setPoolStrategy(d))
       .catch(() => {});
   }, []);
@@ -1451,7 +1451,11 @@ export function CrmPage() {
       if (poolFilter === 'public' && (c.pool || 'private') !== 'public')
         return false;
       if (ownerFilter && c.owner_user_id !== ownerFilter) return false;
-      if (lifecycleFilter !== 'all' && c.lifecycle_stage !== lifecycleFilter)
+      // 🔴 2026-11-25（docs/172）：原来比的是 `c.lifecycle_stage`，而该字段装的是
+      //   **Odoo 阶段名**（新建/已评估/提案/赢得），筛选条给的却是引擎 7 档名
+      //   （线索/已开发/…）。两者永不相等 ⇒ 点任何阶段都得到空列表。
+      //   改成和上面阶段视图同一口径（`stageLabelOf`）。
+      if (lifecycleFilter !== 'all' && stageLabelOf(c) !== lifecycleFilter)
         return false;
       if (!query.trim()) return true;
       const q = query.trim().toLowerCase();
@@ -1681,16 +1685,28 @@ export function CrmPage() {
   );
 
 
-  /** 生命周期管线分布统计 */
+  /**
+   * 阶段名清单（Odoo 提供，动态）。
+   *
+   * 🔴 2026-11-25（docs/172）：下面「阶段分布条 / 阶段筛选条 / 客户卡色条」原来遍历
+   *   引擎 7 档常量 `LIFECYCLE_STAGES`（线索/已开发/意向/方案/洽谈/落地/续约），
+   *   但客户身上的 `lifecycle_stage` 装的是 Odoo 阶段名（新建/已评估/提案/赢得），
+   *   于是三处同时失灵：分布条恒空、筛选条 7 个计数全 0 且点了空列表、色条恒第 1 色。
+   *   `LIFECYCLE_STAGES` 仍被未渲染的 `CrmOverview` 引用（文档 24 决定保留），
+   *   所以常量本身不删，此页改用 Odoo 阶段名。
+   */
+  const stageNames = useMemo(() => odooStages.map((s) => s.label), [odooStages]);
+
+  /** 阶段分布统计（按 Odoo 阶段名，与筛选/导航同口径） */
   const lifecycleCounts = useMemo(() => {
     const counts: Record<string, number> = {};
-    for (const s of LIFECYCLE_STAGES) counts[s] = 0;
+    for (const st of odooStages) counts[st.label] = 0;
     for (const c of customers) {
-      const stage = c.lifecycle_stage || '线索';
+      const stage = stageLabelOf(c);
       counts[stage] = (counts[stage] || 0) + 1;
     }
     return counts;
-  }, [customers]);
+  }, [customers, odooStages]);
 
   const openCreate = () => {
     setEditing(null);
@@ -2318,7 +2334,7 @@ export function CrmPage() {
 
             {/* 阶段分布条（非零阶段按比例铺开） */}
             <div className="flex h-7 w-full overflow-hidden rounded-full border border-[#e8dfcf] bg-[#f0ead9]">
-              {LIFECYCLE_STAGES.map((s, i) => {
+              {stageNames.map((s, i) => {
                 const n = lifecycleCounts[s] || 0;
                 if (n === 0) return null;
                 const total = customers.length || 1;
@@ -2367,7 +2383,7 @@ export function CrmPage() {
               >
                 全部 {customers.length}
               </button>
-              {LIFECYCLE_STAGES.map((s, i) => (
+              {stageNames.map((s, i) => (
                 <div key={s} className="flex shrink-0 items-center">
                   {i > 0 && (
                     <ChevronRight className="size-3 text-[#c9974f]/50" />
@@ -2601,12 +2617,7 @@ export function CrmPage() {
               !!c.next_follow_up_at &&
               new Date(c.next_follow_up_at) < new Date() &&
               !isWonOrClosed(c);
-            const li = Math.max(
-              0,
-              (LIFECYCLE_STAGES as readonly string[]).indexOf(
-                c.lifecycle_stage || '线索',
-              ),
-            );
+            const li = Math.max(0, stageNames.indexOf(stageLabelOf(c)));
             return (
               <div
                 key={c.id}
@@ -3239,7 +3250,7 @@ function PipelineBoard({ onOpen }: { onOpen: (id: string) => void }) {
 
   const load = () => {
     api
-      .get<PipelineData>('/api/business/pipeline')
+      .get<PipelineData>('/api/business/crm/pipeline')
       .then((d) => setData(d))
       .catch(() =>
         toast.error('管道数据加载失败，请刷新重试'),

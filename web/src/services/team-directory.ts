@@ -9,6 +9,38 @@
 import { api } from '../api/client';
 import type { AgentTaskKind } from '../utils/agent-bridge';
 
+/** 详情页能力卡的状态三档（docs/190 §2.1）。 */
+export type DetailStatus = 'ready' | 'partial' | 'hold';
+
+/** 能力卡上的一个工具（必须落到具体名字，含知识库具体库名）。 */
+export interface DetailTool {
+  /** 用户看到的名字，如「ERP 采购页 · 询价比价」「客户售后支持库」 */
+  display: string;
+  kind: 'kb' | 'odoo' | 'module';
+  status: DetailStatus;
+  /** 中文状态标签，由后端下发（不在前端各写一份） */
+  status_label: string;
+  /** 排障用的实现名，只在折叠区渲染 */
+  techRef?: string;
+}
+
+/** 一张能力卡：中文场景名 + 状态 + 你给它/它还你 + 工具。 */
+export interface DetailCard {
+  label: string;
+  status: DetailStatus;
+  status_label: string;
+  give: string;
+  back: string;
+  tools: DetailTool[];
+}
+
+/** 自建智能体的「设定说明」一块（四段提示词原文，docs/191 §2.10）。 */
+export interface SettingBlock {
+  key: 'identity' | 'soul' | 'agents' | 'tools';
+  label: string;
+  content: string;
+}
+
 export interface TeamDirectoryItem {
   /** 落库的 Agent Profile id（`{ownerUserId}::staff-*` 或自建 uuid） */
   profile_id: string;
@@ -20,6 +52,8 @@ export interface TeamDirectoryItem {
   title: string;
   /** 一句话职责 */
   blurb: string;
+  /** 详情页 hero 的一句话定位（个别岗位改写内部术语；缺省同 blurb） */
+  tagline?: string;
   /** 能力关键词（逗号分隔），卡片取前三个做标签 */
   tags: string;
   /** 所属业务环节（见 PROCESS_GROUPS）；自建智能体为 'custom' */
@@ -35,6 +69,23 @@ export interface TeamDirectoryItem {
   avatar_emoji: string | null;
   avatar_color: string | null;
   avatar_url: string | null;
+  /** 承接的 45 项编号（来自 docs/182 / docs/185）；未承接为 []。**详情页不渲染** */
+  capability_refs: string[];
+  /** 工具摘要（内部口径：已接 / 待补 / 不走工具 / 靠外部）；未承接为 '' */
+  tool_summary: string;
+  /** 中文场景名（与 capability_refs 一一对应；未承接为 []） */
+  capability_labels?: string[];
+  /** 详情页能力卡（1–3 张；无场景角色为 []） */
+  capability_cards?: DetailCard[];
+  /** hero 状态徽标：按该角色最高状态聚合；无卡 / 自建为 null */
+  hero_status?: { key: DetailStatus; label: string } | null;
+  /** 边界两栏（固定两句「会做」+ 两句「不会做」，个别岗位有追加） */
+  boundary_yes?: string[];
+  boundary_no?: string[];
+  /** 自建智能体专用：四段提示词原文 */
+  setting_blocks?: SettingBlock[];
+  /** 折叠区：实现名与配置入口（排障用，可能过时） */
+  internal?: { tools: string; config: string } | null;
 }
 
 /** 业务环节 key（与后端 TEAM_PROCESSES 一一对应）。 */
@@ -94,12 +145,23 @@ export async function fetchTeamDirectory(): Promise<TeamDirectory> {
   return api.get<TeamDirectory>('/api/bot-groups/team-directory');
 }
 
+/** 派活的来源（docs/190 §6.2）：人 / 自动化规则 / 另一个智能体转交。 */
+export type AgentTaskSource = 'human' | 'automation' | 'agent';
+
+export const AGENT_TASK_SOURCE_LABEL: Record<AgentTaskSource, string> = {
+  human: '人派',
+  automation: '自动化触发',
+  agent: '智能体转交',
+};
+
 /** 一条真实派发记录。 */
 export interface AgentTaskRecord {
   id: string;
   goal: string;
   business_object: string | null;
   task_kind: string;
+  /** 谁派的活；存量记录为 human */
+  source?: AgentTaskSource;
   chat_jid: string | null;
   /** 指令是否成功送进工作台 */
   delivered: boolean;
@@ -175,6 +237,9 @@ export async function actOnInsight(
 /**
  * 记一条派发。在指令送进工作台之后调用（delivered 表示是否送成功），
  * 失败不影响用户操作——台账少一条，也不能把已经发出去的活回滚。
+ *
+ * source 必须如实传：人点的 = human，规则触发 = automation，智能体转交 = agent。
+ * 来源不明就不记（守「不编数」红线），不要用 human 兜底猜。
  */
 export async function recordAgentTask(input: {
   roleId: string;
@@ -183,6 +248,7 @@ export async function recordAgentTask(input: {
   businessObject?: string;
   chatJid?: string | null;
   delivered: boolean;
+  source?: AgentTaskSource;
 }): Promise<void> {
   try {
     await api.post('/api/bot-groups/agent-tasks', {
@@ -192,6 +258,7 @@ export async function recordAgentTask(input: {
       business_object: input.businessObject ?? '',
       chat_jid: input.chatJid ?? '',
       delivered: input.delivered,
+      source: input.source ?? 'human',
     });
   } catch {
     // 台账只用于统计，写失败不打断用户（页面下一次刷新会少这一条）。
@@ -233,3 +300,4 @@ export function capabilityChips(tags: string, n = 3): string[] {
     .filter(Boolean)
     .slice(0, n);
 }
+

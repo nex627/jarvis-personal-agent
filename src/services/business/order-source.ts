@@ -299,13 +299,13 @@ function toRow(
 /** 只有引擎侧、Odoo 无对应单的历史订单（`erp_order_id` 不是 `odoo:` 或为空）。 */
 export function listOrphanTradeOrders(): OrderCenterRow[] {
   try {
-    // 带上客户名：这些单的 customer_id 是旧引擎 uuid，前端客户表（已切 Odoo，
-    // id 形如 `odo:12`）匹配不上，不补名字就会把 uuid 直接显示成客户名。
+    // 🔴 2026-11-25（docs/169）：原来 LEFT JOIN 本地 crm_customers 补客户名。
+    //   客户表已删除，而这些孤儿单的 customer_id 是旧引擎 uuid（Odoo 侧无对应），
+    //   名字取不到就是空 —— 前端会显示客户 id，比显示一个编造的名字更诚实。
     const rows = getDb()
       .prepare(
-        `SELECT o.*, c.name AS _customer_name
+        `SELECT o.*
          FROM trade_sales_orders o
-         LEFT JOIN crm_customers c ON c.id = o.customer_id AND c.deleted_at IS NULL
          WHERE o.deleted_at IS NULL
            AND (o.erp_order_id IS NULL OR o.erp_order_id NOT LIKE 'odoo:%')
          ORDER BY o.created_at DESC`,
@@ -317,7 +317,7 @@ export function listOrphanTradeOrders(): OrderCenterRow[] {
       odoo_id: null,
       order_no: String(r.order_no ?? ''),
       customer_id: String(r.customer_id ?? ''),
-      customer_name: String(r._customer_name ?? ''),
+      customer_name: '',
       country: '',
       owner_user_id: String(r.owner_user_id ?? ''),
       owner_name: names.get(String(r.owner_user_id ?? '')) ?? '',

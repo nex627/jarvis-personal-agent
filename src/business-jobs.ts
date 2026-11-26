@@ -1,6 +1,6 @@
 // 外贸业务内部作业（§4.4）：邮件发送队列 worker + IMAP 收件建询盘。
-// 与调度器同进程、同节奏驱动（不新建独立 cron 服务）；公海回收为懒执行，
-// 由 CRM 业务访问触发（services/business/shared.ts runPoolRecycleIfNeeded）。
+// 与调度器同进程、同节奏驱动（不新建独立 cron 服务）。
+// 公海到期回收（docs/171 F7）：每小时扫 Odoo crm.lead，超期未跟进 → user_id=false。
 
 import { logger } from './logger.js';
 import { processMailQueue } from './services/business/mail-queue.js';
@@ -8,7 +8,6 @@ import { runMailIngestRound } from './services/business/mail-ingest.js';
 import { runSocialPublishScan } from './services/business/social-publish-worker.js';
 import { runQuotaScan } from './services/business/quota-worker.js';
 import { runDocumentAlertsScan } from './documents-core.js';
-import { runPoolRecycleIfNeeded } from './services/business/shared.js';
 import { runForEachTenant } from './tenant-jobs.js';
 
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -76,26 +75,33 @@ export function startBusinessJobs(): void {
       }
     });
   }, 3_600_000);
-  if (poolTimer) return;
-  // 2026-11-09：公海自动回收独立成定时作业。
-  // 原来 runPoolRecycleIfNeeded 全库只有一个调用点 —— PATCH /pool-policy，
-  // 也就是「管理员不点保存就永不回收」，与注释宣称的「首个触达 CRM 列表的请求执行」不符。
-  // 现在挂进本进程定时器（与单证扫描同一范式，不新建 cron 服务），
-  // 每小时检查一次；函数内部的 router_state 日限频保证每自然日实际只回收一轮。
-  // 传 '__cron' 作为限频主体：它和按用户存的 key 互不干扰，但跑的是同一批策略
-  // （runPoolRecycleIfNeeded 内部本就遍历全部 auto_recycle_enabled=1 的策略）。
-  poolTimer = setInterval(() => {
-    runForEachTenant('pool-recycle', () => {
-      try {
-        const recycled = runPoolRecycleIfNeeded('__cron');
-        if (recycled > 0) {
-          logger.info({ recycled }, 'CRM pool auto recycle done');
-        }
-      } catch (err) {
-        logger.warn({ err }, 'CRM pool auto recycle failed (non-fatal)');
-      }
-    });
-  }, 3_600_000);
+  // docs/171 F7：公海到期回收（每小时）。此前这段逻辑读本地 `crm_customers`（已删表），
+  // 切 Odoo 后一直空转；现在直接写 Odoo `crm.lead.user_id=false`，公式与
+  // `cockpit-odoo.ts` 的 recycleCountdown 一致（页面倒计时与实际回收不会互相矛盾）。
+  if (!poolTimer) {
+    poolTimer = setInterval(() => {
+      runForEachTenant('pool-recycle', () => {
+        void (async () => {
+          try {
+            const { runPoolRecycleScanOnce } = await import(
+              './services/business/pool-recycle.js'
+            );
+            const out = await runPoolRecycleScanOnce({ dryRun: false });
+            if ('running' in out) return;
+            if (out.reclaimed > 0 || out.errors.length) {
+              logger.info(
+                { reclaimed: out.reclaimed, scanned: out.scanned, errors: out.errors.length },
+                'Pool recycle scan finished',
+              );
+            }
+          } catch (err) {
+            logger.warn({ err }, 'Pool recycle scan failed (non-fatal)');
+          }
+        })();
+      });
+    }, 3_600_000);
+  }
+
   logger.info(
     { ingestIntervalMs: MAIL_INGEST_INTERVAL_MS },
     'Business jobs started (mail queue worker + mail ingest)',
@@ -122,9 +128,5 @@ export function stopBusinessJobs(): void {
   if (docTimer) {
     clearInterval(docTimer);
     docTimer = null;
-  }
-  if (poolTimer) {
-    clearInterval(poolTimer);
-    poolTimer = null;
   }
 }

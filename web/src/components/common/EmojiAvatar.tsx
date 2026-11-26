@@ -13,7 +13,8 @@ export interface EmojiAvatarProps {
 const sizeClasses = {
   sm: 'w-6 h-6 text-sm',
   md: 'w-8 h-8 text-base',
-  lg: 'w-10 h-10 text-lg',
+  // lg 是身份锚点（对话列表 / 消息气泡），emoji 撑到 20px，否则 40px 圆里只剩一个小点
+  lg: 'w-10 h-10 text-xl',
 } as const;
 
 const fallbackTextClasses = {

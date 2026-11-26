@@ -1,17 +1,18 @@
 // @vitest-environment happy-dom
 
 /**
- * Neo 智能体页「去示例名册」回归。
+ * Neo 智能体页「列表页重做」回归（docs/194 §4，原型 prototype/staff-list-redesign.html）。
  *
- * 2026-11-05 改造后口径变了，这里同步更新：
- *   · 分组从「业务数字员工 / 专家角色 / 自建智能体」改为**外贸业务流程 8 个环节**；
- *   · 左侧竖排副导航（.nc-rail）已删除，分组变成一行筛选胶囊（.nc-filter-row）；
- *   · 一级导航固定三项：智能体 / 智能体团队 / 智能场景。
+ * 2026-11-26 口径：
+ *   · 环节从「筛选」改成「分区 + 锚点条」——39 位一屏滑完，不用点 9 次筛选；
+ *   · 卡片只回答「找谁」：不再有状态角标 / 「承接 N 项场景」/ 关键词 chips / 会议标签；
+ *   · 一级导航固定两项：智能体 / 智能体团队（「智能场景」已于同日删除）。
  *
- * 钉住三件事：
+ * 钉住四件事：
  *  1) 卡片数 == team-directory 返回的真实名册总数（含自建智能体）；
- *  2) 分组计数来自真实名册，空环节不渲染；
- *  3) 页面不再出现写死的示例名册与「示例」字样。
+ *  2) 空环节不渲染分区，锚点计数来自真实名册；
+ *  3) 卡片上不出现任何「完成度」字样（那是详情页能力卡的事）；
+ *  4) 页面不再出现写死的示例名册与「示例」字样。
  */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -23,7 +24,6 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.f
 import { NeoTeamWorkspace } from '../components/NeoTeamWorkspace';
 import {
   DIRECTORY_TABS,
-  directoryTabCounts,
   filterDirectoryEntries,
   toDirectoryEntries,
   type DirectoryEntry,
@@ -104,25 +104,20 @@ afterEach(() => {
   container = null;
 });
 
-function renderNeo(
-  entries: DirectoryEntry[],
-  tab: (typeof DIRECTORY_TABS)[number]['key'] = 'all',
-) {
+function renderNeo(entries: DirectoryEntry[], directory: TeamDirectory, query = '') {
   act(() => {
     root?.render(
       <MemoryRouter>
         <NeoTeamWorkspace
           busyId={null}
           entries={entries}
-          tab={tab}
-          onTab={() => {}}
-          query=""
+          processGroups={directory.processGroups}
+          query={query}
           setQuery={() => {}}
           loading={false}
           error={null}
           onRetry={() => {}}
           onInvoke={() => {}}
-          onDetail={() => {}}
           teams={[]}
           teamsLoading={false}
           templatePanel={<div />}
@@ -138,42 +133,54 @@ describe('Neo 智能体页 = 真实名册', () => {
     const all = toDirectoryEntries(directory);
     expect(all.length).toBe(directory.totals.all); // 9 编制 + 1 自建
 
-    renderNeo(filterDirectoryEntries(all, 'all', ''));
-    expect(container!.querySelectorAll('.nc-employee').length).toBe(10);
+    renderNeo(filterDirectoryEntries(all, 'all', ''), directory);
+    expect(container!.querySelectorAll('.nc-roster-card').length).toBe(10);
   });
 
-  test('筛选胶囊的分组计数来自真实名册，空环节不渲染', () => {
+  test('按环节分区：空环节不渲染，分区计数来自真实名册', () => {
     const directory = makeDirectory({ marketing: 4, sales: 3 }, 2);
-    const counts = directoryTabCounts(directory);
-    expect(counts.all).toBe(9); // 4 + 3 + 2 自建
-    expect(counts.marketing).toBe(4);
-    expect(counts.sales).toBe(3);
-    expect(counts.custom).toBe(2);
-    expect(counts.supply).toBe(0); // 没有人的环节是 0，不硬凑
+    renderNeo(filterDirectoryEntries(toDirectoryEntries(directory), 'all', ''), directory);
 
-    renderNeo(filterDirectoryEntries(toDirectoryEntries(directory), 'all', ''));
-    const chips = Array.from(container!.querySelectorAll('.nc-filter-row button'));
-    const allChip = chips.find((b) => (b.textContent ?? '').includes('全部'));
-    expect(allChip?.textContent).toContain('9');
-    // 空环节直接 return null，所以渲染出的胶囊数少于全部 tab 数
-    expect(chips.length).toBeLessThan(DIRECTORY_TABS.length);
+    const sections = Array.from(container!.querySelectorAll('.nc-roster-section'));
+    // marketing / sales / 自建 三段；其余 6 个空环节不渲染
+    expect(sections.length).toBe(3);
+    expect(sections.map((s) => s.getAttribute('data-section'))).toEqual([
+      'marketing',
+      'sales',
+      'custom',
+    ]);
+
+    // 锚点：全部 + 3 段，计数取自名册
+    const anchors = Array.from(container!.querySelectorAll('.nc-roster-anchors button'));
+    expect(anchors.length).toBe(4);
+    expect(anchors[0]?.textContent).toContain('9'); // 4 + 3 + 2 自建
+    expect(anchors[1]?.textContent).toContain('获客营销');
+    expect(anchors[1]?.textContent).toContain('4');
+    expect(anchors[3]?.textContent).toContain('自建');
   });
 
-  test('切到某个业务环节只渲染该环节的人', () => {
-    const directory = makeDirectory({ marketing: 4, sales: 3 });
-    const all = toDirectoryEntries(directory);
-    renderNeo(filterDirectoryEntries(all, 'marketing', ''), 'marketing');
-    expect(container!.querySelectorAll('.nc-employee').length).toBe(4);
+  test('卡片只回答「找谁」：不出现完成度角标与承接计数', () => {
+    const directory = makeDirectory({ marketing: 2, sales: 1 }, 1);
+    renderNeo(filterDirectoryEntries(toDirectoryEntries(directory), 'all', ''), directory);
+
+    const text = container!.textContent ?? '';
+    for (const banned of ['可演', '备料', '暂缓', '待排查', '承接', '项场景']) {
+      expect(text).not.toContain(banned);
+    }
+    // 关键词 chips 与会议标签也一并删掉了
+    expect(container!.querySelectorAll('.nc-tags').length).toBe(0);
+    expect(container!.querySelectorAll('.nc-employee-meeting-label').length).toBe(0);
   });
 
-  test('导航只有三个一级视图，且没有左侧副导航', () => {
+  test('导航只有两个一级视图，且没有左侧副导航', () => {
     const directory = makeDirectory({ marketing: 4 });
-    renderNeo(filterDirectoryEntries(toDirectoryEntries(directory), 'all', ''));
+    renderNeo(filterDirectoryEntries(toDirectoryEntries(directory), 'all', ''), directory);
 
     const viewTabs = Array.from(
       container!.querySelectorAll('.nc-view-switch button'),
     ).map((b) => (b.textContent ?? '').trim());
-    expect(viewTabs).toEqual(['智能体', '智能体团队', '智能场景']);
+    // 2026-11-26：智能场景删除（docs/194 §5）
+    expect(viewTabs).toEqual(['智能体', '智能体团队']);
 
     // 2026-11-05：左侧「业务团队」副导航已删除
     expect(container!.querySelectorAll('.nc-rail').length).toBe(0);
@@ -181,7 +188,7 @@ describe('Neo 智能体页 = 真实名册', () => {
 
   test('页面不出现「示例数据 / 示例模式」字样（数据全部来自名册）', () => {
     const directory = makeDirectory({ marketing: 1 });
-    renderNeo(filterDirectoryEntries(toDirectoryEntries(directory), 'all', ''));
+    renderNeo(filterDirectoryEntries(toDirectoryEntries(directory), 'all', ''), directory);
     const text = container!.textContent ?? '';
     expect(text).not.toContain('示例数据');
     expect(text).not.toContain('示例模式');
@@ -190,10 +197,13 @@ describe('Neo 智能体页 = 真实名册', () => {
 
   test('搜索无结果走空态（不硬凑条目）', () => {
     const directory = makeDirectory({ marketing: 4 });
+    const keyword = '不存在的关键词';
     renderNeo(
-      filterDirectoryEntries(toDirectoryEntries(directory), 'all', '不存在的关键词'),
+      filterDirectoryEntries(toDirectoryEntries(directory), 'all', keyword),
+      directory,
+      keyword,
     );
-    expect(container!.querySelectorAll('.nc-employee').length).toBe(0);
-    expect(container!.textContent).toContain('没有匹配的员工');
+    expect(container!.querySelectorAll('.nc-roster-card').length).toBe(0);
+    expect(container!.textContent).toContain('没有匹配的同事');
   });
 });

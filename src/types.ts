@@ -592,6 +592,9 @@ export interface ScheduledTask {
   run_location?: 'cloud' | 'device';
   /** 【T04】补跑策略：last=只补最近一次（默认）；all=全部补跑 */
   catchup_policy?: 'last' | 'all';
+  /** 任务时区（docs/201 §14）：cron 按此 IANA 时区解释。
+   *  空串/未设置 = 沿用全局 TIMEZONE（存量任务行为不变）。 */
+  timezone?: string | null;
   /** Optimistic-concurrency revision for edits made through REST/MCP/UI. */
   revision: number;
   updated_at: string;

@@ -636,10 +636,20 @@ export function validateCronMinimumInterval(value: string): void {
   }
 }
 
-function nextValidatedCronRun(value: string, fromMs = Date.now()): string {
+/** 任务时区：显式指定优先，否则沿用全局（docs/201 §14）。 */
+function resolveTaskTimezone(tz?: string | null): string {
+  const value = String(tz ?? '').trim();
+  return value || TIMEZONE;
+}
+
+function nextValidatedCronRun(
+  value: string,
+  fromMs = Date.now(),
+  tz?: string | null,
+): string {
   validateCronMinimumInterval(value);
   const interval = CronExpressionParser.parse(value, {
-    tz: TIMEZONE,
+    tz: resolveTaskTimezone(tz),
     currentDate: new Date(fromMs),
   });
   const first = interval.next().toDate();
@@ -648,7 +658,7 @@ function nextValidatedCronRun(value: string, fromMs = Date.now()): string {
 
 function computeNextRun(task: ScheduledTask): string | null {
   if (task.schedule_type === 'cron') {
-    return nextValidatedCronRun(task.schedule_value);
+    return nextValidatedCronRun(task.schedule_value, Date.now(), task.timezone);
   } else if (task.schedule_type === 'interval') {
     const ms = Number(task.schedule_value);
     // Legacy/manual DB rows bypassing modern REST/MCP validation must fail
@@ -685,9 +695,10 @@ function computeNextRun(task: ScheduledTask): string | null {
 export function computeNextRunForSchedule(
   type: 'cron' | 'interval' | 'once',
   value: string,
+  tz?: string | null,
 ): string {
   if (type === 'cron') {
-    const iso = nextValidatedCronRun(value);
+    const iso = nextValidatedCronRun(value, Date.now(), tz);
     if (!iso) throw new Error(`Invalid cron expression: ${value}`);
     return iso;
   }
@@ -713,8 +724,9 @@ export function computeNextRunForTaskResume(
   type: 'cron' | 'interval' | 'once',
   value: string,
   now = Date.now(),
+  tz?: string | null,
 ): string {
-  const nextRun = computeNextRunForSchedule(type, value);
+  const nextRun = computeNextRunForSchedule(type, value, tz);
   if (type === 'once' && new Date(nextRun).getTime() <= now) {
     throw new Error('一次性任务的执行时间已过，请先修改为未来时间后再启用。');
   }

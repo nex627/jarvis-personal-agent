@@ -8,7 +8,7 @@
 import { Hono } from 'hono';
 
 import { getDb } from '../db.js';
-import { nowIso, randomUUID, writeTimeline } from '../services/business/shared.js';
+import { nowIso, randomUUID } from '../services/business/shared.js';
 
 const track = new Hono();
 
@@ -45,18 +45,6 @@ track.get('/open/:messageId', (c) => {
         db.prepare(
           'INSERT INTO mail_delivery_events (id, message_id, campaign_id, event_type, detail, occurred_at) VALUES (?,?,?,?,?,?)',
         ).run(randomUUID(), msg.id, msg.campaign_id, 'opened', '', nowIso());
-        if (msg.customer_id) {
-          writeTimeline({
-            customerId: msg.customer_id,
-            ownerUserId: msg.owner_user_id,
-            eventType: 'email',
-            summary: `客户打开邮件：${msg.subject || '（无主题）'}`,
-            refModule: 'mail',
-            refId: msg.id,
-            operatorKind: 'automation',
-            createdBy: msg.owner_user_id,
-          });
-        }
       }
     }
   } catch {

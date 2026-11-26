@@ -41,13 +41,13 @@ interface Props {
 
 /** 头像：有图用图，没图用 emoji，都没有就取名字首字 —— 保证任何数据都能出一个块 */
 function AgentAvatar({ agent }: { agent: WorkbenchAgent }) {
-  const size = 'h-6 w-6 shrink-0 rounded-full';
+  const size = 'h-8 w-8 shrink-0 rounded-full';
   if (agent.imageUrl) {
     return <img src={agent.imageUrl} alt="" className={`${size} object-cover`} />;
   }
   return (
     <span
-      className={`${size} inline-flex items-center justify-center text-[12px] leading-none`}
+      className={`${size} inline-flex items-center justify-center text-[13px] leading-none`}
       style={{ backgroundColor: agent.color || '#e7e2d8' }}
       aria-hidden
     >

@@ -18,6 +18,7 @@ import type { Variables } from '../web-context.js';
 import { authMiddleware } from '../middleware/auth.js';
 import type { AuthUser } from '../types.js';
 import { getDb } from '../db.js';
+import { getCustomerNames } from '../services/crm-odoo.js';
 import { listInvoices, listPayments } from '../services/erp-odoo-invoices.js';
 import { odooCallKw } from '../services/odoo-client.js';
 import { logger } from '../logger.js';
@@ -321,16 +322,27 @@ finance.get('/dashboard', async (c) => {
     customer_name: string | null;
   }
   const tradeScopeSql = user.role === 'admin' ? '' : ' AND o.owner_user_id = ?';
-  const tradeReceivables = db
+  const receivableRows = db
     .prepare(
       `SELECT r.id, r.order_id, r.stage, r.due_date, r.amount, r.currency, r.remark,
-              o.order_no, o.customer_id, c.name AS customer_name
+              o.order_no, o.customer_id
        FROM trade_receivables r
        JOIN trade_sales_orders o ON o.id = r.order_id AND o.deleted_at IS NULL
-       LEFT JOIN crm_customers c ON c.id = o.customer_id
        WHERE r.kind = 'plan' AND r.status = 'pending'${tradeScopeSql}`,
     )
-    .all(...(user.role === 'admin' ? [] : [user.id])) as unknown as TradeReceivableRow[];
+    .all(...(user.role === 'admin' ? [] : [user.id])) as Array<
+    Omit<TradeReceivableRow, 'customer_name'>
+  >;
+  // 客户名从 Odoo 取（本地 crm_customers 已删，见 docs/168）
+  const receivableCustomerNames = await getCustomerNames(
+    Array.from(
+      new Set(receivableRows.map((r) => String(r.customer_id || '')).filter(Boolean)),
+    ),
+  );
+  const tradeReceivables: TradeReceivableRow[] = receivableRows.map((r) => ({
+    ...r,
+    customer_name: receivableCustomerNames.get(String(r.customer_id)) ?? null,
+  }));
 
   // 已经开过票的订单：应收口径交给 Odoo 发票，本地计划不再并进来（否则同一笔算两次）。
   const invoicedByOrder = await invoicedAmountByOrder(
@@ -363,8 +375,11 @@ finance.get('/dashboard', async (c) => {
     if (days <= 30) buckets['0-30'] += toCny(outstanding, inv.currency);
     else if (days <= 60) buckets['31-60'] += toCny(outstanding, inv.currency);
     else if (days <= 90) buckets['61-90'] += toCny(outstanding, inv.currency);
-    else {
-      buckets['90+'] += toCny(outstanding, inv.currency);
+    else buckets['90+'] += toCny(outstanding, inv.currency);
+    // 🔴 2026-11-25（docs/170）：逾期榜原先**只收 90 天以上的**（push 写在 else 分支里），
+    //   结果看板「逾期应收 ¥0 / 0 笔待催收」，而台账里明明有一张 7 天前到期的发票。
+    //   逾期口径与台账 `isOverdue()` 一致：到期日已过即逾期（days > 0），与账龄桶无关。
+    if (days > 0) {
       overdueList.push({
         invoice_no: inv.invoice_no,
         partner: partners.get(inv.partner_id) || inv.partner_id,

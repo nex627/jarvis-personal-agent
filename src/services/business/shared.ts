@@ -11,7 +11,6 @@ import {
 
 import { sessionSecret } from '../../config.js';
 import { getDb } from '../../db.js';
-import { isDueForRecycle } from './rules.js';
 
 export const nowIso = () => new Date().toISOString();
 
@@ -101,42 +100,14 @@ export function writeAudit(input: AuditInput): void {
     );
 }
 
-// ── 客户时间线（§4.1：邮件/电话/备注/任务/报价/订单/归属变化/自动化统一记录）──
-
-export interface TimelineInput {
-  customerId: string;
-  ownerUserId: string;
-  eventType: string;
-  summary: string;
-  detail?: string | null;
-  refModule?: string | null;
-  refId?: string | null;
-  operatorKind?: 'user' | 'agent' | 'automation' | 'system';
-  createdBy?: string | null;
-}
-
-export function writeTimeline(input: TimelineInput): void {
-  getDb()
-    .prepare(
-      `INSERT INTO crm_timeline_events (
-        id, customer_id, owner_user_id, event_type, summary, detail,
-        ref_module, ref_id, operator_kind, created_by, created_at
-      ) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-    )
-    .run(
-      randomUUID(),
-      input.customerId,
-      input.ownerUserId,
-      input.eventType,
-      input.summary,
-      input.detail ?? null,
-      input.refModule ?? null,
-      input.refId ?? null,
-      input.operatorKind || 'user',
-      input.createdBy ?? null,
-      nowIso(),
-    );
-}
+// ── 客户时间线：已下线 ──────────────────────────────────────────────────
+//
+// 🔴 2026-11-25（docs/169）：原来这里有 `TimelineInput` + `writeTimeline()`
+//   （写 `crm_timeline_events`），全仓 14 处调用。但这张表**只写不读** ——
+//   唯一的读端点 `GET /crm/customers/:id/timeline(360)` 是硬编码空数组的空壳。
+//   客户主数据已统一 Odoo，业务动作留痕由 `writeAudit`（biz_audit_log）承担，
+//   这条「按客户聚合的时间线」没有任何消费方，整段删除。
+//   若将来要做客户 360 时间线，正确做法是读 Odoo `mail.message`，不是本地再存一份。
 
 // ── 幂等（§5：导入/认领/转订单/发送/触发/状态流转支持幂等键）────────────────
 
@@ -217,110 +188,18 @@ export function withParsedJsonArrays<T extends Record<string, unknown>>(
   return out as T & Record<string, unknown>;
 }
 
-/** 公海自动回收（§4.1）：私海持有超过回收天数的客户移回公海。
- *  由业务访问触发、每自然日最多执行一次的懒回收；复用现有调度语义（不新建
- *  cron 服务）：首个触达 CRM 列表/看板的请求执行。
- *  回收时点单一真相源是 rules.isDueForRecycle：claimed_at/pool_entered_at +
- *  该客户 owner 的策略（recycle_days/protection_days）；expected_recycle_at
- *  只是认领时的物化预计算，缺失时按 claimed_at 兜底，两条路都能到期回收。 */
-export function runPoolRecycleIfNeeded(ownerUserId: string): number {
-  const db = getDb();
-  const stateKey = `crm_pool_recycle_${ownerUserId}`;
-  const today = nowIso().slice(0, 10);
-  const last = db
-    .prepare('SELECT value FROM router_state WHERE key = ?')
-    .get(stateKey) as { value?: string } | undefined;
-  if (last?.value === today) return 0;
-  db.prepare(
-    `INSERT INTO router_state (key, value) VALUES (?, ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-  ).run(stateKey, today);
-  // 逐个启用了自动回收的策略执行：策略按 owner 一人一行，谁的客户用谁的策略
-  const policies = db
-    .prepare('SELECT * FROM crm_pool_policies WHERE auto_recycle_enabled = 1')
-    .all() as Array<Record<string, unknown>>;
-  const nowMs = Date.now();
-  let recycled = 0;
-  for (const policy of policies) {
-    const policyOwnerId = String(policy.owner_user_id);
-    const candidates = db
-      .prepare(
-        `SELECT id, name, owner_user_id, tags, claimed_at, pool_entered_at, expected_recycle_at
-        FROM crm_customers
-        WHERE deleted_at IS NULL AND owner_user_id = ?
-         AND (expected_recycle_at IS NOT NULL OR claimed_at IS NOT NULL OR pool_entered_at IS NOT NULL)`,
-      )
-      .all(policyOwnerId) as Array<{
-      id: string;
-      name: string;
-      owner_user_id: string;
-      tags: string;
-      claimed_at: string | null;
-      pool_entered_at: string | null;
-      expected_recycle_at: string | null;
-    }>;
-    for (const row of candidates) {
-      if (!isDueForRecycle(row, policy, nowMs)) continue;
-      const tags = parseJsonArray(row.tags);
-      if (tags.includes('公海')) continue;
-      tags.push('公海');
-      const tx = db.transaction(() => {
-        db.prepare(
-          `UPDATE crm_customers
-          SET tags = ?, owner_user_id = ?, claimed_at = NULL,
-              expected_recycle_at = NULL, pool_entered_at = ?, version = version + 1,
-              updated_at = ?
-          WHERE id = ?`,
-        ).run(
-          JSON.stringify(tags),
-          row.owner_user_id,
-          nowIso(),
-          nowIso(),
-          row.id,
-        );
-      });
-      tx();
-      writeTimeline({
-        customerId: row.id,
-        ownerUserId: row.owner_user_id,
-        eventType: 'ownership',
-        summary: '超过公海回收期限，自动移回公海',
-        operatorKind: 'system',
-      });
-      writeAudit({
-        ownerUserId: row.owner_user_id,
-        actorId: 'system',
-        actorKind: 'system',
-        objectType: 'customer',
-        objectId: row.id,
-        action: 'pool_auto_recycle',
-        afterSummary: row.name,
-      });
-      recycled += 1;
-    }
-  }
-  return recycled;
-}
-
-/** 认领进私海时按该 owner 的公海策略物化预计回收时间；未启用策略返回 NULL。 */
-export function computeExpectedRecycleAt(ownerUserId: string): string | null {
-  const policy = getDb()
-    .prepare('SELECT * FROM crm_pool_policies WHERE owner_user_id = ?')
-    .get(ownerUserId) as Record<string, unknown> | undefined;
-  if (!policy || !policy.auto_recycle_enabled) return null;
-  const days = Math.max(
-    Number(policy.recycle_days) || 30,
-    Number(policy.protection_days) || 0,
-  );
-  return new Date(Date.now() + days * 86_400_000).toISOString();
-}
-
-/** 公海判定的精确 SQL 片段（tags 为 JSON 数组字符串）：标签必须精确等于「公海」，
- *  避免 LIKE '%公海%' 把「非公海」「公海观察」误判进来。alias 传表别名或空串。 */
-export function publicPoolCondition(alias = ''): string {
-  const col = alias ? `${alias}.tags` : 'crm_customers.tags';
-  return `EXISTS (SELECT 1 FROM json_each(${col}) WHERE json_each.value = '公海')`;
-}
+// ── 公海回收：已下线 ────────────────────────────────────────────────────
+//
+// 🔴 2026-11-25（docs/169）：原来这里有 `runPoolRecycleIfNeeded()`（按策略把本地
+//   `crm_customers` 行标成公海）、`computeExpectedRecycleAt()`、`publicPoolCondition()`。
+//   客户主数据已统一 Odoo（公海 = `crm.lead.user_id` 为空），本地这三段：
+//     · 表删了以后 SELECT 直接抛错（被调用方 catch 成 warn）；
+//     · 即便不抛错，本地 0 行也永远是「候选 0 条」，从切 Odoo 起就没回收过任何人；
+//     · `computeExpectedRecycleAt` 的返回值在唯一调用点被丢弃（纯多余计算）。
+//   因此整组删除。真正要做「到期自动移回公海」，应写 Odoo 的 `user_id=false`
+//   （可参考 routes/business-crm-odoo.ts 的 release 端点），属新功能，已记台账 F7。
+//
+//   `crm_pool_policies`（配置表）与其读写端点保留 —— Odoo 没有策略概念。
 
 // ── 乐观锁（§5：核心对象 version 冲突返回明确错误，不静默覆盖）──────────────
 // 约定：UPDATE 语句以 `AND version = ?` 收尾；changes === 0 即版本冲突或已删除。

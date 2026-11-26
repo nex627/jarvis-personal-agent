@@ -283,9 +283,14 @@ tasksRoutes.post('/', authMiddleware, async (c) => {
   const taskId = crypto.randomUUID();
   const now = new Date().toISOString();
 
+  // docs/201 §14：cron 按任务自己的时区解释；未指定按 Asia/Shanghai 入库
+  // （前端表单的标签承诺的就是这个时区，不再依赖容器 TZ）。
+  const taskTimezone =
+    String(validation.data.timezone ?? '').trim() || 'Asia/Shanghai';
+
   let nextRun: string;
   try {
-    nextRun = computeNextRunForSchedule(schedule_type, schedule_value);
+    nextRun = computeNextRunForSchedule(schedule_type, schedule_value, taskTimezone);
   } catch (err) {
     return c.json(
       {
@@ -314,6 +319,7 @@ tasksRoutes.post('/', authMiddleware, async (c) => {
     // 【T04】运行位置（云端执行默认；本机执行走延迟队列）
     run_location: validation.data.run_location ?? 'cloud',
     catchup_policy: 'last',
+    timezone: taskTimezone,
   });
   notifyTaskSchedulerChanged();
 
@@ -626,9 +632,14 @@ tasksRoutes.patch('/:id', authMiddleware, async (c) => {
       ) {
         throw new Error('Interval exceeds maximum (1 year)');
       }
+      // docs/201 §14：改频率要用这条任务自己的时区重算，否则 09:00 会漂成 17:00
+      const taskTz =
+        patchData.timezone === undefined
+          ? existing.timezone
+          : patchData.timezone;
       patchData.next_run = enablingOnce
-        ? computeNextRunForTaskResume(schedType, schedValue)
-        : computeNextRunForSchedule(schedType, schedValue);
+        ? computeNextRunForTaskResume(schedType, schedValue, Date.now(), taskTz)
+        : computeNextRunForSchedule(schedType, schedValue, taskTz);
     } catch (err) {
       return c.json(
         {
@@ -1202,6 +1213,7 @@ tasksRoutes.post('/ai', authMiddleware, async (c) => {
         nextRun = computeNextRunForSchedule(
           parsed.schedule_type as 'cron' | 'interval' | 'once',
           parsed.schedule_value,
+          getTaskById(taskId)?.timezone ?? 'Asia/Shanghai',
         );
       } catch {
         // Invalid schedule, keep paused

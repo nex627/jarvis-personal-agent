@@ -1,0 +1,10 @@
+const B='http://127.0.0.1:8787';
+const r=await fetch(B+'/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username:'niuguangzu',password:'Sanshi@2026'})});
+console.log('login',r.status);
+const raw=r.headers.getSetCookie?r.headers.getSetCookie():[r.headers.get('set-cookie')];
+const cookie=raw.filter(Boolean).map(c=>c.split(';')[0]).join('; ');
+const d=await fetch(B+'/api/bot-groups/team-directory',{headers:{cookie}}).then(x=>x.json());
+const items=d.items||d.entries||d;
+console.log('条数',Array.isArray(items)?items.length:Object.keys(d));
+console.log(JSON.stringify((Array.isArray(items)?items:[]).slice(0,3),null,1).slice(0,600));
+import('fs').then(fs=>fs.writeFileSync('output/roster.json',JSON.stringify(d,null,1)));

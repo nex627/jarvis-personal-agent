@@ -642,6 +642,28 @@ export interface ShipmentInfo {
   tracking?: string;
 }
 
+/**
+ * 仓库出库单（Odoo `stock.picking`）—— docs/171 B2。
+ *
+ * 与 `ShipmentInfo` 是**两件事**：本结构是仓库实际发出去的货（单号/状态/数量），
+ * `ShipmentInfo` 是船务信息（船名航次/提单/ETD·ETA）。以前「出库」页签显示的是
+ * 后者，导致真实的出库单一直看不到。
+ */
+export interface DeliveryInfo {
+  id: string;
+  /** 交货单号，如 WH/OUT/00094 */
+  name: string;
+  state: string;
+  stateLabel: string;
+  scheduledDate: string;
+  dateDone: string;
+  origin: string;
+  pickingType: string;
+  qtyDemand: number;
+  qtyDone: number;
+  moves: { product: string; demand: number; done: number; unit: string }[];
+}
+
 export interface TradeOrder {
   id: string;
   code: string;
@@ -660,7 +682,12 @@ export interface TradeOrder {
   timeline: TimelineEvent[];
   receivables: ReceivableEntry[];
   shipment?: ShipmentInfo;
+  /** 仓库出库单（Odoo 交货单）；空数组=确实没有，`deliveriesError` 有值=读不到 */
+  deliveries?: DeliveryInfo[];
+  deliveriesError?: string;
   automations: string[];
+  /** true = 这张单只在 Odoo 里（本地无履约挂载行），5 个页签为空是"还没录"，不是坏了 */
+  odooOnly?: boolean;
 }
 
 /** 按规范顺序补全十节点履约进度，未指定的节点视为 pending */
@@ -1638,8 +1665,15 @@ function mapSample(
 }
 
 interface OrderDetailBundle {
+  /** 后端 docs/167 标记：纯 Odoo 单（`_mount: 'none'`） */
+  _odoo_only?: boolean;
+  _mount?: string;
   milestones: Row[];
   shipments: Row[];
+  /** Odoo 交货单（docs/171 B2） */
+  pickings?: Row[];
+  /** Odoo 交货单读取失败的原因；有值 ≠ 没有出库单 */
+  _pickings_error?: string;
   receivables: Row[];
   events: Row[];
   documents?: Row[];
@@ -1783,6 +1817,26 @@ function mapOrder(
       }
     : undefined;
 
+  // 仓库出库单（docs/171 B2）：与船务信息分开，别再把船期当出库。
+  const deliveries: DeliveryInfo[] = (detail?.pickings ?? []).map((p) => ({
+    id: str(p.id),
+    name: str(p.name),
+    state: str(p.state),
+    stateLabel: str(p.state_label) || str(p.state),
+    scheduledDate: str(p.scheduled_date).slice(0, 10),
+    dateDone: str(p.date_done).slice(0, 10),
+    origin: str(p.origin),
+    pickingType: str(p.picking_type),
+    qtyDemand: num(p.qty_demand),
+    qtyDone: num(p.qty_done),
+    moves: (Array.isArray(p.moves) ? (p.moves as Row[]) : []).map((m) => ({
+      product: str(m.product),
+      demand: num(m.demand),
+      done: num(m.done),
+      unit: str(m.unit),
+    })),
+  }));
+
   return {
     id: str(r.id),
     code: str(r.order_no),
@@ -1805,7 +1859,10 @@ function mapOrder(
     timeline: events,
     receivables,
     shipment,
+    deliveries,
+    deliveriesError: str(detail?._pickings_error) || undefined,
     automations: [],
+    odooOnly: detail?._odoo_only === true,
   };
 }
 
@@ -2168,41 +2225,6 @@ export async function createRfqForPurchaseRequest(
   );
 }
 
-// ---------------------------------------------------------------------------
-// 站内待办（通知的「事实」；飞书群机器人只是提醒，后置）
-// ---------------------------------------------------------------------------
+// 站内待办已并入待办中心（docs/201 §5）：采购申请待办读 /api/business/todos
+// 并带 source_module=purchase 过滤，函数在 services/business-api.ts。
 
-export interface BusinessTodoRow {
-  id: string;
-  user_id: string;
-  kind: string;
-  title: string;
-  body: string;
-  ref_type: string | null;
-  ref_id: string | null;
-  status: 'open' | 'done';
-  read_at: string | null;
-  due_at: string | null;
-  created_at: string;
-}
-
-export async function loadBusinessTodos(
-  status: 'open' | 'done' = 'open',
-): Promise<BusinessTodoRow[]> {
-  const res = await api.get<{ todos: BusinessTodoRow[] }>(
-    `/api/business/business-todos?status=${status}&limit=50`,
-  );
-  return res.todos ?? [];
-}
-
-export async function loadBusinessTodoUnread(): Promise<number> {
-  const res = await api.get<{ unread: number }>('/api/business/business-todos/unread-count');
-  return Number(res.unread ?? 0);
-}
-
-export async function markBusinessTodo(
-  id: string,
-  action: 'read' | 'done' | 'reopen',
-): Promise<void> {
-  await api.post(`/api/business/business-todos/${encodeURIComponent(id)}/${action}`, {});
-}

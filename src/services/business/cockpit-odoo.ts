@@ -9,13 +9,16 @@
 // 供 overview / funnel / orders / owner / alerts 五张卡共用，避免五处各写一遍
 // 口径又漂移。
 //
-// 🔴 履约层（里程碑 / 应收 / 单证 / 邮件 / 自动化 / 待办）**仍然读 SQLite**：
+// 🔴 履约层（里程碑 / 单证 / 邮件 / 自动化 / 待办）**仍然读 SQLite**：
 //    这些东西 Odoo 没有对应结构，不在本次切换范围。
+// 🔴 2026-11-25（docs/170）：询盘与应收也切到 Odoo —— 但**不写新查询**，
+//    直接复用明细页的 `listInquiryRows()` / `listInvoices()`，保证看板与
+//    明细页永远同源。见本文件末尾的 `odooInquiryStats` / `odooReceivableAgg`。
 
-import { getDb } from '../../db.js';
 import { logger } from '../../logger.js';
 import type { AuthUser } from '../../types.js';
-import { listOdooStages } from '../crm-odoo.js';
+import { listOdooStages, listCustomers } from '../crm-odoo.js';
+import { ensurePoolPolicy } from './pool-policy.js';
 import { listOdooOrderRows, listOrphanTradeOrders, rowVisible } from './order-source.js';
 
 /**
@@ -166,6 +169,140 @@ export async function odooOrderAgg(user: AuthUser): Promise<OrderAgg> {
   };
 }
 
+// ── 询盘 / 应收（docs/170 · A1 同源）─────────────────────────────────────────
+//
+// 🔴 2026-11-25：看板的「进行中询盘 / 待回款 / 逾期应收」四项原先读本地
+//   `trade_inquiries` / `trade_receivables`。纯 Odoo 单不建本地影子行
+//   （docs/167 的懒桥接只在写入时建行），这两张表是常态空表 ⇒ 看板恒 0，
+//   而明细页有数据。现在四项一律走与明细页**同一个函数**：
+//     询盘 → `listInquiryRows()`（/api/business/inquiries 用的就是它）
+//     应收 → `listInvoices()`（/api/erp/invoices、应收台账用的就是它）
+//   口径定义见 docs/170 §2；不再另写 SQL，避免第三套口径。
+
+/** 「进行中」= 这三个状态（Odoo 侧没有该枚举，是聚合视图，docs/170 §2） */
+export const IN_PROGRESS_INQUIRY_STATUSES = ['新建', '已分配', '跟进中'];
+
+export interface InquiryStats {
+  /** 进行中（新建 + 已分配 + 跟进中），不含作废 */
+  in_progress: number;
+  /** 全部未作废询盘 */
+  total: number;
+  by_status: Array<{ status: string; n: number }>;
+}
+
+export async function odooInquiryStats(user: AuthUser): Promise<InquiryStats> {
+  const { listInquiryRows } = await import('./doc-source.js');
+  const { hasGlobalDataAccess } = await import('../../orgs/data-scope.js');
+  let rows = await listInquiryRows(user);
+  // 与列表页默认口径（`?owner=mine`）对齐：业务岗只看自己的 + 未分配。
+  // `listInquiryRows` 的 visible() 还会放行「公海」标记的行（那是别处释放出来的），
+  // 页面的 ownerHit('mine') 不放行 —— 差这一层会让卡片比列表多一两条。
+  if (!hasGlobalDataAccess(user)) {
+    rows = rows.filter((r) => !r.owner_user_id || r.owner_user_id === user.id);
+  }
+  const live = rows.filter(
+    (r) => r.status !== '已作废' && r.status !== '已取消' && !r.voided_at,
+  );
+  const by = new Map<string, number>();
+  for (const r of live) by.set(r.status, (by.get(r.status) ?? 0) + 1);
+  return {
+    in_progress: live.filter((r) => IN_PROGRESS_INQUIRY_STATUSES.includes(r.status)).length,
+    total: live.length,
+    by_status: [...by.entries()]
+      .map(([status, n]) => ({ status, n }))
+      .sort((a, b) => b.n - a.n || a.status.localeCompare(b.status)),
+  };
+}
+
+export interface ReceivableItem {
+  id: string;
+  invoice_no: string;
+  /** 关联销售订单（`so:<id>`），发票未关联订单时为 null */
+  so_id: string | null;
+  partner_name: string;
+  currency: string;
+  /** 未收金额 = total - paid（与台账 `outstanding()` 同一算式） */
+  amount: number;
+  due_date: string;
+  overdue_days: number;
+}
+
+export interface ReceivableAgg {
+  /** 未结清发票笔数（未收 > 0.005 且非已作废） */
+  count: number;
+  by_currency: Array<{ currency: string; n: number; amount: number }>;
+  overdue: ReceivableItem[];
+  overdue_by_currency: Array<{ currency: string; n: number; amount: number }>;
+}
+
+/** 本地时区的今天（due_date 是日期串，用 UTC 会差 8 小时跨天） */
+function todayLocal(): string {
+  const d = new Date();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
+function daysBetween(from: string, to: string): number {
+  const a = Date.parse(`${from}T00:00:00`);
+  const b = Date.parse(`${to}T00:00:00`);
+  if (Number.isNaN(a) || Number.isNaN(b)) return 0;
+  return Math.round((b - a) / 86_400_000);
+}
+
+/**
+ * 应收（已开票未收）。
+ *
+ * ⚠️ 不做归属隔离 —— 与 `/api/erp/invoices` 和应收台账页保持一致（它们对
+ *    member 也是全量）。要收紧必须「台账 + 看板」一起改，见 docs/170 §7 F8。
+ */
+export async function odooReceivableAgg(): Promise<ReceivableAgg> {
+  const { listInvoices } = await import('../erp-odoo-invoices.js');
+  const invoices = await listInvoices({ limit: 500 });
+  const today = todayLocal();
+
+  const open: ReceivableItem[] = [];
+  for (const inv of invoices) {
+    if (inv.status === '已作废') continue;
+    const amount = Number((Number(inv.total_amount || 0) - Number(inv.paid_amount || 0)).toFixed(2));
+    if (amount <= 0.005) continue;
+    const due = String(inv.due_date || '').slice(0, 10);
+    const overdue = due !== '' && due < today;
+    open.push({
+      id: inv.id,
+      invoice_no: inv.invoice_no,
+      so_id: inv.order_id ?? null,
+      partner_name: inv.partner_name,
+      currency: inv.currency || 'CNY',
+      amount,
+      due_date: due,
+      overdue_days: overdue ? daysBetween(due, today) : 0,
+    });
+  }
+
+  const group = (rows: ReceivableItem[]): ReceivableAgg['by_currency'] => {
+    const m = new Map<string, { currency: string; n: number; amount: number }>();
+    for (const r of rows) {
+      const cur = m.get(r.currency) ?? { currency: r.currency, n: 0, amount: 0 };
+      cur.n += 1;
+      cur.amount = Number((cur.amount + r.amount).toFixed(2));
+      m.set(r.currency, cur);
+    }
+    return [...m.values()].sort((a, b) => b.amount - a.amount);
+  };
+
+  const overdue = open
+    .filter((r) => r.overdue_days > 0)
+    .sort((a, b) => a.due_date.localeCompare(b.due_date));
+
+  return {
+    count: open.length,
+    by_currency: group(open),
+    overdue,
+    overdue_by_currency: group(overdue),
+  };
+}
+
 /**
  * 停滞商机数（私海内超过 N 天没有动作）。
  *
@@ -200,31 +337,49 @@ export async function odooStagnantCount(user: AuthUser, days = 14): Promise<numb
 }
 
 /**
- * 公海回收倒计时：引擎侧的 `expected_recycle_at` 是自研字段（Odoo 无对应），
- * 仍读 SQLite；但只统计「Odoo 里确实有负责人」的客户，避免把已释放的算进来。
+ * 公海回收倒计时（overdue / 未来 7 天）。
+ *
+ * 🔴 2026-11-25（docs/169）：原来读本地 `crm_customers.expected_recycle_at`
+ *   （自研字段，Odoo 无对应）。本地客户表已删除，改为与 `/api/business/crm/pool/strategy`
+ *   **同一口径**从 Odoo 推算：
+ *     expected = max(最后活动 + recycle_days, 创建 + protection_days)
+ *   最后活动用 Odoo `write_date`；只统计私海（有负责人）且未赢单的客户。
+ *   策略参数仍读本地 `crm_pool_policies`（配置，Odoo 无对应表）。
  */
-export function recycleCountdown(user: AuthUser): { overdue: number; soon: number } {
+export async function recycleCountdown(
+  user: AuthUser,
+): Promise<{ overdue: number; soon: number }> {
   try {
-    const db = getDb();
-    const scope = user.role === 'admin' ? '' : ' AND c.owner_user_id = ?';
-    const params: unknown[] = user.role === 'admin' ? [] : [user.id];
-    const weekLater = new Date(Date.now() + 7 * 86_400_000).toISOString();
-    const overdue = db
-      .prepare(
-        `SELECT COUNT(*) AS n FROM crm_customers c WHERE c.deleted_at IS NULL${scope}
-         AND c.expected_recycle_at IS NOT NULL AND c.expected_recycle_at != ''
-         AND c.expected_recycle_at <= ?`,
-      )
-      .get(...params, new Date().toISOString()) as { n: number };
-    const soon = db
-      .prepare(
-        `SELECT COUNT(*) AS n FROM crm_customers c WHERE c.deleted_at IS NULL${scope}
-         AND c.expected_recycle_at IS NOT NULL AND c.expected_recycle_at != ''
-         AND c.expected_recycle_at > ? AND c.expected_recycle_at <= ?`,
-      )
-      .get(...params, new Date().toISOString(), weekLater) as { n: number };
-    return { overdue: overdue.n, soon: soon.n };
-  } catch {
+    const policy = ensurePoolPolicy(user.id);
+    const list = await listCustomers({ ownerUserId: user.id, limit: 1000 });
+    // Odoo 的 write_date / create_date 不带时区标记，直接 Date.parse 会偏 8 小时
+    const iso = (v: string): string =>
+      v && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(v) ? `${v}Z` : v;
+    const mine = list.filter(
+      (x) =>
+        x.active &&
+        x.odoo_user_id !== null &&
+        (user.role === 'admin' || x.owner_user_id === user.id),
+    );
+    const nowMs = Date.now();
+    const soonMs = nowMs + 7 * 86_400_000;
+    let overdue = 0;
+    let soon = 0;
+    for (const x of mine) {
+      const last = Date.parse(iso(x.updated_at) || iso(x.created_at));
+      const created = Date.parse(iso(x.created_at));
+      const base = Number.isNaN(last) ? nowMs : last;
+      const floor = Number.isNaN(created) ? base : created;
+      const expectedMs = Math.max(
+        base + policy.recycle_days * 86_400_000,
+        floor + policy.protection_days * 86_400_000,
+      );
+      if (expectedMs <= nowMs) overdue += 1;
+      else if (expectedMs <= soonMs) soon += 1;
+    }
+    return { overdue, soon };
+  } catch (err) {
+    logger.warn({ err }, '[cockpit-odoo] 公海倒计时推算失败（返回 0）');
     return { overdue: 0, soon: 0 };
   }
 }

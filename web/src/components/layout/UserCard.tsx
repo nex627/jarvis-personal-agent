@@ -150,10 +150,11 @@ export function UserCard() {
           <UserCog className="w-4 h-4" /> 个人资料
         </button>
         {/* 2026-11-09 用户要求：定时任务入口放到「个人资料」下面。
-            /tasks 已并入自动化中心（App.tsx 里重定向到 /automation?tab=tasks），
-            所以这里直接带 tab 参数进去，不开新页面。 */}
-        <button className={menuItemCls} onClick={() => go('/automation?tab=tasks')}>
-          <Timer className="w-4 h-4" /> 定时任务
+            2026-11-26 docs/201 §11：自动化 4 个页签 → 3 个，「定时任务」页签已取消，
+            它的操作并进「自动化」表格行与回收站抽屉。入口保留，但改叫「自动化」并
+            指向页面本身 —— 再叫「定时任务」会把人送到一个没有该页签的页面。 */}
+        <button className={menuItemCls} onClick={() => go('/automation')}>
+          <Timer className="w-4 h-4" /> 自动化
         </button>
         <button className={menuItemCls} onClick={() => go('/settings?tab=security')}>
           <KeyRound className="w-4 h-4" /> 修改密码

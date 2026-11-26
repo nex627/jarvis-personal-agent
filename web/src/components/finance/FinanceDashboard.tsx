@@ -185,8 +185,20 @@ export function FinanceDashboard() {
     [kpi.open],
   );
 
-  /** 顶栏动作（BusinessSubNav 的 finance 页注册项）：导出两份账龄 + 登记收款入口 */
+  /** 顶栏动作（BusinessSubNav 的 finance 页注册项）：报销单 + 导出两份账龄 + 登记收款入口 */
   usePageActions('finance', {
+    'open-expenses': () => {
+      // 本地直链：VITE_ODOO_URL 可覆盖，默认 localhost:8069；menu_id=524 是「报销单」实查 id。
+      const base = (
+        import.meta.env.VITE_ODOO_URL as string | undefined
+      )?.replace(/\/+$/, '') || 'http://localhost:8069';
+      window.open(
+        `${base}/web?menu_id=524`,
+        '_blank',
+        'noopener,noreferrer',
+      );
+      toast.info('已打开 ERP 报销单（需 ERP 账号登录）');
+    },
     'export-ar-aging': () => {
       const rows = BUCKETS.map((b) => [
         b.label,

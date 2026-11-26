@@ -18,14 +18,15 @@ import {
   updateCustomer,
   archiveCustomer,
   restoreCustomer,
-  pipelineStats,
   ensureCrmSchema,
   extOfCustomer,
   patchExtOfCustomer,
   setOwnerByUid,
   listOdooStages,
   setCustomerStage,
+  leadIdOf,
 } from '../services/crm-odoo.js';
+import { ensurePoolPolicy } from '../services/business/pool-policy.js';
 import { odooUidOf, seedDefaultUserMapping } from '../services/crm-user-map.js';
 import { odooCallKw } from '../services/odoo-client.js';
 import { logger } from '../logger.js';
@@ -34,6 +35,29 @@ const crm = new Hono<{ Variables: Variables }>();
 crm.use('*', authMiddleware);
 
 const now = () => new Date().toISOString();
+
+/** Odoo 值归一：`false`/null/undefined ⇒ 空串（Odoo 的"空"是 false，不是 null） */
+const str = (v: unknown): string => (v == null || v === false ? '' : String(v));
+
+/** m2o 字段显示名（`[id, "名字"]`）；不是 m2o 就返回空串 */
+function m2oDisplay(v: unknown): string {
+  return Array.isArray(v) && v.length > 1 ? String(v[1] ?? '') : '';
+}
+
+/** 把 Odoo 的 HTML 正文压成一行纯文本（用于没有 subject 的消息摘要） */
+function stripHtml(html: string): string {
+  return html
+    .replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 /**
  * 懒初始化：首次访问 CRM 接口时确保 schema + 默认人员映射就绪。
@@ -327,14 +351,175 @@ crm.post('/customers/:id/restore', async (c) => {
   }
 });
 
-// ── 管线统计 ────────────────────────────────────────────────────────────
+// ── 管线看板 ────────────────────────────────────────────────────────────
+//
+// 🔴 2026-11-25（docs/166）：本端点原来是 `{stats}` 计数版，**前端从没调过它** ——
+//   前端 `CrmPage` 调的是 `/api/business/pipeline`（挂载在旧域、读本地 SQLite 的
+//   `crm_customers`）。结果是管道页只能看到本地残留行，Odoo 的 5 条客户全丢。
+//   现在改成与前端 `PipelineData` 完全对齐的契约，数据**只**来自 listCustomers()
+//   （与客户列表同源），旧域那条同路径端点已删。
+const STAGNANT_DAYS = 14;
+
+/**
+ * Odoo 的 `write_date` 是 UTC 但**不带时区标记**（`2026-11-22 10:53:46.237505`）。
+ * 直接 `new Date()` 会按本地时区解析，整体偏 8 小时；这里显式补 `Z`。
+ */
+function odooIso(v: unknown): string {
+  const str = v == null ? '' : String(v);
+  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(str);
+  if (!m) return str;
+  return `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}Z`;
+}
+
+type PipelineCard = {
+  id: string;
+  name: string;
+  region: string | null;
+  lifecycle_stage: string | null;
+  intent_level: string | null;
+  deal_probability: number | null;
+  intent_product: string | null;
+  updated_at: string;
+  last_event_at: string | null;
+  stagnant: boolean;
+};
+
 crm.get('/pipeline', async (c) => {
   const user = c.get('user') as AuthUser;
   try {
     await ensureCrmReady(user.id);
-    const stats = await pipelineStats(user.id);
-    return c.json({ stats });
+    const list = await listCustomers({ ownerUserId: user.id, limit: 1000 });
+    const cutoff = new Date(Date.now() - STAGNANT_DAYS * 86_400_000).toISOString();
+
+    // 🔴 2026-11-25（docs/172）：列头原来固定用引擎 7 档（线索/已开发/…），
+    //   而下面的 `x.stage` 是 **Odoo 阶段名**（新建/已评估/提案/赢得），
+    //   两边永不相等 ⇒ 每张卡都掉进 `lost_count`，管道看板永远一列都填不满。
+    //   现在列头直接取 Odoo 阶段表，并用「原始名 + 本地化名」双键索引兜住
+    //   lead 上的 `stage_label` 与阶段表 label 偶发不逐字相同的情况。
+    const stageRows = await listOdooStages();
+    const stages = stageRows.map((s) => ({
+      stage: s.label,
+      customers: [] as PipelineCard[],
+    }));
+    const stageIndex = new Map<string, (typeof stages)[number]>();
+    stageRows.forEach((row, i) => {
+      stageIndex.set(row.name, stages[i]);
+      stageIndex.set(row.label, stages[i]);
+    });
+    let stagnantCount = 0;
+    let lostCount = 0;
+    let archivedCount = 0;
+
+    for (const x of list) {
+      // 已归档（Odoo active=false）= 搁置流失，不进 7 段看板
+      if (!x.active) {
+        archivedCount += 1;
+        continue;
+      }
+      const updatedAt = odooIso(x.updated_at) || odooIso(x.created_at);
+      const stagnant = Boolean(updatedAt && updatedAt <= cutoff);
+      if (stagnant) stagnantCount += 1;
+      // 🔴 原实现是 `(bucket ?? stages[0])` —— 认不出的阶段会被塞进「线索」列，
+      //    制造假数据。现在认不出就不进任何列，单独计数。
+      const bucket =
+        stageIndex.get(x.odoo_stage_label || '') ??
+        stageIndex.get(x.odoo_stage_name || '') ??
+        stageIndex.get(x.stage);
+      if (!bucket) {
+        lostCount += 1;
+        continue;
+      }
+      bucket.customers.push({
+        id: x.id,
+        name: x.name,
+        region: x.region || null,
+        lifecycle_stage: x.stage,
+        intent_level: x.intent_level || null,
+        deal_probability: x.probability ?? null,
+        intent_product: x.intent_product || null,
+        updated_at: updatedAt,
+        // Odoo 没有事件流（见台账 A8），不用 updated_at 冒充「最近动态」
+        last_event_at: null,
+        stagnant,
+      });
+    }
+
+    const total = stages.reduce((n, s) => n + s.customers.length, 0) + lostCount;
+    return c.json({
+      stages,
+      stagnant_count: stagnantCount,
+      stagnant_days: STAGNANT_DAYS,
+      lost_count: lostCount,
+      archived_count: archivedCount,
+      total,
+    });
   } catch (e) {
+    logger.error({ err: e }, '[crm-odoo] pipeline failed');
+    return c.json({ error: (e as Error).message }, 502);
+  }
+});
+
+// ── 公海策略（规则来自本地配置，数据来自 Odoo）────────────────────────────
+//
+// 2026-11-25（docs/166）：旧域那版读本地 `crm_customers`，实测 holdings=1
+// 而 Odoo 私海 5 条。这里改成：策略参数仍读 `crm_pool_policies`（配置，Odoo
+// 无对应表），持有量/公海量/倒计时全部按 Odoo 事实算。
+//
+// 倒计时口径：Odoo 没有 `expected_recycle_at` 字段，按策略推算 ——
+//   expected = max(最后活动 + recycle_days, 创建 + protection_days)
+// 最后活动用 Odoo `write_date`（客户每被编辑一次就续命，语义上等同「多久没动」）。
+crm.get('/pool/strategy', async (c) => {
+  const user = c.get('user') as AuthUser;
+  try {
+    await ensureCrmReady(user.id);
+    const policy = ensurePoolPolicy(user.id);
+    const list = await listCustomers({ ownerUserId: user.id, limit: 1000 });
+    const active = list.filter((x) => x.active);
+
+    const privateRows = active.filter((x) => x.odoo_user_id !== null);
+    const poolRows = active.filter((x) => x.odoo_user_id === null);
+
+    const nowMs = Date.now();
+    const soonMs = nowMs + 7 * 86_400_000;
+    const rows = privateRows
+      .map((x) => {
+        const lastActivity = Date.parse(odooIso(x.updated_at) || odooIso(x.created_at));
+        const created = Date.parse(odooIso(x.created_at));
+        const base = Number.isNaN(lastActivity) ? nowMs : lastActivity;
+        const floor = Number.isNaN(created) ? base : created;
+        const expectedMs = Math.max(
+          base + policy.recycle_days * 86_400_000,
+          floor + policy.protection_days * 86_400_000,
+        );
+        return {
+          id: x.id,
+          name: x.name,
+          lifecycle_stage: x.stage || null,
+          owner_name: ownerNameOf(x.owner_user_id) || null,
+          expected_recycle_at: new Date(expectedMs).toISOString(),
+          _ms: expectedMs,
+        };
+      })
+      .sort((a, b) => a._ms - b._ms);
+
+    const strip = ({ _ms, ...rest }: (typeof rows)[number]) => {
+      void _ms;
+      return rest;
+    };
+    const overdue = rows.filter((r) => r._ms <= nowMs).map(strip);
+    const upcoming = rows.filter((r) => r._ms > nowMs && r._ms <= soonMs).map(strip);
+
+    return c.json({
+      policy,
+      holdings: privateRows.length,
+      pool_total: poolRows.length,
+      upcoming,
+      overdue,
+      auto_recycle_enabled: Boolean(policy.auto_recycle_enabled),
+      countdown_basis: 'write_date',
+    });
+  } catch (e) {
+    logger.error({ err: e }, '[crm-odoo] pool strategy failed');
     return c.json({ error: (e as Error).message }, 502);
   }
 });
@@ -456,10 +641,150 @@ crm.get('/customers/:id/contacts', async (c) => {
   }
 });
 crm.get('/customers/:id/timeline', (c) => c.json({ timeline: [] }));
-crm.get('/customers/:id/timeline360', (c) => c.json({ items: [], summary: {} }));
-crm.get('/follow-ups', (c) => c.json({ follow_ups: [] }));
-crm.get('/follow-ups/summary', (c) => c.json({ summary: { pending: 0, overdue: 0 } }));
-crm.get('/transfer-requests', (c) => c.json({ requests: [] }));
+
+/**
+ * 客户 360「最近动态」（docs/171 A8）。
+ *
+ * 原来这里直接 `c.json({ items: [], summary: {} })` —— 前端两个入口
+ * （`CrmCustomer360Page` 的「最近动态」卡、`CrmPage` 的客户抽屉）都读它，
+ * 所以两处永远显示「暂无动态」。
+ *
+ * 口径（唯一新增语义，写进 docs/171 §3）：
+ *   Odoo `mail.message`（crm.lead 上的留言/邮件/阶段变更）
+ *   + 本地 `crm_follow_ups`（业务跟进任务，与 `/api/business/follow-ups` 同一张表）
+ * 按时间倒序合并。**不引入第三个源**，也不把 Odoo 的 mail.activity 当跟进任务
+ * （那 9 条是系统生成的活动，不是谁认领的待办）。
+ *
+ * 返回键名同时给 `summary` 与 `title`：抽屉读 summary、360 页读 title，
+ * 一处返回两种键名，避免改前端契约。
+ */
+crm.get('/customers/:id/timeline360', async (c) => {
+  const user = c.get('user') as AuthUser;
+  const customerId = c.req.param('id');
+  const limit = Math.min(Number(c.req.query('limit')) || 60, 200);
+  const leadId = leadIdOf(customerId);
+
+  interface Event {
+    id: string;
+    kind: string;
+    summary: string;
+    title: string;
+    detail: string | null;
+    at: string;
+    by: string | null;
+    status: string | null;
+    amount: number | null;
+    currency: string | null;
+  }
+  const events: Event[] = [];
+  let odooError = '';
+
+  // ── 1. Odoo：建档事件 + 留言/邮件/变更消息 ──
+  if (leadId != null) {
+    try {
+      // 实测（2026-11-25）：本库 crm.lead 上大量 notification 消息 body 为空、
+      // subject 也是 false（系统通知被清过），只靠 mail.message 会得到一条都没有的动态。
+      // 所以先给一条**来自线索本身**的建档事件（create_date 是事实，不是编的）。
+      const lead = (await odooCallKw('crm.lead', 'read', [[leadId]], {
+        fields: ['id', 'name', 'create_date', 'user_id'],
+      })) as Array<Record<string, unknown>>;
+      if (lead.length) {
+        const created = str(lead[0].create_date);
+        if (created) {
+          events.push({
+            id: `lead:${leadId}:create`,
+            kind: 'create',
+            summary: `客户建档：${str(lead[0].name)}`,
+            title: `客户建档：${str(lead[0].name)}`,
+            detail: null,
+            at: created,
+            by: m2oDisplay(lead[0].user_id) || null,
+            status: null,
+            amount: null,
+            currency: null,
+          });
+        }
+      }
+
+      const rows = (await odooCallKw('mail.message', 'search_read', [
+        [['model', '=', 'crm.lead'], ['res_id', '=', leadId]],
+      ], {
+        fields: ['id', 'date', 'subject', 'body', 'message_type', 'author_id', 'subtype_id'],
+        order: 'date desc',
+        limit,
+      })) as Array<Record<string, unknown>>;
+      for (const m of rows) {
+        const type = String(m.message_type || '');
+        const summary =
+          str(m.subject) || stripHtml(str(m.body)).slice(0, 140);
+        if (!summary) continue;
+        events.push({
+          id: `msg:${m.id}`,
+          // comment = 人工留言/备注；email = 邮件；notification = 系统变更（阶段/负责人/创建）
+          kind: type === 'comment' ? 'note' : type === 'email' ? 'email' : 'change',
+          summary,
+          title: summary,
+          detail: null,
+          at: String(m.date || ''),
+          by: m2oDisplay(m.author_id) || null,
+          status: null,
+          amount: null,
+          currency: null,
+        });
+      }
+    } catch (e) {
+      // 读不到 Odoo 不等于没有动态：带上 _odoo_error，本地跟进仍然返回
+      odooError = (e as Error).message || '读取 Odoo 消息失败';
+      logger.warn({ err: e, leadId }, '[crm] 读 mail.message 失败');
+    }
+  }
+
+  // ── 2. 本地跟进任务（与 /api/business/follow-ups 同一张表） ──
+  const globalScope = user.role === 'admin' || user.data_scope === 'all';
+  const followRows = getDb()
+    .prepare(
+      `SELECT id, title, due_at, status, created_at, owner_user_id, remark
+         FROM crm_follow_ups
+        WHERE customer_id = ?${globalScope ? '' : ' AND owner_user_id = ?'}`,
+    )
+    .all(
+      ...(globalScope ? [customerId] : [customerId, user.id]),
+    ) as Array<Record<string, unknown>>;
+  for (const f of followRows) {
+    const status = String(f.status || '');
+    events.push({
+      id: `fu:${f.id}`,
+      kind: 'followup',
+      summary: str(f.title) || '跟进任务',
+      title: str(f.title) || '跟进任务',
+      detail: str(f.remark) || null,
+      at: str(f.due_at) || str(f.created_at),
+      by: null,
+      status: status === 'done' ? '已完成' : status === 'cancelled' ? '已取消' : '待跟进',
+      amount: null,
+      currency: null,
+    });
+  }
+
+  events.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  return c.json({
+    events: events.slice(0, limit),
+    summary: {
+      total: events.length,
+      odoo_events: events.filter((e) => e.kind !== 'followup').length,
+      follow_ups: events.filter((e) => e.kind === 'followup').length,
+    },
+    ...(odooError ? { _odoo_error: odooError } : {}),
+  });
+});
+
+/**
+ * 移交申请：`crm_transfer_requests` 表已随 docs/168 删除，移交功能本来就没做。
+ * 保留端点但标明"未启用" —— 空数组会被误读成"当前没有待批的移交"。
+ */
+crm.get('/transfer-requests', (c) =>
+  c.json({ requests: [], _retired: '移交功能未启用（无数据模型，crm_transfer_requests 已删）' }),
+);
 
 // 前端 store 调用走 /api/business/crm/customers（带 /crm 前缀），与上面的
 // /customers* 并行提供一份别名路由（CrmPage 直调的是不带 /crm 的 /customers/:id/stage 等）。

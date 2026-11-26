@@ -9,8 +9,8 @@
 //   · **只判定不给详情** —— 命中项不返回归属人姓名、电话、邮箱。
 //     这是刻意的隐私边界：让 AI 知道"别重复开发"，但拿不到同事的客户资料。
 //
-// 数据源：Odoo crm.lead / res.partner（CRM 页面已是 Odoo 单一真相）。
-// SQLite 的 crm_customers 已不再被页面读取，不再作为查重依据。
+// 数据源：**只有 Odoo**（crm.lead 线索 + res.partner 公司档案）。
+// 本地不再有任何客户副本 —— `crm_customers` 已于 2026-11-25 删除（docs/169）。
 
 import { getDb } from './db.js';
 import { logger } from './logger.js';

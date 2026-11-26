@@ -648,7 +648,7 @@ export const MessageBubble = memo(
             emoji={agentIdentity.emoji}
             color={agentIdentity.color}
             fallbackChar={agentIdentity.fallbackChar}
-            size="sm"
+            size="md"
           />
           <span className="text-xs text-muted-foreground font-medium">
             {senderName}
@@ -666,7 +666,7 @@ export const MessageBubble = memo(
               emoji={agentIdentity.emoji}
               color={agentIdentity.color}
               fallbackChar={agentIdentity.fallbackChar}
-              size="md"
+              size="lg"
             />
           </div>
           <div className="flex-1 min-w-0">

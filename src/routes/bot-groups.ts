@@ -19,6 +19,7 @@ import {
   hasAgentReplyAfter,
   listAgentProfilesForUser,
   listAgentTaskRecords,
+  normalizeAgentTaskSource,
 } from '../db.js';
 import { MAX_FILE_SIZE_MB } from '../config.js';
 import { logger } from '../logger.js';
@@ -88,6 +89,14 @@ import {
   mergedSkillLabel,
 } from '../team-roster.js';
 import { mergedExpertIdsOf } from '../team-merge-map.js';
+import {
+  CARD_STATUS_LABEL,
+  HERO_STATUS_LABEL,
+  STAFF_BOUNDARY_NO,
+  STAFF_BOUNDARY_YES,
+  aggregateCardStatus,
+  detailOf,
+} from '../staff-detail-content.js';
 
 /** 一批最多加多少人（挡住畸形请求，不是业务上限）。 */
 const MAX_BATCH_MEMBERS = 30;
@@ -393,24 +402,53 @@ botGroupRoutes.get('/team-directory', authMiddleware, (c) => {
     TEAM_ROLES.map((role) => `${user.id}::${role.roleId}`),
   );
 
-  const toEntry = (role: (typeof TEAM_ROLES)[number]) => ({
-    profile_id: `${user.id}::${role.roleId}`,
-    role_id: role.roleId,
-    name: role.name,
-    title: role.title,
-    blurb: role.blurb,
-    tags: role.tags,
-    /** 所属业务环节（marketing / sales / supply / production / ...） */
-    process: role.process,
-    can_meet: role.meetingRole,
-    is_host: role.isHost,
-    // 「兼 财务专家」这类徽标 + 并入的会议视角（卡片上作为能力标签展示）
-    meeting_label: mergedSkillLabel(role),
-    meeting_skills: role.meetingSkills.map((skill) => skill.name),
-    avatar_emoji: role.avatarEmoji,
-    avatar_color: role.avatarColor,
-    avatar_url: role.avatarUrl,
-  });
+  // 详情页内容（docs/190 / 191）：能力卡是用户可见的主结构，
+  // 卡内文案不出现编号与实现名；实现名放 internal，只在折叠区渲染。
+  const toEntry = (role: (typeof TEAM_ROLES)[number]) => {
+    const detail = detailOf(role.roleId);
+    const cards = detail.cards.map((card) => ({
+      ...card,
+      status_label: CARD_STATUS_LABEL[card.status],
+      tools: card.tools.map((tool) => ({
+        ...tool,
+        status_label: CARD_STATUS_LABEL[tool.status],
+      })),
+    }));
+    const heroStatus = aggregateCardStatus(detail.cards);
+    return {
+      profile_id: `${user.id}::${role.roleId}`,
+      role_id: role.roleId,
+      name: role.name,
+      title: role.title,
+      blurb: role.blurb,
+      // 个别岗位的名册原文含内部术语（如「RFQ 报价」），按 191 改写成人话；
+      // 其余一律照抄名册，不重写它没说过的事。
+      tagline: detail.tagline ?? role.blurb,
+      tags: role.tags,
+      /** 所属业务环节（marketing / sales / supply / production / ...） */
+      process: role.process,
+      can_meet: role.meetingRole,
+      is_host: role.isHost,
+      // 「兼 财务专家」这类徽标 + 并入的会议视角（卡片上作为能力标签展示）
+      meeting_label: mergedSkillLabel(role),
+      meeting_skills: role.meetingSkills.map((skill) => skill.name),
+      avatar_emoji: role.avatarEmoji,
+      avatar_color: role.avatarColor,
+      avatar_url: role.avatarUrl,
+      // 承接场景（docs/182 / docs/185）：编号 + 工具摘要，未承接为空
+      capability_refs: role.capabilityRefs,
+      tool_summary: role.toolSummary,
+      // 详情页用户可见结构（docs/191）
+      capability_labels: detail.cards.map((card) => card.label),
+      capability_cards: cards,
+      hero_status: heroStatus
+        ? { key: heroStatus, label: HERO_STATUS_LABEL[heroStatus] }
+        : null,
+      boundary_yes: STAFF_BOUNDARY_YES,
+      boundary_no: [...STAFF_BOUNDARY_NO, ...(detail.extraBoundaries ?? [])],
+      internal: detail.internal ?? null,
+    };
+  };
 
   // 2026-11-05：分组口径由「staff / expert 身份」改为**业务环节**。
   // 原 staff/expert 两类在运行时完全等价（模型、策略、工具、入会资格全一致），
@@ -426,6 +464,14 @@ botGroupRoutes.get('/team-directory', authMiddleware, (c) => {
   const all = processGroups.flatMap((g) => g.entries);
 
   // 自建智能体 = 用户的 profile 里既不属于角色库、也不是默认主智能体的那些。
+  // 页面不给它能力卡（没有 45 项编排与工具目录，硬套只能得到空卡），
+  // 改展示**用户当初怎么设定它的**四段原文（docs/191 §2.10：同一个组件，两套数据映射）。
+  const firstSentence = (text: string): string => {
+    const flat = text.replace(/\s+/g, ' ').trim();
+    if (!flat) return '';
+    const cut = flat.split(/[。！？!?\n]/)[0]?.trim() ?? '';
+    return cut.length > 80 ? `${cut.slice(0, 80)}…` : cut;
+  };
   const selfBuilt = profiles
     .filter((p) => !knownIds.has(p.id) && !p.is_default)
     .map((p) => ({
@@ -434,6 +480,7 @@ botGroupRoutes.get('/team-directory', authMiddleware, (c) => {
       name: p.name,
       title: '自建智能体',
       blurb: p.identity_prompt.trim().slice(0, 120) || '你创建的智能体。',
+      tagline: firstSentence(p.identity_prompt || '') || '用户自建的智能体',
       tags: '',
       process: 'custom',
       can_meet: false,
@@ -443,6 +490,26 @@ botGroupRoutes.get('/team-directory', authMiddleware, (c) => {
       avatar_emoji: p.avatar_emoji,
       avatar_color: p.avatar_color,
       avatar_url: p.avatar_url,
+      // 自建智能体不在 45 项编排内，场景字段留空
+      capability_refs: [] as string[],
+      tool_summary: '',
+      capability_labels: [] as string[],
+      capability_cards: [] as unknown[],
+      // 没有工具目录 → 无从判定状态；给徽标就是编
+      hero_status: null,
+      boundary_yes: STAFF_BOUNDARY_YES,
+      boundary_no: [...STAFF_BOUNDARY_NO],
+      // 设定说明：四段原文（空段由前端显示「未填写…」，不留白块）
+      setting_blocks: [
+        { key: 'identity', label: '它是谁', content: p.identity_prompt ?? '' },
+        { key: 'soul', label: '说话风格', content: p.soul_prompt ?? '' },
+        { key: 'agents', label: '怎么协作', content: p.agents_prompt ?? '' },
+        { key: 'tools', label: '工具与边界', content: p.tools_prompt ?? '' },
+      ],
+      internal: {
+        tools: `模型：${p.model_config_id ?? '跟随系统默认'}；提示词来源：用户自建`,
+        config: '高级配置 → 智能体档案',
+      },
     }));
 
   return c.json({
@@ -463,9 +530,10 @@ botGroupRoutes.get('/team-directory', authMiddleware, (c) => {
 
 // ─── 数字员工真实任务量：派发台账 + 参会次数 ── 同样注册在 /:id 之前
 //
-// 口径写死在这里，前端不再编造：任务量 = 用户在本页「发起任务」里真实派过多少活；
-// 「已回复」= 派发之后该会话里出现过 agent 回复（推断，不是逐条完成率）；成功率、
-// 平均耗时这类无法真实测量的指标一律不给。数据从本表建表之日开始累积。
+// 口径写死在这里，前端不再编造：任务量 = **所有派给该智能体的活**，无论发起者是人、
+// 自动化规则还是另一个智能体（docs/190 §6.2）。`source` 字段区分三类来源；
+// 「已回复」= 派发之后该会话里出现过 agent 回复（推断，不是逐条完成率）；
+// 成功率、平均耗时这类无法真实测量的指标一律不给。数据从本表建表之日开始累积。
 botGroupRoutes.get('/team-activity', authMiddleware, (c) => {
   const user = c.get('user') as AuthUser;
   const roleId = String(c.req.query('role_id') ?? '').trim();
@@ -482,6 +550,7 @@ botGroupRoutes.get('/team-activity', authMiddleware, (c) => {
     goal: row.goal,
     business_object: row.business_object,
     task_kind: row.task_kind,
+    source: row.source,
     chat_jid: row.chat_jid,
     delivered: row.delivered === 1,
     replied: row.delivered === 1 && hasAgentReplyAfter(row.chat_jid, row.created_at),
@@ -507,11 +576,12 @@ botGroupRoutes.get('/team-activity', authMiddleware, (c) => {
       last_meeting_at: meetings.get(profileId)?.lastAt ?? null,
     },
     tasks: tasks.slice(0, 20),
-    note: '任务量来自本页「发起任务」的真实派发台账；「已回复」按派发后该会话是否出现回复推断，不代表逐条完成率。',
+    note: '任务量来自真实派发台账，人派、自动化触发、智能体转交都记；「已回复」按派发后该会话是否出现回复推断，不代表逐条完成率。',
   });
 });
 
 // ─── 记一条真实派发 ── 前端在把指令送进工作台之后调用
+// source 区分人 / 自动化 / 智能体转交（docs/190 §6.2）；来源不明一律按 human 落库。
 botGroupRoutes.post('/agent-tasks', authMiddleware, async (c) => {
   const user = c.get('user') as AuthUser;
   const body = (await c.req.json().catch(() => null)) as {
@@ -521,6 +591,7 @@ botGroupRoutes.post('/agent-tasks', authMiddleware, async (c) => {
     business_object?: string;
     chat_jid?: string;
     delivered?: boolean;
+    source?: string;
   } | null;
   const role = getTeamRole(String(body?.role_id ?? ''));
   if (!role) return c.json({ error: '未知岗位' }, 400);
@@ -535,8 +606,9 @@ botGroupRoutes.post('/agent-tasks', authMiddleware, async (c) => {
     businessObject: String(body?.business_object ?? '').trim() || null,
     chatJid: String(body?.chat_jid ?? '').trim() || null,
     delivered: body?.delivered === true,
+    source: normalizeAgentTaskSource(body?.source),
   });
-  return c.json({ task: { id: record.id, created_at: record.created_at } }, 201);
+  return c.json({ task: { id: record.id, source: record.source, created_at: record.created_at } }, 201);
 });
 
 // ─── 经验沉淀：任务上下文 → 角色经验（draft）→ 人工采纳 ───

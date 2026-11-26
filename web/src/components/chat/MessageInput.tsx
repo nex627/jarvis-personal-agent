@@ -401,6 +401,11 @@ export function MessageInput({
     const hasPending = pendingFiles.length > 0;
     const hasImages = pendingImages.length > 0;
 
+    // 召唤记账（docs/190 §6.2）：带 roleId 的召唤，用户在对话里真的发出第一条时记一条
+    // human；只召唤不说话不记，后台账不会虚高。
+    let summonedRoleId: string | undefined;
+    let summonedGoal = '';
+
     if (!trimmed && !hasPending && !hasImages) return;
 
     // 召唤包装（WorkBuddy 逻辑）：选中数字员工/专家团时按卡片协议包装消息
@@ -413,6 +418,8 @@ export function MessageInput({
           : undefined;
       const instruction =
         trimmed || summon.defaultBrief || kindDefault || `请${summon.name}处理当前任务`;
+      summonedRoleId = summon.roleId;
+      summonedGoal = instruction;
       trimmed = buildSummonMessage(
         {
           kind: summon.kind,
@@ -473,6 +480,26 @@ export function MessageInput({
 
     if (ok) {
       successTap();
+      // 召唤记账：发出去了就记（失败时也记一条 delivered=false，不吞掉失败的派活）
+      if (summonedRoleId) {
+        void (async () => {
+          try {
+            const { recordAgentTask, taskKindForRole } = await import(
+              '../../services/team-directory'
+            );
+            await recordAgentTask({
+              roleId: summonedRoleId!,
+              taskKind: summon?.taskKind ?? taskKindForRole(summonedRoleId!),
+              goal: summonedGoal || '（未填写具体诉求）',
+              chatJid: groupJid,
+              delivered: true,
+              source: 'human',
+            });
+          } catch {
+            // 台账写失败不影响对话
+          }
+        })();
+      }
       setContent('');
       setSummon(null);
       if (groupJid) clearDraft(groupJid);

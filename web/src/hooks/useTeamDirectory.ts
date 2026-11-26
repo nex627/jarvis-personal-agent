@@ -149,6 +149,55 @@ export function useTeamDirectory(): TeamDirectoryState {
   };
 }
 
+/** 列表页的一个分区：业务环节（或自建）+ 该环节下当前可见的人。 */
+export interface RosterSection {
+  key: string;
+  label: string;
+  hint: string;
+  items: DirectoryEntry[];
+}
+
+/**
+ * 按业务环节分区（2026-11-26 docs/194 §4）。
+ *
+ * 环节从「筛选」改成「分区」：39 位按环节排开一屏滑完，不用点 9 次筛选。
+ * 顺序以后端 processGroups 为准，自建恒排最后；**空分区不渲染**
+ * （搜索时自然收窄，锚点条也跟着变短）。
+ */
+export function groupDirectorySections(
+  entries: DirectoryEntry[],
+  processGroups: ProcessGroup[],
+): RosterSection[] {
+  const groups =
+    processGroups.length > 0
+      ? processGroups.map((g) => ({
+          key: g.key as string,
+          label: g.label,
+          hint: g.hint,
+        }))
+      : DIRECTORY_TABS.filter((t) => t.key !== 'all' && t.key !== 'custom').map(
+          (t) => ({ key: t.key as string, label: t.label, hint: '' }),
+        );
+
+  const out: RosterSection[] = groups.map((g) => ({
+    key: g.key,
+    label: g.label,
+    hint: g.hint,
+    items: entries.filter((e) => e.process === g.key),
+  }));
+
+  const selfBuilt = entries.filter((e) => e.process === 'custom');
+  if (selfBuilt.length > 0) {
+    out.push({
+      key: 'custom',
+      label: '自建',
+      hint: '你自己创建的智能体',
+      items: selfBuilt,
+    });
+  }
+  return out.filter((s) => s.items.length > 0);
+}
+
 /** 关键词过滤（名称/岗位/职责/标签，都不区分大小写）。 */
 export function filterDirectoryEntries(
   entries: DirectoryEntry[],

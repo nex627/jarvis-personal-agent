@@ -3227,7 +3227,12 @@ export interface SystemSettings {
   creditsEnabled: boolean;
   /** 新客户注册赠送积分（默认 0 = 不赠送） */
   welcomeCredits: number;
-  /** 新客户注册自动播种演示业务数据（零配置开箱即用） */
+  /**
+   * 新客户注册自动播种演示业务数据。
+   * 🔴 2026-11-25（docs/168 / A7）：默认已改为 **false**。原来默认 true，
+   *    导致「库清干净 → 有人注册 → 假客户/假项目/假待办又长回来」。
+   *    需要演示数据请显式打开本开关，或调 `POST /api/business/seed-demo`。
+   */
   newCustomerAutoSeed: boolean;
   // 多席位体系（组织 + 席位 + 版本档位）
   /** 多席位灰度开关（默认 false）：关闭时 resolveUserOrg 返回 null、闸门回落
@@ -3292,7 +3297,7 @@ const DEFAULT_SYSTEM_SETTINGS: SystemSettings = {
   billingCurrencyRate: 1,
   creditsEnabled: false,
   welcomeCredits: 0,
-  newCustomerAutoSeed: true,
+  newCustomerAutoSeed: false,
   multiseatEnabled: false,
   freeDailyCredits: 20,
   extraSeatPrice: 4980,

@@ -1,0 +1,11 @@
+# 三个智能应用的模块归属（docs/204 §5.1）
+# 注意：下面的 owner 是占位符，须在平台确认 GitHub 用户名 / 团队后替换，
+# 否则 GitHub 不会把它识别为有效审阅者。替换前本文件只起「声明边界」作用。
+
+/web/src/modules/knowledge/   @owner-knowledge
+/web/src/modules/mail/        @owner-mail
+/src/apps/mail/               @owner-mail
+/web/src/modules/social/      @owner-social
+/src/apps/social/             @owner-social
+/web/src/modules/website/     @owner-website
+/src/apps/website/            @owner-website

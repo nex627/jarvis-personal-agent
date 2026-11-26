@@ -416,11 +416,11 @@ dataAssets.get('/buyers/:id', (c) => {
 });
 
 /** CRM 客户的海关侧画像（无命中返回 matched:false，不是 404） */
-dataAssets.get('/customers/:crmId/customs', (c) => {
+dataAssets.get('/customers/:crmId/customs', async (c) => {
   const crmId = c.req.param('crmId');
   const denied = audit(c, 'GET /api/data/customers/:crmId/customs', crmId);
   if (denied) return denied;
-  return c.json(matchCrmCustomer(crmId));
+  return c.json(await matchCrmCustomer(crmId));
 });
 
 /** 额度快照：平台 / 租户 / 当前用户 + 组织海关月度配额（多席位） */

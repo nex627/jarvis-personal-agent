@@ -277,9 +277,30 @@ async function loadContractData(
       : parseItems(one.items);
   }
 
-  const cu = customerId
-    ? db.prepare('SELECT name, country, contact_name FROM crm_customers WHERE id = ?').get(customerId) as { name?: string; country?: string; contact_name?: string } | undefined
-    : undefined;
+  // 🔴 2026-11-25（docs/169）：客户资料改从 Odoo 取（本地 crm_customers 已删除）。
+  //   国家没有落在引擎侧的客户对象里，单独读 `res.partner.country_id` 的显示名；
+  //   读不到就留空，由下面回落 '—' —— 不编造国别。
+  let cu: { name?: string; country?: string; contact_name?: string } | undefined;
+  if (customerId) {
+    const { getCustomer } = await import('../services/crm-odoo.js');
+    const cust = await getCustomer(customerId);
+    if (cust) {
+      let country = '';
+      if (cust.partner_id) {
+        try {
+          const { odooCallKw } = await import('../services/odoo-client.js');
+          const rows = (await odooCallKw('res.partner', 'read', [[cust.partner_id]], {
+            fields: ['country_id'],
+          })) as Array<Record<string, unknown>>;
+          const cid = rows?.[0]?.country_id;
+          country = Array.isArray(cid) ? String(cid[1] ?? '') : '';
+        } catch {
+          // 国家取不到就留空；合同其它字段照常
+        }
+      }
+      cu = { name: cust.name, country, contact_name: cust.contact_name };
+    }
+  }
   const buyerName = isPurchase
     ? SELLER.zh
     : (cu?.name ?? (type === 'order' ? (partnerName || '—') : '—'));

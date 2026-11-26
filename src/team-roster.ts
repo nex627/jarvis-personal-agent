@@ -30,6 +30,7 @@ import {
   type ExpertRole,
 } from './bot-group-expert-library.js';
 import { EXPERT_MERGE } from './team-merge-map.js';
+import { capabilityOf } from './staff-capability-map.js';
 
 export { EXPERT_MERGE, RETIRED_EXPERT_ROLE_IDS } from './team-merge-map.js';
 
@@ -146,6 +147,10 @@ export interface TeamRole {
   avatarColor: string;
   /** 名册内的稳定排序（不依赖 updated_at，改一次名字顺序也不会乱） */
   order: number;
+  /** 承接的 45 项编号（来自 docs/182 / docs/185）；未承接为 [] */
+  capabilityRefs: string[];
+  /** 工具摘要（已接 / 待补 / 不走工具 / 靠外部）；未承接为 '' */
+  toolSummary: string;
 }
 
 function toMeetingSkill(role: ExpertRole): MeetingSkill {
@@ -193,6 +198,8 @@ const STAFF_ENTRIES: TeamRole[] = STAFF_ROLES.map((role, index) => {
     avatarEmoji: role.avatarEmoji,
     avatarColor: role.avatarColor,
     order: index,
+    capabilityRefs: role.capabilityRefs,
+    toolSummary: role.toolSummary,
   };
 });
 
@@ -225,6 +232,9 @@ const EXPERT_ENTRIES: TeamRole[] = EXPERT_ROLES.filter(
   avatarEmoji: role.avatarEmoji,
   avatarColor: role.avatarColor,
   order: STAFF_ENTRIES.length + index,
+  // 专家角色（当前仅工艺/品质两位）在 docs/184 标为无 45 项场景，待排查。
+  capabilityRefs: capabilityOf(role.profileId).capabilityRefs,
+  toolSummary: capabilityOf(role.profileId).toolSummary,
 }));
 
 /** 唯一编制：38 个角色，按业务环节分成 8 组（详见 TEAM_PROCESSES）。 */

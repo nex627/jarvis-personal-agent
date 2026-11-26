@@ -15,6 +15,9 @@
  *   - 原型 9 个页签，砍掉 2 个没有数据模型的：「样品」（样品与订单只有
  *     convertedOrderCode 单向关联，查不出"这单的样品"）与「变更」（没有
  *     订单变更单模型）。剩 7 个：概览 / 订单行 / 履约 / 单证 / 应收 / 出库 / 时间线；
+ *     **docs/171 B2 加第 8 个「船务」**：原来「出库」页签显示的是船期
+ *     （trade_shipments），与仓库出库是两件事，拆开后「出库」读 Odoo 交货单、
+ *     「船务」保留船名航次 / 提单 / ETD·ETA；
  *   - 右栏「交付项目」：订单与项目没有关联字段 → 卡片空态说明，不放「创建项目」
  *     假按钮（创建动作没有落点）；
  *   - 客户 360 链接：TradeOrder 只存客户名，按名字在 CRM 客户表里匹配 id；
@@ -83,6 +86,7 @@ const TABS = [
   { key: 'documents', label: '单证' },
   { key: 'receivables', label: '应收' },
   { key: 'shipment', label: '出库' },
+  { key: 'shipping', label: '船务' },
   { key: 'timeline', label: '时间线' },
 ] as const;
 
@@ -275,6 +279,17 @@ export default function SalesOrderDetailPage() {
           />
         </StatGrid>
       </section>
+
+      {/* 纯 Odoo 单（docs/167）：里程碑/单证/应收为空是「还没录履约」，不是页面坏了。
+          🔴 docs/171 B2 起「出库」读的是 Odoo 交货单，纯 Odoo 单也有数据 ——
+             所以这里的清单不能再把「出库」列为空。 */}
+      {order.odooOnly && !detailPending ? (
+        <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-xs text-sky-900 dark:border-sky-900 dark:bg-sky-950/40 dark:text-sky-300">
+          这张订单在 Odoo 中创建，本页还没有履约记录（里程碑 / 单证 / 应收 / 船务）。
+          首次录入出库、单证或应收计划后会自动建立履约挂载，之后这里就有数据；
+          「出库」页签读的是 Odoo 交货单，与是否挂载无关。订单主数据（客户 / 明细 / 金额 / 状态）请在 Odoo 修改。
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
         {/* ── 左栏：页签内容 ──────────────────────────────────────────── */}
@@ -524,7 +539,88 @@ export default function SalesOrderDetailPage() {
           ) : null}
 
           {tab === 'shipment' ? (
-            <Panel title="出库与物流" subtitle="订舱后由船信息回写">
+            <Panel
+              title="出库单"
+              subtitle="Odoo 交货单（stock.picking）· 发货在 ERP 订单页执行"
+              className="overflow-hidden"
+            >
+              {order.deliveriesError ? (
+                <div className="px-5 py-6">
+                  <p className="text-sm font-medium text-rose-600 dark:text-rose-400">
+                    出库单读取失败
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {order.deliveriesError}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    这不代表「没有出库单」—— 刷新后重试，或到 ERP 订单页确认。
+                  </p>
+                </div>
+              ) : (order.deliveries?.length ?? 0) === 0 ? (
+                <EmptyHint
+                  title={detailPending ? '正在加载出库单…' : 'Odoo 里还没有这张订单的出库单'}
+                  hint={
+                    detailPending
+                      ? undefined
+                      : '订单确认后 Odoo 会按交货策略生成交货单；卡在这里通常是产品设为「非库存型」。'
+                  }
+                />
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className={TABLE}>
+                    <thead>
+                      <tr className={TR}>
+                        <th className={TH}>单号</th>
+                        <th className={TH}>状态</th>
+                        <th className={TH}>计划日期</th>
+                        <th className={TH}>完成日期</th>
+                        <th className={TH}>明细</th>
+                        <th className={`${TH} text-right`}>需求 / 已出</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(order.deliveries ?? []).map((d) => (
+                        <tr key={d.id} className={TR}>
+                          <td className={`${TD} font-medium`}>{d.name || '—'}</td>
+                          <td className={TD}>
+                            <Badge
+                              variant="outline"
+                              className={
+                                d.state === 'done'
+                                  ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                                  : d.state === 'assigned'
+                                    ? 'bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300'
+                                    : d.state === 'confirmed'
+                                      ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
+                                      : 'bg-muted text-muted-foreground'
+                              }
+                            >
+                              {d.stateLabel || d.state}
+                            </Badge>
+                          </td>
+                          <td className={TD}>{d.scheduledDate || '—'}</td>
+                          <td className={TD}>{d.dateDone || '—'}</td>
+                          <td className={`${TD} max-w-[320px] text-xs text-muted-foreground`}>
+                            {d.moves.length === 0
+                              ? '无明细'
+                              : d.moves.length === 1
+                                ? `${d.moves[0].product} × ${d.moves[0].demand}`
+                                : `${d.moves[0].product} 等 ${d.moves.length} 项`}
+                          </td>
+                          <td className={`${TD} text-right tabular-nums`}>
+                            {d.qtyDemand} / {d.qtyDone}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Panel>
+          ) : null}
+
+          {tab === 'shipping' ? (
+            <Panel title="船务" subtitle="订舱后由船信息回写（不是仓库出库）">
               {order.shipment ? (
                 <dl className="grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-4">
                   {[
@@ -541,7 +637,7 @@ export default function SalesOrderDetailPage() {
                 </dl>
               ) : (
                 <EmptyHint
-                  title="还没有出库信息"
+                  title="还没有船务信息"
                   hint="订舱出运后，船名航次、航线与提单号会显示在这里。"
                 />
               )}

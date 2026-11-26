@@ -1,3 +1,4 @@
+import { ensureMailSchema } from './apps/mail/schema.js';
 import { selectChannelReplyBatch } from './channel-reply-source.js';
 import crypto from 'crypto';
 import Database from './sqlite-compat.js';
@@ -2066,33 +2067,12 @@ function openTenantDatabaseInner(
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
-    -- ===== 数字员工业务模块（轻量 CRM / 项目管理 / 方案库 / 数据看板）=====
-    -- 全部为内置数据表，不对接外部系统；owner_user_id 隔离多用户数据。
-    CREATE TABLE IF NOT EXISTS crm_customers (
-      id TEXT PRIMARY KEY,
-      owner_user_id TEXT NOT NULL,
-      name TEXT NOT NULL,
-      company_type TEXT DEFAULT '其他',
-      industry TEXT,
-      region TEXT,
-      contact_name TEXT,
-      contact_title TEXT,
-      contact_phone TEXT,
-      source TEXT,
-      stage TEXT DEFAULT '初步接触',
-      intent_product TEXT DEFAULT 'AI智能体部署',
-      budget_estimate TEXT,
-      key_requirements TEXT,
-      follow_up_records TEXT,
-      next_follow_up_at TEXT,
-      tags TEXT DEFAULT '[]',
-      attachments TEXT DEFAULT '[]',
-      is_demo INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE INDEX IF NOT EXISTS idx_crm_customers_owner
-      ON crm_customers(owner_user_id, stage);
+    -- ===== 数字员工业务模块（项目管理 / 方案库 / 数据看板）=====
+    -- 🔴 2026-11-25（docs/169）：crm_customers 已删除 —— 客户主数据只在 Odoo
+    --   （crm.lead + res.partner），本地不再保留副本。扩展字段（预算/概率/跟进记录/
+    --   背调/决策链等）统一存 crm_ext（见 services/crm-odoo.ts）。
+    --   注意：本段在模板字符串里，注释不能用反引号。
+
 
     CREATE TABLE IF NOT EXISTS biz_projects (
       id TEXT PRIMARY KEY,
@@ -2210,80 +2190,24 @@ function openTenantDatabaseInner(
     CREATE INDEX IF NOT EXISTS idx_staff_bindings_device ON staff_device_bindings(device_id);
   `);
 
-  // ===== CRM 客户 360° 全景档案扩展列（增量迁移，不重建表）=====
-  // 企业工商背调 / 决策链 / 沟通纪要 / 需求卡点 / 竞品 / 意向评估 / 生命周期阶段时序
-  ensureColumn('crm_customers', 'business_profile', "TEXT DEFAULT ''"); // 工商背调（注册资本/成立年限/规模/主营）
-  ensureColumn('crm_customers', 'decision_chain', "TEXT DEFAULT '[]'"); // 组织决策链 [{name,role,attitude}]
-  ensureColumn('crm_customers', 'comm_records', "TEXT DEFAULT '[]'"); // 沟通纪要时序 [{date,channel,summary}]
-  ensureColumn('crm_customers', 'risk_notes_360', "TEXT DEFAULT ''"); // 需求卡点/风险备注
-  ensureColumn('crm_customers', 'competitor_info', "TEXT DEFAULT ''"); // 竞品信息
-  ensureColumn('crm_customers', 'intent_level', "TEXT DEFAULT '中'"); // 意向等级：高/中/低
-  ensureColumn('crm_customers', 'deal_probability', 'INTEGER DEFAULT 50'); // 成交概率 0-100
-  ensureColumn('crm_customers', 'lifecycle_stage', "TEXT DEFAULT '线索'"); // 线索→已开发→意向→方案→洽谈→落地→续约（rules.ts）
-  ensureColumn('crm_customers', 'stage_history', "TEXT DEFAULT '[]'"); // 阶段流转时序 [{stage,at,note}]
-  ensureColumn('crm_customers', 'deleted_at', 'TEXT'); // 软删除时间（NULL=有效；删除后可恢复）
-  // P0-10 多席位：CRM 组织共享标记（1=已共享到组织共享池，默认 0=各自私有）
-  ensureColumn('crm_customers', 'org_shared', 'INTEGER NOT NULL DEFAULT 0');
-  db.exec(
-    'CREATE INDEX IF NOT EXISTS idx_crm_customers_org_shared ON crm_customers(org_shared)',
-  );
-  // ===== 端云分工（edge）T03：共享池加密（Q5 定稿：结构明文 + 敏感 enc_fields + 盲索引） =====
-  ensureColumn('crm_customers', 'enc_fields', 'TEXT');            // JSON：敏感字段密文包
-  ensureColumn('crm_customers', 'name_blind_idx', 'TEXT');        // HMAC(ODK, normalize(name))
-  ensureColumn('crm_customers', 'migrated_local', 'INTEGER NOT NULL DEFAULT 0'); // 存量下迁标记
+  // 🔴 2026-11-25（docs/169）：原来这里有 15 条 ensureColumn('crm_customers', ...)
+  //   与两条索引（360° 档案扩展列 / org_shared / 端云加密列）。表已删除，
+  //   这批迁移语句一并移除；这些扩展字段的承载位置是 Odoo 侧的 crm_ext JSON。
+
 
   // ===== v75→v76 外贸业务后端扩展（CRM 补齐 / 订单 / 自动化 / 邮件 / 知识 / 会议 / 设备授权）=====
   // 全部为增量 CREATE TABLE IF NOT EXISTS + ensureColumn，可重复执行不破坏数据。
   // 隔离模型与现有业务表一致：owner_user_id 隔离（admin 全局可见在既有路由内裁决）。
   db.exec(`
-    CREATE TABLE IF NOT EXISTS crm_contacts (
-      id TEXT PRIMARY KEY,
-      customer_id TEXT NOT NULL,
-      owner_user_id TEXT NOT NULL,
-      name TEXT NOT NULL,
-      title TEXT,
-      email TEXT,
-      phone TEXT,
-      language TEXT,
-      is_primary INTEGER NOT NULL DEFAULT 0,
-      notes TEXT,
-      created_by TEXT,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-      deleted_at TEXT
-    );
-    CREATE INDEX IF NOT EXISTS idx_crm_contacts_customer ON crm_contacts(customer_id, deleted_at);
+    -- 2026-11-25：crm_contacts 已删除（联系人统一由 Odoo 派生，见 docs/163）
 
-    CREATE TABLE IF NOT EXISTS crm_timeline_events (      id TEXT PRIMARY KEY,
-      customer_id TEXT NOT NULL,
-      owner_user_id TEXT NOT NULL,
-      event_type TEXT NOT NULL,             -- note|email|call|task|quotation|order|ownership|automation|stage|import
-      summary TEXT NOT NULL,
-      detail TEXT,
-      ref_module TEXT,
-      ref_id TEXT,
-      operator_kind TEXT DEFAULT 'user',    -- user|agent|automation|system
-      created_by TEXT,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE INDEX IF NOT EXISTS idx_crm_timeline_customer ON crm_timeline_events(customer_id, created_at DESC);
+    -- 2026-11-25（docs/169）：crm_timeline_events 已删除。它全文只有 14 处 INSERT、
+    -- 零处 SELECT（唯一的读端点是硬编码空数组的空壳），纯属写进去没人看；
+    -- 业务动作留痕由 biz_audit_log（writeAudit）承担。
 
-    CREATE TABLE IF NOT EXISTS crm_transfer_requests (
-      id TEXT PRIMARY KEY,
-      customer_id TEXT NOT NULL,
-      owner_user_id TEXT NOT NULL,
-      from_user_id TEXT NOT NULL,
-      to_user_id TEXT NOT NULL,
-      reason TEXT,
-      status TEXT NOT NULL DEFAULT 'pending',   -- pending|approved|rejected|canceled
-      approver_id TEXT,
-      decision_note TEXT,
-      decided_at TEXT,
-      created_by TEXT NOT NULL,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE INDEX IF NOT EXISTS idx_crm_transfer_to ON crm_transfer_requests(to_user_id, status);
+    -- 2026-11-25：crm_transfer_requests 已删除（客户转交审批的 4 个端点无调用方，
+    -- 随 docs/168 一并下线；需要转交时改在 Odoo 侧改负责人）。
+
 
     CREATE TABLE IF NOT EXISTS crm_pool_policies (
       id TEXT PRIMARY KEY,
@@ -2331,6 +2255,33 @@ function openTenantDatabaseInner(
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS idx_biz_audit_object ON biz_audit_log(object_type, object_id, created_at DESC);
+
+    -- 受控业务动作的执行记录（docs/201 §17.5）
+    -- 只记「执行事实」，不存业务快照——快照仍归各动作自己（如 inbound_receipt_undo）。
+    -- UNIQUE(action_key, idempotency_key) 是幂等的落点：同一单据重复提交只执行一次。
+    CREATE TABLE IF NOT EXISTS business_action_runs (
+      id TEXT PRIMARY KEY,
+      action_key TEXT NOT NULL,
+      idempotency_key TEXT NOT NULL,
+      status TEXT NOT NULL,                       -- planned | applied | failed | rolled_back
+      trigger_kind TEXT NOT NULL DEFAULT 'human', -- human | cron | event
+      params_json TEXT NOT NULL,
+      plan_json TEXT,
+      result_json TEXT,
+      undo_token TEXT,
+      undo_strategy TEXT,                         -- snapshot | by-tag
+      owner_user_id TEXT NOT NULL,
+      actor_id TEXT NOT NULL,
+      error TEXT,
+      created_at TEXT NOT NULL,
+      applied_at TEXT,
+      rolled_back_at TEXT,
+      UNIQUE(action_key, idempotency_key)
+    );
+    CREATE INDEX IF NOT EXISTS idx_bar_owner
+      ON business_action_runs(owner_user_id, created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_bar_status
+      ON business_action_runs(status, created_at DESC);
 
     -- ===== 外贸订单中心 =====
     CREATE TABLE IF NOT EXISTS trade_inquiries (
@@ -2546,23 +2497,11 @@ function openTenantDatabaseInner(
     CREATE INDEX IF NOT EXISTS idx_trade_pr_order ON trade_purchase_requests(order_id);
     CREATE INDEX IF NOT EXISTS idx_trade_pr_status ON trade_purchase_requests(status);
 
-    -- ===== 站内待办（2026-11-06）：通知的「事实」，飞书只是提醒 =====
-    CREATE TABLE IF NOT EXISTS business_todos (
-      id TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL,
-      kind TEXT NOT NULL,                     -- purchase_request|quote_expiring|...
-      title TEXT NOT NULL,
-      body TEXT,
-      ref_type TEXT,                          -- trade_purchase_request|trade_sales_order|sale_order
-      ref_id TEXT,
-      status TEXT NOT NULL DEFAULT 'open',    -- open|done|canceled
-      read_at TEXT,
-      due_at TEXT,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE INDEX IF NOT EXISTS idx_business_todos_user ON business_todos(user_id, status, created_at DESC);
-    CREATE INDEX IF NOT EXISTS idx_business_todos_ref ON business_todos(ref_type, ref_id);
+    -- ===== 站内待办：**只有 biz_todos 一张**（docs/201 §5）=====
+    -- 2026-11-26 删掉 business_todos：它是 biz_todos 的子集，专用"系统派发"，
+    -- 结果采购申请待办只出现在订单中心角标、待办中心看不到（两套通道）。
+    -- 现在系统派发统一写 biz_todos（source_module='purchase' 等），
+    -- 存量表在下面 migrate 段一次性 DROP（删前实测本地与测试服均 0 行）。
 
     -- ===== 业务自动化层（执行复用现有 scheduled_tasks 调度器）=====
     CREATE TABLE IF NOT EXISTS business_automations (
@@ -2639,110 +2578,6 @@ function openTenantDatabaseInner(
       UNIQUE(object_type, object_id, related_type, related_id)
     );
     CREATE INDEX IF NOT EXISTS idx_business_links_object ON business_object_links(object_type, object_id);
-
-    -- ===== 邮件业务层 =====
-    -- 凭据安全：SMTP 密码 AES-256-GCM 加密存储（credential_* 三元组），任何接口不回传。
-    CREATE TABLE IF NOT EXISTS mail_accounts (
-      id TEXT PRIMARY KEY,
-      owner_user_id TEXT NOT NULL,
-      email_address TEXT NOT NULL,
-      display_name TEXT,
-      provider TEXT,
-      smtp_host TEXT,
-      smtp_port INTEGER,
-      smtp_secure INTEGER DEFAULT 1,
-      imap_host TEXT,
-      imap_port INTEGER,
-      username TEXT,
-      credential_cipher TEXT,
-      credential_iv TEXT,
-      credential_tag TEXT,
-      webmail_url TEXT,
-      status TEXT NOT NULL DEFAULT 'active',  -- active|disabled
-      last_sync_at TEXT,
-      last_test_at TEXT,
-      last_test_ok INTEGER,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE INDEX IF NOT EXISTS idx_mail_accounts_owner ON mail_accounts(owner_user_id, status);
-
-    CREATE TABLE IF NOT EXISTS mail_campaigns (
-      id TEXT PRIMARY KEY,
-      owner_user_id TEXT NOT NULL,
-      account_id TEXT,
-      name TEXT NOT NULL,
-      subject TEXT,
-      body TEXT,
-      status TEXT NOT NULL DEFAULT 'draft',   -- draft|pending_approval|approved|queued|paused|completed|canceled
-      total_recipients INTEGER NOT NULL DEFAULT 0,
-      sent_count INTEGER NOT NULL DEFAULT 0,
-      failed_count INTEGER NOT NULL DEFAULT 0,
-      daily_limit INTEGER DEFAULT 200,
-      per_minute_limit INTEGER DEFAULT 10,
-      scheduled_at TEXT,
-      scheduled_start_at TEXT,                -- 【T17-B2】定时开始（worker 只发已到点的）
-      version INTEGER NOT NULL DEFAULT 1,
-      created_by TEXT,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE INDEX IF NOT EXISTS idx_mail_campaigns_owner ON mail_campaigns(owner_user_id, status);
-
-    CREATE TABLE IF NOT EXISTS mail_campaign_recipients (
-      id TEXT PRIMARY KEY,
-      campaign_id TEXT NOT NULL,
-      customer_id TEXT,
-      email TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'pending', -- pending|suppressed|sent|failed
-      reason TEXT,
-      sent_at TEXT,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE INDEX IF NOT EXISTS idx_mail_recipients_campaign ON mail_campaign_recipients(campaign_id, status);
-
-    CREATE TABLE IF NOT EXISTS mail_messages (
-      id TEXT PRIMARY KEY,
-      owner_user_id TEXT NOT NULL,
-      account_id TEXT,
-      direction TEXT NOT NULL DEFAULT 'out',  -- out|in
-      message_id TEXT,
-      thread_id TEXT,
-      customer_id TEXT,
-      campaign_id TEXT,
-      to_addr TEXT,
-      from_addr TEXT,
-      subject TEXT,
-      snippet TEXT,
-      body TEXT,                              -- 来信解码后全文（收件箱展开阅读）
-      status TEXT DEFAULT 'sent',             -- queued|sent|failed|bounced|replied
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      sent_at TEXT
-    );
-    CREATE INDEX IF NOT EXISTS idx_mail_messages_owner ON mail_messages(owner_user_id, created_at DESC);
-    CREATE INDEX IF NOT EXISTS idx_mail_messages_inbox ON mail_messages(owner_user_id, direction, created_at DESC);
-
-    CREATE TABLE IF NOT EXISTS mail_delivery_events (
-      id TEXT PRIMARY KEY,
-      message_id TEXT,
-      campaign_id TEXT,
-      event_type TEXT NOT NULL,               -- sent|delivered|opened|clicked|replied|bounced|failed|unsubscribed
-      detail TEXT,
-      occurred_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE INDEX IF NOT EXISTS idx_mail_events_campaign ON mail_delivery_events(campaign_id, occurred_at DESC);
-
-    CREATE TABLE IF NOT EXISTS mail_suppressions (
-      id TEXT PRIMARY KEY,
-      owner_user_id TEXT NOT NULL,
-      email TEXT NOT NULL,
-      reason TEXT NOT NULL DEFAULT 'manual',  -- unsubscribe|complaint|hard_bounce|manual
-      customer_id TEXT,
-      note TEXT,
-      created_by TEXT,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      UNIQUE(owner_user_id, email)
-    );
 
     -- ===== 知识与素材业务层 =====
     CREATE TABLE IF NOT EXISTS knowledge_items (
@@ -2840,6 +2675,9 @@ function openTenantDatabaseInner(
       business_object TEXT,                   -- 用户填的业务对象
       chat_jid TEXT,                          -- 派发到的会话
       delivered INTEGER NOT NULL DEFAULT 0,   -- 指令是否成功送达工作台
+      -- 谁派的活（docs/190 §6.2）：human=人 / automation=自动化规则 / agent=另一个智能体转交。
+      -- 与 task_kind 正交；来源不明的不记，不猜。
+      source TEXT NOT NULL DEFAULT 'human',
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_agent_task_ledger_owner_role
@@ -2878,13 +2716,23 @@ function openTenantDatabaseInner(
     CREATE INDEX IF NOT EXISTS idx_device_grants_owner ON device_grants(owner_user_id, status);
   `);
 
-  // ===== 端云分工（edge）T03：crm_contacts 加密列（crm_contacts 建表于 v76 块内） =====
-  ensureColumn('crm_contacts', 'enc_fields', 'TEXT');
-  ensureColumn('crm_contacts', 'migrated_local', 'INTEGER NOT NULL DEFAULT 0');
+  // ===== 清理：business_todos 已并入 biz_todos（docs/201 §5，2026-11-26）=====
+  // 删前实测：本地 0 行、测试服 0 行 → 无回填、无兼容分支。
+  // 保留这条 DROP 是为了让存量库也真的少一张表，而不是"代码不用了但表还躺着"。
+  db.exec('DROP TABLE IF EXISTS business_todos');
+
+  // ===== 端云分工（edge）T03：crm_contacts 已删除（docs/163），不再有加密列 =====
+
+  // ===== 派发台账来源（docs/190 §6.2）：存量库补列，新库由 CREATE TABLE 建出 =====
+  // 老数据一律按 human 处理：补列之前只有「人在详情页点发起任务」一个入口，语义成立。
+  ensureColumn('agent_task_ledger', 'source', "TEXT NOT NULL DEFAULT 'human'");
 
   // ===== 端云分工（edge）T04：任务运行位置 + 延迟队列（§3.2） =====
   ensureColumn('scheduled_tasks', 'run_location', "TEXT NOT NULL DEFAULT 'cloud' CHECK(run_location IN ('cloud','device'))");
   ensureColumn('scheduled_tasks', 'catchup_policy', "TEXT NOT NULL DEFAULT 'last' CHECK(catchup_policy IN ('last','all'))");
+  // ===== 任务时区（docs/201 §14）：cron 按任务自己的时区解释 =====
+  // 空串 = 未指定，沿用全局 TIMEZONE（保持存量任务行为不变）；新任务显式写 'Asia/Shanghai'。
+  ensureColumn('scheduled_tasks', 'timezone', "TEXT NOT NULL DEFAULT ''");
   ensureColumn('scheduled_tasks', 'last_deferred_at', 'TEXT');
   ensureColumn('task_runs', 'defer_reason', 'TEXT');   // offline_device | catchup
   ensureColumn('task_runs', 'catchup_of', 'TEXT');     // 补跑对应的 missed occurrence/task_run
@@ -2902,362 +2750,14 @@ function openTenantDatabaseInner(
     CREATE UNIQUE INDEX IF NOT EXISTS idx_task_defer_occurrence ON task_defer_log(task_id, occurrence_key);
   `);
 
-  // ===== v76→v77 外贸 ERP（往来单位 / 产品 / 销售订单 / 发票）=====
-  // 全部为增量 CREATE TABLE IF NOT EXISTS，可重复执行不破坏数据。
-  // 可见性模型与 crm_customers 一致：owner_user_id 归属 + tags 含「公海」标记 = 全员可见可认领。
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS erp_partners (
-      id TEXT PRIMARY KEY,
-      owner_user_id TEXT NOT NULL,
-      name TEXT NOT NULL,
-      partner_type TEXT DEFAULT '客户',      -- 客户 | 供应商 | 客户+供应商
-      contact_name TEXT,
-      contact_phone TEXT,
-      contact_email TEXT,
-      address TEXT,
-      country TEXT,
-      tax_no TEXT,                          -- 税号 / 统一社会信用代码 / VAT
-      currency TEXT DEFAULT 'USD',          -- 默认结算币种
-      payment_terms TEXT,                   -- 结算条款
-      bank_info TEXT,                       -- 银行信息（外贸收付款）
-      notes TEXT,
-      tags TEXT DEFAULT '[]',
-      is_demo INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE INDEX IF NOT EXISTS idx_erp_partners_owner
-      ON erp_partners(owner_user_id, partner_type);
-
-    CREATE TABLE IF NOT EXISTS erp_products (
-      id TEXT PRIMARY KEY,
-      owner_user_id TEXT NOT NULL,
-      sku TEXT NOT NULL,
-      name TEXT NOT NULL,
-      category TEXT,
-      unit TEXT DEFAULT '件',
-      hs_code TEXT,                         -- HS 编码（报关用）
-      spec TEXT,                            -- 规格描述
-      unit_price REAL NOT NULL DEFAULT 0,
-      currency TEXT DEFAULT 'USD',
-      notes TEXT,
-      tags TEXT DEFAULT '[]',
-      is_demo INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE INDEX IF NOT EXISTS idx_erp_products_owner
-      ON erp_products(owner_user_id, sku);
-
-    CREATE TABLE IF NOT EXISTS erp_orders (
-      id TEXT PRIMARY KEY,
-      owner_user_id TEXT NOT NULL,
-      order_no TEXT NOT NULL,
-      partner_id TEXT NOT NULL,
-      order_date TEXT NOT NULL,
-      delivery_date TEXT,
-      incoterm TEXT,                        -- FOB / CIF / EXW 等
-      currency TEXT DEFAULT 'USD',
-      status TEXT DEFAULT '草稿',           -- 草稿|已确认|生产中|已发货|已完成|已取消
-      total_amount REAL NOT NULL DEFAULT 0,
-      notes TEXT,
-      tags TEXT DEFAULT '[]',
-      is_demo INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE INDEX IF NOT EXISTS idx_erp_orders_owner
-      ON erp_orders(owner_user_id, status);
-    CREATE INDEX IF NOT EXISTS idx_erp_orders_partner
-      ON erp_orders(partner_id);
-
-    CREATE TABLE IF NOT EXISTS erp_order_lines (
-      id TEXT PRIMARY KEY,
-      order_id TEXT NOT NULL,
-      product_id TEXT,
-      product_name TEXT NOT NULL,           -- 冗余快照，产品改名/删除不影响历史订单
-      qty REAL NOT NULL DEFAULT 0,
-      unit_price REAL NOT NULL DEFAULT 0,
-      amount REAL NOT NULL DEFAULT 0,
-      sort_order INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE INDEX IF NOT EXISTS idx_erp_order_lines_order
-      ON erp_order_lines(order_id, sort_order);
-
-    CREATE TABLE IF NOT EXISTS erp_invoices (
-      id TEXT PRIMARY KEY,
-      owner_user_id TEXT NOT NULL,
-      invoice_no TEXT NOT NULL,
-      order_id TEXT,                        -- 关联订单（可选，允许无订单单独开票）
-      partner_id TEXT NOT NULL,
-      invoice_date TEXT NOT NULL,
-      due_date TEXT,
-      currency TEXT DEFAULT 'USD',
-      status TEXT DEFAULT '未付款',         -- 未付款|部分付款|已付清|已作废
-      total_amount REAL NOT NULL DEFAULT 0,
-      paid_amount REAL NOT NULL DEFAULT 0,
-      notes TEXT,
-      tags TEXT DEFAULT '[]',
-      is_demo INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE INDEX IF NOT EXISTS idx_erp_invoices_owner
-      ON erp_invoices(owner_user_id, status);
-    CREATE INDEX IF NOT EXISTS idx_erp_invoices_partner
-      ON erp_invoices(partner_id);
-    CREATE INDEX IF NOT EXISTS idx_erp_invoices_order
-      ON erp_invoices(order_id);
-
-    CREATE TABLE IF NOT EXISTS erp_invoice_lines (
-      id TEXT PRIMARY KEY,
-      invoice_id TEXT NOT NULL,
-      product_id TEXT,
-      product_name TEXT NOT NULL,
-      qty REAL NOT NULL DEFAULT 0,
-      unit_price REAL NOT NULL DEFAULT 0,
-      amount REAL NOT NULL DEFAULT 0,
-      sort_order INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE INDEX IF NOT EXISTS idx_erp_invoice_lines_invoice
-      ON erp_invoice_lines(invoice_id, sort_order);
-  `);
-
-  // ===== v77→v78 ERP 扩展（采购订单 / 出入库流水 / 收付款台账）=====
-  // 领域模型参照 Odoo 社区版（purchase.order / stock.move / account.payment），
-  // 并沿用本模块既有约定：owner_user_id 归属 + tags 含「公海」标记 = 全员可见可认领。
-  // 依旧全部为增量 CREATE TABLE IF NOT EXISTS，可重复执行不破坏数据。
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS erp_purchase_orders (
-      id TEXT PRIMARY KEY,
-      owner_user_id TEXT NOT NULL,
-      order_no TEXT NOT NULL,
-      partner_id TEXT NOT NULL,             -- 供应商（往来单位 partner_type 含供应商）
-      order_date TEXT NOT NULL,
-      expected_date TEXT,                   -- 预计到货日
-      currency TEXT DEFAULT 'USD',
-      status TEXT DEFAULT '草稿',           -- 草稿|已确认|已入库|已完成|已取消
-      total_amount REAL NOT NULL DEFAULT 0,
-      paid_amount REAL NOT NULL DEFAULT 0,  -- 由 erp_payments（付款）累计
-      notes TEXT,
-      tags TEXT DEFAULT '[]',
-      is_demo INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE INDEX IF NOT EXISTS idx_erp_purchase_orders_owner
-      ON erp_purchase_orders(owner_user_id, status);
-    CREATE INDEX IF NOT EXISTS idx_erp_purchase_orders_partner
-      ON erp_purchase_orders(partner_id);
-
-    CREATE TABLE IF NOT EXISTS erp_purchase_order_lines (
-      id TEXT PRIMARY KEY,
-      order_id TEXT NOT NULL,
-      product_id TEXT,
-      product_name TEXT NOT NULL,
-      qty REAL NOT NULL DEFAULT 0,
-      received_qty REAL NOT NULL DEFAULT 0, -- 已入库数量（由入库动作累加）
-      unit_price REAL NOT NULL DEFAULT 0,
-      amount REAL NOT NULL DEFAULT 0,
-      sort_order INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE INDEX IF NOT EXISTS idx_erp_purchase_order_lines_order
-      ON erp_purchase_order_lines(order_id, sort_order);
-
-    -- 出入库流水：入库/出库/调整 三类；qty 恒为正数，方向由 move_type 决定。
-    -- 库存余额 = SUM(入库) - SUM(出库) + SUM(调整)，按可见性过滤后实时聚合，不做冗余库存表。
-    CREATE TABLE IF NOT EXISTS erp_stock_moves (
-      id TEXT PRIMARY KEY,
-      owner_user_id TEXT NOT NULL,
-      product_id TEXT NOT NULL,
-      move_type TEXT NOT NULL,              -- 入库|出库|调整
-      qty REAL NOT NULL DEFAULT 0,
-      move_date TEXT NOT NULL,
-      ref_type TEXT DEFAULT 'manual',       -- purchase|sales|manual
-      ref_id TEXT,                          -- 来源采购单/销售单 id
-      ref_no TEXT,                          -- 来源单号（冗余快照，便于追溯）
-      note TEXT,
-      tags TEXT DEFAULT '[]',
-      is_demo INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE INDEX IF NOT EXISTS idx_erp_stock_moves_owner
-      ON erp_stock_moves(owner_user_id, product_id);
-    CREATE INDEX IF NOT EXISTS idx_erp_stock_moves_product
-      ON erp_stock_moves(product_id, move_date);
-
-    -- 收付款台账：收款=客户付我（关联发票），付款=我付供应商（关联采购单），
-    -- 也允许不关联单据的独立流水。发票/采购单的 paid_amount 由本表推导维护。
-    CREATE TABLE IF NOT EXISTS erp_payments (
-      id TEXT PRIMARY KEY,
-      owner_user_id TEXT NOT NULL,
-      direction TEXT NOT NULL,              -- 收款 | 付款
-      partner_id TEXT,
-      invoice_id TEXT,
-      purchase_id TEXT,
-      amount REAL NOT NULL DEFAULT 0,
-      currency TEXT DEFAULT 'USD',
-      pay_date TEXT NOT NULL,
-      method TEXT,                          -- T/T | L/C | PayPal 等
-      ref_no TEXT,
-      notes TEXT,
-      tags TEXT DEFAULT '[]',
-      is_demo INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE INDEX IF NOT EXISTS idx_erp_payments_owner
-      ON erp_payments(owner_user_id, direction);
-    CREATE INDEX IF NOT EXISTS idx_erp_payments_invoice
-      ON erp_payments(invoice_id);
-    CREATE INDEX IF NOT EXISTS idx_erp_payments_purchase
-      ON erp_payments(purchase_id);
-  `);
-
-  // crm_customers 外贸业务扩展列（§4.1）
-  ensureColumn('crm_customers', 'country', "TEXT DEFAULT ''");
-  ensureColumn('crm_customers', 'language', "TEXT DEFAULT ''");
-  ensureColumn('crm_customers', 'timezone', "TEXT DEFAULT ''");
-  ensureColumn('crm_customers', 'website', "TEXT DEFAULT ''");
-  ensureColumn('crm_customers', 'pool_entered_at', 'TEXT');
-  ensureColumn('crm_customers', 'claimed_at', 'TEXT');
-  ensureColumn('crm_customers', 'expected_recycle_at', 'TEXT');
-  ensureColumn('crm_customers', 'contact_basis', "TEXT DEFAULT ''"); // 联系依据（合规）
-  ensureColumn('crm_customers', 'unsubscribe_status', "TEXT DEFAULT 'none'"); // none|unsubscribed|complained
-  ensureColumn('crm_customers', 'do_not_contact', 'INTEGER NOT NULL DEFAULT 0');
-  ensureColumn('crm_customers', 'version', 'INTEGER NOT NULL DEFAULT 1');
-  ensureColumn('crm_customers', 'source_import', 'TEXT'); // 导入批次幂等键（§4.1）
-
-  // ===== v78→v79 邮件自动化闭环 =====
-  // 开发信场景：收件人取自公海（有主联系人邮箱者），发送成功后自动认领进私海
-  // 并写入生命周期阶段。默认关闭（auto_claim=0），不影响既有手工活动。
-  ensureColumn('mail_campaigns', 'auto_claim', 'INTEGER NOT NULL DEFAULT 0');
-  ensureColumn('mail_campaigns', 'claim_target_user_id', 'TEXT'); // 缺省 = 活动 owner_user_id
-  ensureColumn('mail_campaigns', 'post_send_stage', "TEXT DEFAULT ''"); // 缺省 = 不改 lifecycle_stage
-
-  // ===== v79 多步自动跟进（线上 T+第三批）+ 来信正文列（T+第四批）=====
-  // 首触开发信发出 N 天未回 → 自动发跟进（≤3 步）；客户回信即停（mail_followups
-  // worker 扫描时检查线程）。默认 0 步 = 不跟进，不影响既有活动。
-  // body：解码后的正文全文（截 20000 字符）。老库来信此列为 NULL——原始 MIME 未存，
-  // 不回补（回源会破坏 message_id 幂等红线）；收件箱对空 body 回落 snippet。
-  ensureColumn('mail_campaigns', 'followup_steps', 'INTEGER NOT NULL DEFAULT 0');
-  ensureColumn('mail_campaigns', 'followup_gap_days', 'INTEGER NOT NULL DEFAULT 3');
-  ensureColumn('mail_campaigns', 'followup_subject', "TEXT DEFAULT ''");
-  ensureColumn('mail_campaigns', 'followup_body', "TEXT DEFAULT ''");
-  ensureColumn('mail_messages', 'body', 'TEXT');
-
-  // ===== v79→v80 ERP 产品结构化 + 供应商价格台账（报价自动化地基）=====
-  // 法兰/管件外贸报价链：规格（标准/等级/口径/材质/密封面）→ 单件重量 → 成本与运费。
-  // 产品表从自由文本 spec 升级为结构化列；报价按件，销售价锚定供应商报价台账，
-  // 价格梳理 = 追加新报价记录（带生效区间），不改历史，保证报价可追溯。
-  ensureColumn('erp_products', 'std', "TEXT DEFAULT ''"); // 尺寸标准 ASME B16.5 / EN 1092-1 / GB/T 9119
-  ensureColumn('erp_products', 'material', "TEXT DEFAULT ''"); // 材质 A105 / 316L / A234 WPB
-  ensureColumn('erp_products', 'pressure_class', "TEXT DEFAULT ''"); // 压力等级 Class 150 / PN16
-  ensureColumn('erp_products', 'size_spec', "TEXT DEFAULT ''"); // 公称口径 DN80 / 3"
-  ensureColumn('erp_products', 'wall_sched', "TEXT DEFAULT ''"); // 壁厚系列 Sch40 / Std / XS
-  ensureColumn('erp_products', 'facing', "TEXT DEFAULT ''"); // 密封面 RF / FF / RTJ
-  ensureColumn('erp_products', 'net_weight_kg', 'REAL'); // 单件净重 kg（未知存 NULL，不用 0 冒充）
-  ensureColumn('erp_products', 'gross_weight_kg', 'REAL'); // 单件毛重 kg（含包装）
-  ensureColumn('erp_products', 'pack_volume_m3', 'REAL'); // 单件包装体积 m³
-  ensureColumn('erp_products', 'packing', "TEXT DEFAULT ''"); // 包装方式 免熏蒸木箱/纸箱
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS erp_supplier_prices (
-      id TEXT PRIMARY KEY,
-      owner_user_id TEXT NOT NULL,
-      partner_id TEXT,                      -- 供应商（erp_partners.id，可空=未指定供应商）
-      product_id TEXT,                      -- 产品（erp_products.id，可空=仅按规格挂价）
-      sku TEXT,                             -- 供应商侧货号/规格标识
-      spec_text TEXT,                       -- 规格摘要（如 WN DN80 CL150 RF A105）
-      currency TEXT DEFAULT 'CNY',
-      unit_price REAL NOT NULL DEFAULT 0,   -- 按件采购价
-      valid_from TEXT,                      -- 生效日
-      valid_until TEXT,                     -- 失效日（价格梳理时追加新记录而非改历史）
-      source TEXT,                          -- 报价单号/来源
-      notes TEXT,
-      tags TEXT DEFAULT '[]',
-      is_demo INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE INDEX IF NOT EXISTS idx_erp_supplier_prices_owner
-      ON erp_supplier_prices(owner_user_id, product_id);
-    CREATE INDEX IF NOT EXISTS idx_erp_supplier_prices_partner
-      ON erp_supplier_prices(partner_id);
-  `);
-
-  // ===== v80→v81 报价引擎（报价单 + 明细，销售价 = 供应商进价 × (1+加价率) 汇率折算）=====
-  // 报价按件；重量/体积来自产品主数据，仅用于运费与装箱。转订单落在 erp_orders，
-  // 与既有销售出库/发票链复用同一套单据。
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS erp_quotations (
-      id TEXT PRIMARY KEY,
-      owner_user_id TEXT NOT NULL,
-      quote_no TEXT NOT NULL,
-      partner_id TEXT,                      -- 客户（erp_partners.id，可空=未指定）
-      quote_date TEXT DEFAULT '',
-      valid_until TEXT DEFAULT '',
-      incoterm TEXT DEFAULT '',
-      port_loading TEXT DEFAULT '',
-      port_destination TEXT DEFAULT '',
-      currency TEXT DEFAULT 'USD',
-      exchange_rate REAL DEFAULT 7.2,       -- 1 报价币种 = N 人民币（进价折算基准，可手工改）
-      markup_percent REAL DEFAULT 18,       -- 进价→售价加价率 %，与刘总定期梳理（2026-09-27 定为 18%）
-      freight_amount REAL NOT NULL DEFAULT 0,
-      payment_terms TEXT DEFAULT '',
-      lead_time TEXT DEFAULT '',
-      status TEXT DEFAULT '草稿',
-      notes TEXT DEFAULT '',
-      total_amount REAL NOT NULL DEFAULT 0, -- 明细合计 + 运费（报价币种）
-      total_gross_weight_kg REAL NOT NULL DEFAULT 0,
-      total_pack_volume_m3 REAL NOT NULL DEFAULT 0,
-      converted_order_id TEXT,              -- 一键转销售订单后的 erp_orders.id
-      tags TEXT DEFAULT '[]',
-      is_demo INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE TABLE IF NOT EXISTS erp_quotation_lines (
-      id TEXT PRIMARY KEY,
-      quotation_id TEXT NOT NULL,
-      product_id TEXT,
-      product_name TEXT NOT NULL DEFAULT '',
-      spec_text TEXT DEFAULT '',            -- 规格快照（标准+等级+口径+材质+密封面）
-      std TEXT DEFAULT '',
-      material TEXT DEFAULT '',
-      unit TEXT DEFAULT '件',
-      qty REAL NOT NULL DEFAULT 0,
-      unit_cost REAL NOT NULL DEFAULT 0,    -- 台账进价快照（cost_currency 计价）
-      cost_currency TEXT DEFAULT 'CNY',
-      unit_price REAL NOT NULL DEFAULT 0,   -- 售价（报价币种，可手工覆盖）
-      line_gross_weight_kg REAL NOT NULL DEFAULT 0,
-      line_pack_volume_m3 REAL NOT NULL DEFAULT 0,
-      sort_order INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
-    CREATE INDEX IF NOT EXISTS idx_erp_quotations_owner
-      ON erp_quotations(owner_user_id);
-    CREATE INDEX IF NOT EXISTS idx_erp_quotation_lines_quote
-      ON erp_quotation_lines(quotation_id);
-  `);
-
   // ===== v81→v82 外贸单 → ERP 订单桥接（单一履约事实源在 ERP 侧）=====
   // trade_sales_orders 推送到 ERP 后互相回写对方 id；单向桥（贸易单 → ERP 单），
-  // ERP 侧的出库/发票/收款链以 erp_orders 为准，避免两套应收并行漂移。
-  ensureColumn('erp_orders', 'source_trade_order_id', 'TEXT');
+  // ERP 侧的出库/发票/收款链以 Odoo 为准，避免两套应收并行漂移。
+  // 【2026-11-25】本地 erp_orders 已废弃（docs/162），只留桥接列。
   ensureColumn('trade_sales_orders', 'erp_order_id', 'TEXT');
   // 【T10】Trade 域组织化：询盘公海标记（对齐 CRM PUBLIC_POOL_TAG='公海' 语义）
   ensureColumn('trade_inquiries', 'tags', "TEXT DEFAULT '[]'");
   db.exec(`
-    CREATE INDEX IF NOT EXISTS idx_erp_orders_source_trade
-      ON erp_orders(source_trade_order_id);
     CREATE INDEX IF NOT EXISTS idx_trade_sales_orders_erp
       ON trade_sales_orders(erp_order_id);
   `);
@@ -3475,6 +2975,7 @@ function openTenantDatabaseInner(
       SET activation_mode = 'when_mentioned', audience_mode = 'owner_only'
       WHERE channel_type = 'feishu' AND activation_mode = 'owner_mentioned';
     `);
+  ensureMailSchema();
   }
   // v58 -> v59: persist a sanitized, message-level channel context. Existing
   // rows intentionally remain NULL and continue to decode as context-less.
@@ -7086,8 +6587,8 @@ export function createTask(task: CreateTaskInput): void {
   const updatedAt = task.updated_at ?? task.created_at;
   db.prepare(
     `
-    INSERT INTO scheduled_tasks (id, group_folder, chat_jid, prompt, schedule_type, schedule_value, context_mode, execution_type, script_command, execution_mode, next_run, status, created_at, created_by, notify_channels, revision, updated_at, deleted_at, delivery_route_jid, run_location, catchup_policy)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO scheduled_tasks (id, group_folder, chat_jid, prompt, schedule_type, schedule_value, context_mode, execution_type, script_command, execution_mode, next_run, status, created_at, created_by, notify_channels, revision, updated_at, deleted_at, delivery_route_jid, run_location, catchup_policy, timezone)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `,
   ).run(
     task.id,
@@ -7116,6 +6617,8 @@ export function createTask(task: CreateTaskInput): void {
     // 【T04】运行位置与补跑策略（缺省 cloud/last——旧调用方零改动）
     (task as { run_location?: 'cloud' | 'device' }).run_location ?? 'cloud',
     (task as { catchup_policy?: 'last' | 'all' }).catchup_policy ?? 'last',
+    // docs/201 §14：空串 = 未指定，沿用全局 TIMEZONE
+    task.timezone ?? '',
   );
 }
 
@@ -18104,7 +17607,16 @@ export interface AgentTaskLedgerRow {
   business_object: string | null;
   chat_jid: string | null;
   delivered: number;
+  /** human=人 / automation=自动化规则 / agent=另一个智能体转交（docs/190 §6.2） */
+  source: AgentTaskSource;
   created_at: string;
+}
+
+/** 派活的来源。与 task_kind 正交；未知来源一律落 human（存量口径）。 */
+export type AgentTaskSource = 'human' | 'automation' | 'agent';
+
+export function normalizeAgentTaskSource(value: unknown): AgentTaskSource {
+  return value === 'automation' || value === 'agent' ? value : 'human';
 }
 
 /** 记一条派发（发生在指令送进工作台之后，delivered 表示是否真的送出）。 */
@@ -18117,6 +17629,7 @@ export function createAgentTaskRecord(input: {
   businessObject?: string | null;
   chatJid?: string | null;
   delivered: boolean;
+  source?: AgentTaskSource;
 }): AgentTaskLedgerRow {
   const row: AgentTaskLedgerRow = {
     id: crypto.randomUUID(),
@@ -18128,13 +17641,14 @@ export function createAgentTaskRecord(input: {
     business_object: input.businessObject ?? null,
     chat_jid: input.chatJid ?? null,
     delivered: input.delivered ? 1 : 0,
+    source: input.source ?? 'human',
     created_at: new Date().toISOString(),
   };
   db.prepare(
     `INSERT INTO agent_task_ledger (
        id, owner_user_id, role_id, agent_profile_id, task_kind, goal,
-       business_object, chat_jid, delivered, created_at
-     ) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+       business_object, chat_jid, delivered, source, created_at
+     ) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
   ).run(
     row.id,
     row.owner_user_id,
@@ -18145,6 +17659,7 @@ export function createAgentTaskRecord(input: {
     row.business_object,
     row.chat_jid,
     row.delivered,
+    row.source,
     row.created_at,
   );
   return row;
@@ -19138,15 +18653,5 @@ export function getCreditTransactionsByOrg(
     )
     .all(orgId, limit, offset) as Array<Record<string, unknown>>;
   return { items: rows.map(mapCreditTransactionRow), total };
-}
-
-/** CRM 共享列（P0-10）：crm_customers.org_shared。 */
-export function setCrmCustomerShared(
-  customerId: string,
-  shared: boolean,
-): void {
-  db.prepare(
-    'UPDATE crm_customers SET org_shared = ?, updated_at = ? WHERE id = ?',
-  ).run(shared ? 1 : 0, new Date().toISOString(), customerId);
 }
 

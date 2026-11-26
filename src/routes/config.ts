@@ -2436,9 +2436,13 @@ configRoutes.route('/', brandAssetRoutes);
  * can be flipped with an env var + restart, without rebuilding the bundle.
  * Fail-closed: any error / missing field -> false (docs/113 网 3).
  *
- * ROOM_V2=on            -> globally on
- * ROOM_V2=whitelist     -> on only for users in ROOM_V2_USERS (csv username)
- * unset / anything else -> off
+ * 2026-11-26（docs/196）：对话页定稿形态（扁平对话列表 + 工作区降行内 + 房间沉到
+ * 「执行详情」抽屉）在测试服跑过一轮，默认改为 **on**。原实现默认 off，等于每台
+ * 新部署都先给用户看旧的四栏工作区，与定稿相反。
+ *
+ * ROOM_V2=off           -> 关（唯一关闸，回滚第 1 级）
+ * ROOM_V2=whitelist     -> 只对 ROOM_V2_USERS（csv username）开，灰度用
+ * ROOM_V2=on / 未设     -> 开（默认）
  */
 configRoutes.get('/features', authMiddleware, (c) => {
   const raw = (process.env.ROOM_V2 || '').trim().toLowerCase();
@@ -2450,9 +2454,9 @@ configRoutes.get('/features', authMiddleware, (c) => {
   } catch {
     flagFileOn = false;
   }
-  let roomV2 = flagFileOn;
-  if (raw === 'on') {
-    roomV2 = true;
+  let roomV2 = true;
+  if (raw === 'off' || raw === '0' || raw === 'false') {
+    roomV2 = false;
   } else if (raw === 'whitelist') {
     try {
       const user = c.get('user') as { username?: string } | undefined;
@@ -2467,6 +2471,8 @@ configRoutes.get('/features', authMiddleware, (c) => {
       roomV2 = false;
     }
   }
+  // 显式开闸文件优先于一切环境变量（运维现场开关）。
+  if (flagFileOn) roomV2 = true;
   return c.json({ roomV2 });
 });
 

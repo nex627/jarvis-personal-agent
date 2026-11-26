@@ -31,10 +31,12 @@ const sections: NavItemLike[] = buildFlatSections();
 /**
  * Neo 风格左侧主导航（按分区渲染）。
  *
- * 分区顺序（2026-11-22 docs/136 更新）：
- *   · 智能工作台：对话 / 自动化 / 智能体 / 知识库（一个人干活的入口）
- *   · 业务经营：经营看板 / 待办 / 客户商机 / 订单交付 / 采购库存 / 营销增长 / 财务
- *   · 智能应用：智能应用 / 邮件营销 / 单证中心
+ * 分区顺序（2026-11-26 docs/193 + docs/201 §6）：
+ *   · 智能工作台：对话 / 待办 / 自动化 / 智能体 / 知识库（一个人干活的入口）
+ *   · 智能应用：智能应用 / 邮件营销 / 社媒运营 / 独立站增长 / 增长总览（不写 Odoo 的业务应用）
+ *   · 业务经营：经营看板 / 客户商机 / 订单交付 / 采购库存 / 财务（数据真源在 Odoo）
+ * 【2026-11-26】「营销增长」板块撤销：邮件 / 社媒 / 独立站的本地模块归入智能应用组，
+ * 「单证中心」也从主导航撤下（订单与交付内已有「单证」tab）。详见 docs/193。
  * 【2026-11-22】原「智能业务」分区（动态读 Odoo 配方的 /biz/:appKey 入口）已撤下：
  * 它与新增的「业务经营」7 板块内容重复。分区定义统一收敛到 nav-items.ts 的 section，
  * NeoNavigation 只管渲染，不再自己拼模块。/biz/:appKey 路由保留，旧链接不 404。
@@ -47,21 +49,18 @@ const sections: NavItemLike[] = buildFlatSections();
  * @param props.orgRole 组织角色（org_owner 显示组织管理入口）
  * @param props.orgPlan 组织档位（free 隐藏 planNotFree 条目，如海关数据）
  * @param props.todoCount 未完成待办数量，展示在「待办中心」右侧
- * @param props.orderTodoCount 采购类站内待办未读数，展示在「订单中心」右侧
  * @returns 分区导航列表
  */
 export function NeoNavigation({
   billingEnabled,
   isAdmin,
   todoCount,
-  orderTodoCount = 0,
   creditsEnabled = false,
   orgRole,
   orgPlan}: {
   billingEnabled: boolean;
   isAdmin: boolean;
   todoCount: number;
-  orderTodoCount?: number;
   creditsEnabled?: boolean;
   orgRole?: string | null;
   orgPlan?: string | null;
@@ -102,10 +101,6 @@ export function NeoNavigation({
               <span>{label}</span>
               {(path === '/todo' || path === '/todo-center') && todoCount > 0 && (
                 <small>{todoCount > 99 ? '99+' : todoCount}</small>
-              )}
-              {/* 订单中心：采购申请等待办（点了才产生，不是常驻噪音） */}
-              {path === '/orders' && orderTodoCount > 0 && (
-                <small>{orderTodoCount > 99 ? '99+' : orderTodoCount}</small>
               )}
             </NavLink>
           ))}

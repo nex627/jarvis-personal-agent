@@ -111,14 +111,8 @@ export const orgApi = {
     }>('/api/org/edge/switches'),
   updateEdgeSwitches: (patch: { maskingEnabled?: boolean; pureLocalChat?: boolean }) =>
     api.put<{ ok: boolean }>('/api/org/edge/switches', patch),
-  shareCustomer: (customerId: string) =>
-    api.post<{ ok: boolean; shared: boolean }>(
-      `/api/org/crm-sharing/${customerId}`,
-    ),
-  unshareCustomer: (customerId: string) =>
-    api.delete<{ ok: boolean; shared: boolean }>(
-      `/api/org/crm-sharing/${customerId}`,
-    ),
+  // 2026-11-25（docs/168）：shareCustomer / unshareCustomer 已删除 ——
+  // 对应后端端点下线（本地客户表已删），且从未有页面调用。
 };
 
 // ─── 管理后台（manage_billing 域） ─────────────────────────────────────────

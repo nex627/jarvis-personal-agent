@@ -18,7 +18,11 @@ src/
 # 前端源码要进构建上下文 —— 底座镜像用多阶段构建在容器内编译 web（见 docker/Dockerfile）。
 # 只排除它的依赖与产物，避免把几百 MB 的 node_modules 塞进上下文。
 web/node_modules/
-web/dist/
+# 前端产物一律不进构建上下文：底座镜像在容器内 `pnpm build` 重新产出。
+# 用通配是为了把历史目录（dist-fresh35 / dist.old-2 / dist-bt-* 等）一起挡掉，
+# 否则构建上下文会有几个 GB，docker build 光传上下文就要十几分钟。
+web/dist*/
+web/*.build.log
 web/.shots/
 web/test-results/
 web/playwright-report/

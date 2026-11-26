@@ -49,6 +49,11 @@ services:
       ODOO_DB: "odoo"
       ODOO_USER: "admin"
       ODOO_PASSWORD: "admin"
+      # 知识库服务（kb-web，端口 8765，跑在另一个 compose 栈 zx-local-stack 里）。
+      # 容器内 127.0.0.1 是容器自己 —— 不设这条时 src/routes/kb.ts 默认走 127.0.0.1:8765，
+      # 「知识库 → 文件」页签永远是 0 篇（2026-11-26 实测：宿主机有 27 篇，容器里读不到）。
+      # 正式环境（测试服）按实际地址覆盖即可。
+      KB_SERVICE_URL: "http://host.docker.internal:8765"
     volumes:
       # 本地 DEV：直接共享主机 data/，开发与运行同一份库，避免两套库漂移。
       # （注：Windows 主机文件经 WSL2 挂进容器，单用户低并发下 SQLite 稳定；
@@ -105,6 +110,11 @@ services:
       ODOO_DB: "odoo"
       ODOO_USER: "admin"
       ODOO_PASSWORD: "admin"
+      # 知识库服务（kb-web，8765，另一个 compose 栈）。★ 这条必须配在引擎上：
+      # 8787 的 /api/* 是整段反代到引擎的，所以 /api/kb/* 实际由引擎处理，
+      # 底座自己那份 kb 路由收不到请求。不配时引擎默认 127.0.0.1:8765（=容器自己），
+      # 「知识库 → 文件」页签恒为 0 篇（2026-11-26 实测：宿主机 27 篇，接口 502）。
+      KB_SERVICE_URL: "http://host.docker.internal:8765"
       # ★ WS 握手的 Origin 白名单（CSWSH 防御，docs/106 P0-2）。
       # 底座反代把 Host 改写成了引擎内网名，引擎「Origin.host === Host」的同源判断
       # 恒不成立，只能靠这个白名单放行。不配的后果：/ws 直接 403，对话流全断。

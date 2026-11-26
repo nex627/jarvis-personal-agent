@@ -5,7 +5,6 @@
  *     wrap 后存 client_orgs.chat_enc_kv（JSON：{v,kid,iv,tag,ct}）；
  *   - encPayload/seal：AES-256-GCM 静态加密（密文形态与客户端 keystore v1 一致，
  *     但密钥体系独立——云端 ODK vs 本地 DEK）；
- *   - nameBlindIdx：HMAC-SHA256(ODK, normalize(name)) 精确搜索盲索引；
  *   - kid 版本管理：wrap 体带 kid，二期组织自持密钥时按 kid 路由解密。
  *
  * 红线：ODK 明文只存在进程内存；日志永不含密钥材料。
@@ -152,20 +151,9 @@ export function openText(orgId: string, sealed: string): string {
   return openOrgData(orgId, JSON.parse(sealed) as EncPayload).toString('utf8');
 }
 
-/** 搜索名归一（去空白/全半角/大小写；盲索引与查询共用） */
-export function normalizeSearchName(name: string): string {
-  return String(name ?? '')
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, '')
-    .replace(/[\uff01-\uff5e]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
-}
-
-/** 客户名精确搜索盲索引：HMAC-SHA256(ODK, normalize(name)) hex */
-export function nameBlindIdx(orgId: string, name: string): string {
-  const { odk } = getOrgOdk(orgId);
-  return crypto.createHmac('sha256', odk).update(normalizeSearchName(name)).digest('hex');
-}
+// 🔴 2026-11-25（docs/169）：`normalizeSearchName` / `nameBlindIdx` 已删除。
+//   它们是「本地 crm_customers 的客户名盲索引搜索」配套函数，客户表删除后
+//   全仓无调用方（组织共享端点也已在 docs/168 下线）。
 
 /** 进程缓存失效（测试/密钥轮换后台任务用） */
 export function invalidateOrgCryptoCache(orgId?: string): void {

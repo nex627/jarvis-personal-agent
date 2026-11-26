@@ -65,7 +65,6 @@ import {
   TRADE_ORDERS,
   TRADE_QUOTATIONS,
   TRADE_SAMPLES,
-  type InquiryStatus,
   type MilestoneState,
   type QuotationStatus,
   type SampleStatus,
@@ -83,20 +82,22 @@ import {
   updateMilestoneStatus,
   type MilestoneWriteStatus,
   type ReceivableRow,
-  // 【2026-11-06】作废 / 采购申请 / 站内待办
+  // 【2026-11-06】作废 / 采购申请
   voidTradeDoc,
   unvoidTradeDoc,
   loadPurchaseRequests,
   loadVendors,
   createRfqForPurchaseRequest,
-  loadBusinessTodos,
-  markBusinessTodo,
-  loadBusinessTodoUnread,
-  type BusinessTodoRow,
   type PurchaseRequestRow,
   type VendorRow,
   type VoidDocKind,
 } from '../services/trade-order-demo';
+// 待办统一走待办中心（docs/201 §5）：这里只是按 source_module=purchase 筛出采购那一份。
+import {
+  loadBizTodos,
+  setBizTodoStatus,
+  type BizTodoRow,
+} from '../services/business-api';
 import { useAuthStore } from '../stores/auth';
 import { exitDemoMode, useDataSource } from '../hooks/useDataSource';
 import { PageShell } from '../components/layout/PageShell';
@@ -348,6 +349,21 @@ const KIND_DOT: Record<string, string> = {
 const VOID_STATUS_TEXT = ['已作废', '已取消'];
 
 /**
+ * 询盘「进行中」聚合口径（docs/170 · A1）。
+ *
+ * 后端看板的「进行中询盘」= 状态 ∈ {新建, 已分配, 跟进中} 且未作废。
+ * Odoo 侧没有这个枚举，所以前端也必须按同一集合聚合 —— 否则看板卡片说 2 条、
+ * 点进来列表却是别的数，又回到「两个口径」。
+ */
+const INQUIRY_IN_PROGRESS = ['新建', '已分配', '跟进中'];
+
+function inquiryHitStatus(status: string, filter: string): boolean {
+  if (filter === '全部') return true;
+  if (filter === '进行中') return INQUIRY_IN_PROGRESS.includes(status);
+  return status === filter;
+}
+
+/**
  * 作废单筛选（2026-11-07 业务要求：默认过滤，需单独筛选才出现）。
  *
  * - 默认 `hide`：列表不当作废单，避免满屏灰行淹没在跟单据
@@ -430,6 +446,24 @@ export function OrderCenterPage() {
   // 作废单口径（三个页签共用）：默认隐藏，需显式筛选才出现
   const [voidScope, setVoidScope] = useState<'hide' | 'all' | 'only'>('hide');
 
+  /**
+   * 看板下钻带 `?status=`（docs/170 · A1）。
+   *
+   * 原来这个参数**被静默忽略**：看板「进行中询盘」卡带
+   * `/orders/inquiries?status=进行中` 跳过来，列表却恒按「全部」渲染 ——
+   * 于是卡片数字和列表永远对不上。这里把它接成初值；「进行中」是聚合口径
+   * （新建+已分配+跟进中），不是 Odoo 状态。
+   */
+  useEffect(() => {
+    // 询盘列表既可能是 /orders/inquiries（独立 URL），也可能是 /orders?view=inquiries
+    if (!pathname.startsWith('/orders/inquiries') && requestedTab !== 'inquiries') return;
+    const s = searchParams.get('status');
+    if (!s) return;
+    if (s === '全部' || s === '进行中' || (INQUIRY_STATUSES as string[]).includes(s)) {
+      setInqStatus(s);
+    }
+  }, [pathname, requestedTab, searchParams]);
+
   // ── 【2026-11-06】作废 / 采购申请 / 站内待办 ────────────────────────────
   // 业务口径：单据**只作废不删**（Odoo action_cancel，单号保留可追溯）；
   // 订单确认后自动生成采购申请，通知先进站内待办（飞书群机器人后置）。
@@ -448,7 +482,8 @@ export function OrderCenterPage() {
   const [vendorId, setVendorId] = useState('');
   const [vendorLoading, setVendorLoading] = useState(false);
   const [rfqBusy, setRfqBusy] = useState(false);
-  const [todos, setTodos] = useState<BusinessTodoRow[]>([]);
+  const [todos, setTodos] = useState<BizTodoRow[]>([]);
+  /** 采购待办的 open 条数（biz_todos 暂无 read_at 列，未读=未完成，避免造一个假口径） */
   const [todoUnread, setTodoUnread] = useState(0);
   const [todoOpen, setTodoOpen] = useState(false);
 
@@ -684,17 +719,18 @@ export function OrderCenterPage() {
     }
   }, []);
 
-  // ── 站内待办（通知的事实） ────────────────────────────────────────────
+  // ── 采购相关待办（源自待办中心，按 source_module 筛选） ────────────────
+  //
+  // 2026-11-26（docs/201 §5）：这里原来读的是 business_todos（系统派发专用表），
+  // 导致「订单中心有红点、待办中心一条都没有」。现在两边读同一张 biz_todos，
+  // 这个抽屉只是它在订单中心的筛选视图，不再是第二个通道。
   const refreshTodos = useCallback(async () => {
     try {
-      const [list, unread] = await Promise.all([
-        loadBusinessTodos('open'),
-        loadBusinessTodoUnread(),
-      ]);
+      const list = await loadBizTodos({ status: 'open', source_module: 'purchase' });
       setTodos(list);
-      setTodoUnread(unread);
+      setTodoUnread(list.length);
     } catch {
-      // 待办拉取失败不阻塞订单中心主体，红点自然不显示
+      // 待办拉取失败不阻塞订单中心主体，横幅自然不显示
     }
   }, []);
 
@@ -851,8 +887,7 @@ export function OrderCenterPage() {
     const keyword = inqQuery.trim().toLowerCase();
     return boardInquiries.filter(
       (item) =>
-        (inqStatus === '全部' ||
-          item.status === (inqStatus as InquiryStatus)) &&
+        inquiryHitStatus(item.status, inqStatus) &&
         hitVoidScope(voidScope, item.status, inqStatus) &&
         (!keyword ||
           [item.code, item.customer, item.country, item.product, item.owner]
@@ -888,8 +923,12 @@ export function OrderCenterPage() {
   const inquiryCounts = useMemo(() => {
     const base = boardInquiries.filter((item) => hitVoidScope(voidScope, item.status, '全部'));
     const counts: Record<string, number> = { 全部: base.length };
+    counts['进行中'] = 0;
     for (const status of INQUIRY_STATUSES) counts[status] = 0;
-    for (const item of base) counts[item.status] = (counts[item.status] ?? 0) + 1;
+    for (const item of base) {
+      counts[item.status] = (counts[item.status] ?? 0) + 1;
+      if (INQUIRY_IN_PROGRESS.includes(item.status)) counts['进行中'] += 1;
+    }
     return counts;
   }, [boardInquiries, voidScope]);
 
@@ -1122,7 +1161,7 @@ export function OrderCenterPage() {
             <span className="grid size-4 place-items-center rounded-full bg-rose-500 text-[9px] font-bold text-white">
               {todoUnread > 9 ? '9+' : todoUnread}
             </span>
-            <span className="font-semibold">你有 {todoUnread} 项待办</span>
+            <span className="font-semibold">你有 {todoUnread} 项采购待办</span>
             <span className="text-amber-700/80">
               {todos[0]?.title ?? '点击查看'}
             </span>
@@ -1727,7 +1766,7 @@ export function OrderCenterPage() {
                   <StatusChips
                     value={inqStatus}
                     onChange={setInqStatus}
-                    options={['全部', ...INQUIRY_STATUSES]}
+                    options={['全部', '进行中', ...INQUIRY_STATUSES]}
                     counts={inquiryCounts}
                   />
                   <VoidScopeSelect value={voidScope} onChange={setVoidScope} />
@@ -3291,7 +3330,7 @@ export function OrderCenterPage() {
                     <div className="min-w-0 flex-1">
                       <b className="block truncate">{t.title}</b>
                       <p className="mt-1 text-[11px] leading-5 text-[#8f8373]">
-                        {t.body || '—'}
+                        {t.detail || '—'}
                       </p>
                       <span className="mt-1 block text-[10px] text-[#a89b8a]">
                         {t.created_at.slice(0, 16).replace('T', ' ')}
@@ -3299,7 +3338,7 @@ export function OrderCenterPage() {
                       </span>
                     </div>
                     <div className="flex flex-col items-end gap-1">
-                      {t.ref_type === 'trade_purchase_request' ? (
+                      {t.source_module === 'purchase' && t.ref_id ? (
                         <button
                           type="button"
                           className="text-[10px] font-medium text-[#966733] hover:underline"
@@ -3315,7 +3354,7 @@ export function OrderCenterPage() {
                         type="button"
                         className="text-[10px] text-[#675f54] hover:underline"
                         onClick={async () => {
-                          await markBusinessTodo(t.id, 'done').catch(() => null);
+                          await setBizTodoStatus(t.id, 'done').catch(() => null);
                           await refreshTodos();
                         }}
                       >

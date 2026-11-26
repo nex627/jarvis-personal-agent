@@ -336,16 +336,10 @@ export function resolveDestCountry(order: OrderRowLike): string | null {
   if (direct) return direct;
   const region = String(order.region ?? '').trim();
   if (region) return region;
-  const customerId = String(order.customer_id ?? '').trim();
-  if (!customerId) return null;
-  try {
-    const row = getDb()
-      .prepare('SELECT region FROM crm_customers WHERE id = ?')
-      .get(customerId) as { region: string | null } | undefined;
-    return row?.region ? String(row.region) : null;
-  } catch {
-    return null;
-  }
+  // 🔴 2026-11-25（docs/168）：原来在客户表为空时回落读本地 `crm_customers.region`。
+  //   该表已删除，客户归属地只在 Odoo —— 本函数是同步工具函数（单证渲染路径），
+  //   不在这里发起网络请求，取不到就返回 null，由调用方按「未指定目的国」处理。
+  return null;
 }
 
 /** 单证的有效状态：优先 review_status，其次旧 status（兼容未迁移老数据） */

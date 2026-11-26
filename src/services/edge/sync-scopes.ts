@@ -10,14 +10,13 @@
  *       （调用方传 localOnly 标记，本服务在 insert 前拦截）；
  *     - 常规模式 → content 加密进 enc_content（ODK seal），content 置空串；
  *       读路径按 enc_content 优先解密回填。
- *   共享池挂钩（crm_customers 写路径）：敏感字段 → enc_fields JSON +
- *     name_blind_idx；读路径 row mapper 解密。
+ *   共享池挂钩：已下线（本地客户表删除，客户主数据只在 Odoo，见 docs/169）。
  *
  *   红线：解密只发生在响应组装边界（row mapper），DB 落盘与日志零明文。
  */
 
 import { getDb } from '../../db.js';
-import { sealText, openText, nameBlindIdx } from './org-crypto.js';
+import { sealText, openText } from './org-crypto.js';
 
 // ── 组织开关读取（多处复用） ─────────────────────────────────────────────────
 
@@ -98,67 +97,14 @@ export function afterMessageStored(userId: string, msgRowId: string): void {
   encryptMessageRow(orgId, msgRowId);
 }
 
-// ── 共享池加密（crm_customers.enc_fields + name_blind_idx） ─────────────────
-
-/** 共享行敏感字段清单（写路径打包/读路径解包顺序一致） */
-const CRM_SENSITIVE_FIELDS = ['name', 'contact_name', 'contact_phone', 'key_requirements', 'follow_up_records'] as const;
-
-export interface CrmEncFields {
-  [field: string]: string; // field → sealed JSON
-}
-
-/** 打包共享行敏感字段 → enc_fields + 盲索引（写入前调用；返回待 UPDATE 的值） */
-export function sealCrmSensitive(orgId: string, customer: Record<string, unknown>): {
-  encFields: string | null;
-  nameBlindIdxValue: string | null;
-} {
-  const plain: Record<string, string> = {};
-  let hasAny = false;
-  for (const field of CRM_SENSITIVE_FIELDS) {
-    const value = customer[field];
-    if (typeof value === 'string' && value) {
-      plain[field] = value;
-      hasAny = true;
-    }
-  }
-  if (!hasAny) return { encFields: null, nameBlindIdxValue: null };
-  const enc: CrmEncFields = {};
-  for (const [field, value] of Object.entries(plain)) {
-    enc[field] = sealText(orgId, value);
-  }
-  const nameValue = typeof customer.name === 'string' ? customer.name : '';
-  return {
-    encFields: JSON.stringify(enc),
-    nameBlindIdxValue: nameValue ? nameBlindIdx(orgId, nameValue) : null,
-  };
-}
-
-/** 解包共享行（读路径 row mapper：enc_fields 覆盖回明文字段） */
-export function openCrmSensitive(orgId: string, row: Record<string, unknown>): Record<string, unknown> {
-  const raw = row.enc_fields;
-  if (typeof raw !== 'string' || !raw) return row;
-  try {
-    const enc = JSON.parse(raw) as CrmEncFields;
-    const out = { ...row };
-    for (const [field, sealed] of Object.entries(enc)) {
-      try {
-        out[field] = openText(orgId, sealed);
-      } catch {
-        // 单字段解密失败：置「已加密」占位（不阻断整行；tombstone/轮换期边界）
-        out[field] = '［已加密］';
-      }
-    }
-    delete out.enc_fields;
-    return out;
-  } catch {
-    return row;
-  }
-}
-
-/** 共享池客户名精确搜索 → 盲索引 WHERE 值（business-crm 查询路径用） */
-export function blindIdxForSearch(orgId: string, name: string): string {
-  return nameBlindIdx(orgId, name);
-}
+// ── 共享池加密：已下线 ───────────────────────────────────────────────────
+//
+// 🔴 2026-11-25（docs/169）：原来这里有一整套 "crm_customers 共享行敏感字段
+//   seal/open + 盲索引"（`CRM_SENSITIVE_FIELDS` / `sealCrmSensitive` /
+//   `openCrmSensitive` / `blindIdxForSearch`）。本地 `crm_customers` 已删除、
+//   组织共享端点已在 docs/168 下线，四个函数全仓无调用方，整段删除 ——
+//   客户敏感字段现在只存在 Odoo（访问控制由 Odoo 权限模型承担）。
+//   注意：`org-crypto.ts` 的 `sealText` / `openText` 仍被消息加密使用，未动。
 
 // ── D2：组织迁移状态（下迁只读防双写） ─────────────────────────────────────
 

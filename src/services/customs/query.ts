@@ -310,23 +310,22 @@ export interface CrmCustomsMatch {
  * 说明：国贸通数据不含邮箱/地址，因此 `domain` 在纯国贸通数据下为空，
  * 域名路径要等「精准决策人」技能回填。CRM 侧的域名从联系人邮箱与备注里抽。
  */
-export function matchCrmCustomer(crmCustomerId: string): CrmCustomsMatch {
+export async function matchCrmCustomer(
+  crmCustomerId: string,
+): Promise<CrmCustomsMatch> {
   const db = getDb();
-  const customer = db
-    .prepare(
-      `SELECT id, name, region, business_profile, key_requirements
-         FROM crm_customers WHERE id = ? AND deleted_at IS NULL`,
-    )
-    .get(crmCustomerId) as
-    | {
-        id: string;
-        name: string;
-        region: string | null;
-        business_profile: string | null;
-        key_requirements: string | null;
-      }
-    | undefined;
-  if (!customer) return { matched: false, reason: 'customer_not_found' };
+  // 🔴 2026-11-25（docs/169）：客户主数据改从 Odoo 取（本地 crm_customers 已删除）。
+  //   取不到就是 customer_not_found —— 不是"读了张空表所以没匹配上"。
+  const { getCustomer } = await import('../crm-odoo.js');
+  const cust = await getCustomer(crmCustomerId).catch(() => null);
+  if (!cust) return { matched: false, reason: 'customer_not_found' };
+  const customer = {
+    id: cust.id,
+    name: cust.name,
+    region: cust.region || null,
+    business_profile: cust.business_profile || null,
+    key_requirements: cust.key_requirements || null,
+  };
 
   const norm = normalizeCompanyName(customer.name);
   if (!norm) return { matched: false, reason: 'empty_company_name' };
@@ -346,15 +345,15 @@ export function matchCrmCustomer(crmCustomerId: string): CrmCustomsMatch {
     return buildMatch(rowToBuyer(exact), 'name_exact');
   }
 
-  // 2) 域名匹配（画像 domain 与 CRM 联系邮箱/备注里的域名一致）
-  const contacts = db
-    .prepare('SELECT email, notes FROM crm_contacts WHERE customer_id = ? AND deleted_at IS NULL')
-    .all(crmCustomerId) as Array<{ email: string | null; notes: string | null }>;
+  // 2) 域名匹配（画像 domain 与 CRM 客户备注里的域名一致）
+  //
+  // 🔴 2026-11-25：原来还会查 `crm_contacts.email/notes` 抽域名，该表已删（docs/163）。
+  //    现在只剩客户自身的 business_profile / key_requirements —— 文本里出现过的域名
+  //    本来就是唯一能用的信号（国贸通画像不带邮箱）。
+  // 注（docs/171 A5）：入口已随 docs/169 改走 Odoo，入参是 `odo:<lead_id>`。
+  //    实测 `odo:78` → `no_hit`（走通了 Odoo，海关库里没有这家买家）；
+  //    旧 uuid → `customer_not_found`。两者语义不同，不能合并成一个 404。
   const domains = new Set<string>();
-  for (const contact of contacts) {
-    const domain = extractDomain(contact.email) || extractDomain(contact.notes);
-    if (domain) domains.add(domain);
-  }
   for (const text of [customer.business_profile, customer.key_requirements]) {
     const domain = extractDomain(text);
     if (domain) domains.add(domain);

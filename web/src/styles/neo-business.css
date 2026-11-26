@@ -99,9 +99,13 @@
    但 classic 版靠 `px-4 md:pl-[60px]` 对齐头像占位，不能删——所以用本属性在 neo 下清零，
    classic 不命中该规则、行为不变。2026-11-11 实测：清零前该行左侧达 44+60+16=120px。 */
 [data-ui-style="neo"] [data-chat-inline] { padding-inline: 0; }
-[data-ui-style="neo"] [data-chat-agent-row] { display: grid; grid-template-columns: 28px minmax(0,1fr); gap: 10px; align-items: center; }
-[data-ui-style="neo"] [data-chat-agent-row] > :first-child { position: static; width: 28px; grid-column: 1; grid-row: 1; }
-[data-ui-style="neo"] [data-chat-agent-row] > :first-child > * { position: static; width: 28px; height: 28px; }
+/* 消息头像列。2026-11-26：28px → 40px（用户反馈「智能体头像太小」）。
+   🔴 这段是头像尺寸的**唯一真相源**：neo 皮肤用 grid 第一列 + 子元素固定宽高，
+   组件里的 EmojiAvatar size 在这里会被压回列宽 —— 只改组件不改这里等于没改。
+   头像与名字行同列顶部对齐，内容列吃剩余宽度（minmax(0,1fr) 防长单词撑破）。 */
+[data-ui-style="neo"] [data-chat-agent-row] { display: grid; grid-template-columns: 40px minmax(0,1fr); gap: 12px; align-items: center; }
+[data-ui-style="neo"] [data-chat-agent-row] > :first-child { position: static; width: 40px; grid-column: 1; grid-row: 1; }
+[data-ui-style="neo"] [data-chat-agent-row] > :first-child > * { position: static; width: 40px; height: 40px; }
 [data-ui-style="neo"] [data-chat-agent-row] > div:nth-child(2) { display: contents; }
 [data-ui-style="neo"] [data-chat-agent-row] > div:nth-child(2) > * { grid-column: 1 / -1; min-width: 0; }
 [data-ui-style="neo"] [data-chat-agent-row] > div:nth-child(2) > :first-child:not([data-chat-ai-card]) { grid-column: 2; grid-row: 1; margin-bottom: 0; }

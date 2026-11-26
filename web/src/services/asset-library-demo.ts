@@ -18,7 +18,11 @@ export type TemplateCategory =
   | '报价模板'
   | '合同模板'
   | '单证模板'
-  | '自动化模板';
+  | '自动化模板'
+  // docs/178 A/E 组骨架分类：仅建结构与空占位，正文待业务补（不编造内容）
+  | '市场调研'
+  | '营销素材'
+  | '人事制度';
 
 export interface BusinessTemplate {
   id: string;
@@ -146,6 +150,50 @@ export const BUSINESS_TEMPLATES: BusinessTemplate[] = [
     preview:
       '每天 08:00 汇总昨日询盘、报价、订单与回款，生成日报草稿并发送到工作台；已在自动化中心以 AM-009（经营日报）启用。',
     tags: ['自动化', '日报', '已启用 AM-009'],
+  },
+  // ---- docs/178 A/E 组：骨架模板（只有字段结构与空占位，正文待业务补） ----
+  // 红线：不编造正文/示例数据；owner 用编制内真实岗位名；usedCount 归零。
+  {
+    id: 'tpl-09',
+    code: 'TPL-MKT-001',
+    name: '市场调研报告模板（骨架）',
+    category: '市场调研',
+    version: 'v0.1',
+    owner: '市场情报',
+    updatedAt: '2026-11-25',
+    usedCount: 0,
+    visibility: '全员',
+    preview:
+      '（骨架，内容待补）章节：① 区域市场概况 ② 竞品价格带 ③ 关税/反倾销 ④ 下游景气 ⑤ 机会排序。每章正文待业务填充；引用需带出处。',
+    tags: ['骨架', '待补', '市场调研'],
+  },
+  {
+    id: 'tpl-10',
+    code: 'TPL-MKT-002',
+    name: '营销素材生成模板（骨架）',
+    category: '营销素材',
+    version: 'v0.1',
+    owner: '宣传',
+    updatedAt: '2026-11-25',
+    usedCount: 0,
+    visibility: '全员',
+    preview:
+      '（骨架，内容待补）字段：目标平台 / 受众 / 核心卖点 / 素材类型 / 尺寸规格 / 合规声明。图片视频生成通道本地未接，暂不绑定。',
+    tags: ['骨架', '待补', '营销素材'],
+  },
+  {
+    id: 'tpl-11',
+    code: 'TPL-HR-001',
+    name: 'HR 制度问答模板（骨架）',
+    category: '人事制度',
+    version: 'v0.1',
+    owner: '教练',
+    updatedAt: '2026-11-25',
+    usedCount: 0,
+    visibility: '全员',
+    preview:
+      '（骨架，内容待补）字段：制度名称 / 适用范围 / 条款原文 / 常见问题 / 出处。HR 制度问答内容待补，当前知识库仅 2 条。',
+    tags: ['骨架', '待补', '人事制度'],
   },
 ];
 
@@ -363,7 +411,7 @@ export const WORK_PRODUCTS: WorkProduct[] = [
     id: 'wp-05',
     title: '新客户开发流程评审会纪要',
     kind: '会议纪要',
-    creator: '运营中枢',
+    creator: '小秘书',
     creatorType: '数字员工',
     createdAt: '2026-09-12',
     relatedObjects: [{ type: '任务', name: '公海回收规则评审' }],

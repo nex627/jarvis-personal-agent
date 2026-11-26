@@ -69,6 +69,8 @@ export const MAX_TASK_SCRIPT_COMMAND_LENGTH = 4096;
 
 export const TaskPatchSchema = z.object({
   chat_jid: z.string().min(1).optional(),
+  // docs/201 §14：任务时区（IANA）。空串/null = 沿用全局 TIMEZONE。
+  timezone: z.string().max(64).nullable().optional(),
   // Same bound as TaskCreateSchema; an update must not be a way around it.
   prompt: z.string().max(MAX_TASK_PROMPT_LENGTH).optional(),
   schedule_type: z.enum(['cron', 'interval', 'once']).optional(),
@@ -141,6 +143,8 @@ export const TaskCreateSchema = z
     prompt: z.string().max(MAX_TASK_PROMPT_LENGTH).optional().default(''),
     schedule_type: z.enum(['cron', 'interval', 'once']),
     schedule_value: z.string().min(1),
+    // docs/201 §14：cron 按任务自己的时区解释；缺省按 Asia/Shanghai 入库。
+    timezone: z.string().max(64).optional(),
     context_mode: z.enum(['group', 'isolated']).optional(),
     // 【T04】运行位置：cloud=云端执行（默认）；device=在本机执行（延迟队列）
     run_location: z.enum(['cloud', 'device']).optional(),
@@ -178,6 +182,17 @@ export const TaskCreateSchema = z
         path: ['script_command'],
         message: '脚本模式下 script_command 为必填项',
       });
+    }
+    if (data.timezone) {
+      try {
+        new Intl.DateTimeFormat('en-US', { timeZone: data.timezone });
+      } catch {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['timezone'],
+          message: `Invalid IANA timezone: ${data.timezone}`,
+        });
+      }
     }
     if (data.schedule_type === 'cron') {
       if (!CRON_REGEX.test(data.schedule_value.trim())) {

@@ -8,7 +8,7 @@
 
 import { odooCallKw } from './odoo-client.js';
 import { logger } from '../logger.js';
-import { parseSpecText } from '../routes/erp.js';
+import { parseSpecText } from './business/spec-text.js';
 import {
   BusinessError,
   m2oId,

@@ -5,12 +5,10 @@
 import { getDb } from '../../db.js';
 import { logger } from '../../logger.js';
 import {
-  computeExpectedRecycleAt,
   decryptSecret,
   nowIso,
   randomUUID,
   writeAudit,
-  writeTimeline,
 } from './shared.js';
 import { renderMailTemplate } from './rules.js';
 import { sendOneMail } from './mail-send.js';
@@ -97,25 +95,6 @@ async function autoClaimAfterSend(campaign: CampaignRow, customerId: string): Pr
       await updateCustomer(customerId, { lifecycle_stage: nextStage });
     }
 
-    // ③ 回收时钟：引擎侧公海策略（Odoo 无此概念，仍由 SQLite 侧计算）
-    try {
-      computeExpectedRecycleAt(targetUserId);
-    } catch {
-      /* 策略未配置时忽略 */
-    }
-
-    writeTimeline({
-      customerId,
-      ownerUserId: targetUserId,
-      eventType: 'ownership',
-      summary: nextStage
-        ? `开发信发送成功，自动转入私海；阶段 → ${nextStage}`
-        : '开发信发送成功，自动转入私海',
-      refModule: 'mail',
-      refId: campaign.id,
-      operatorKind: 'automation',
-      createdBy: targetUserId,
-    });
     writeAudit({
       ownerUserId: targetUserId,
       actorId: targetUserId,

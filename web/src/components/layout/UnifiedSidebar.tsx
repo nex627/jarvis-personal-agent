@@ -35,7 +35,6 @@ import {
 import { useDeleteWorkspace } from '../../hooks/useDeleteWorkspace';
 import { withBasePath } from '../../utils/url';
 import { useUiStyle } from '../../hooks/useUiStyle';
-import { useBusinessTodoBadge } from '../../hooks/useBusinessTodoBadge';
 import { NeoNavigation } from './NeoNavigation';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 import { useOrgStore } from '../../stores/org';
@@ -77,9 +76,6 @@ export function UnifiedSidebar() {
   useEffect(() => {
     loadOpenTodoCount();
   }, [loadOpenTodoCount, location.pathname]);
-
-  // 订单中心的采购待办红点（business_todos，与上面「待办中心」任务口径分开）
-  const orderTodoCount = useBusinessTodoBadge(Boolean(user));
 
   // 积分开关：进站拉一次（导航条目 requiresCredits 过滤依据）
   const creditsStatusLoaded = useCreditsStore((s) => s.statusLoaded);
@@ -381,7 +377,7 @@ export function UnifiedSidebar() {
 
           {/* 分组导航菜单 — 顶部一级平铺 + 父菜单点击后子菜单在栏内缩进展开 */}
           <div className="flex-1 overflow-y-auto px-2.5 py-2">
-            {uiStyle === 'neo' ? <NeoNavigation billingEnabled={billingEnabled} isAdmin={isAdmin} todoCount={openTodoCount} orderTodoCount={orderTodoCount} creditsEnabled={creditsEnabled} orgRole={orgRole} orgPlan={orgPlan} /> : <>
+            {uiStyle === 'neo' ? <NeoNavigation billingEnabled={billingEnabled} isAdmin={isAdmin} todoCount={openTodoCount} creditsEnabled={creditsEnabled} orgRole={orgRole} orgPlan={orgPlan} /> : <>
             {/* 一级平铺菜单 · 按分区渲染（2026-11-14 重新分类）
                 分区顺序由 nav-items.ts 的 section 字段决定；section 为空的是置顶直达区。 */}
             <div className="mb-2 space-y-0.5">
@@ -412,20 +408,14 @@ export function UnifiedSidebar() {
                         )}
                         <ItemIcon className="w-4 h-4 shrink-0" strokeWidth={1.75} />
                         <span className="truncate">{item.label}</span>
+                        {/* 徽标挂在导航项上按 path 判断：待办入口 2026-11-26 起直指
+                            /todo-center（用别名 /todo 时 NavLink 段匹配不上，选中态不亮）。 */}
                         {item.path === '/todo-center' && openTodoCount > 0 && (
                           <span
                             className="ml-auto min-w-[16px] shrink-0 rounded-full bg-red-600 px-1 text-center text-[10px] font-bold leading-[15px] text-white tabular-nums"
                             title={`${openTodoCount} 项待办待处理`}
                           >
                             {openTodoCount > 99 ? '99+' : openTodoCount}
-                          </span>
-                        )}
-                        {item.path === '/orders' && orderTodoCount > 0 && (
-                          <span
-                            className="ml-auto min-w-[16px] shrink-0 rounded-full bg-red-600 px-1 text-center text-[10px] font-bold leading-[15px] text-white tabular-nums"
-                            title={`${orderTodoCount} 项采购待办待处理`}
-                          >
-                            {orderTodoCount > 99 ? '99+' : orderTodoCount}
                           </span>
                         )}
                       </NavLink>

@@ -245,8 +245,16 @@ const ConsoleGuard = lazy(() =>
     default: m.ConsoleGuard,
   })),
 );
+// 2026-11-26 docs/201 §18：知识库已模块化到 modules/knowledge（模块对外只暴露 index）。
 const KnowledgePage = lazy(() =>
-  import('./pages/KnowledgePage').then((m) => ({ default: m.KnowledgePage })),
+  import('./modules/knowledge').then((m) => ({ default: m.KnowledgePage })),
+);
+// 2026-11-26 docs/201 §9：方案库从知识库移出 —— 它是「给某个客户的方案」，
+// 有 customer_type / related_customer_id，跟着客户走，不是人写的知识条目。
+const ProposalLibraryPage = lazy(() =>
+  import('./pages/ProposalLibraryPage').then((m) => ({
+    default: m.ProposalLibraryPage,
+  })),
 );
 const CrmPage = lazy(() =>
   import('./pages/CrmPage').then((m) => ({ default: m.CrmPage })),
@@ -298,8 +306,9 @@ const ReceivableDetailPage = lazy(() =>
 const DevicesPage = lazy(() =>
   import('./pages/DevicesPage').then((m) => ({ default: m.DevicesPage })),
 );
-// 【T18-C1】看板 C 方案：新 CockpitDashboard（旧 DashboardPage 已删，git 历史可恢复）
-const DashboardPage = lazy(() => import('./pages/dashboard/CockpitDashboard'));
+// 【D5 翻案 2026-11-24】看板改回原型固定版式 BusinessDashboardPage。
+// 旧 CockpitDashboard（可拖拽驾驶舱）源码保留但不挂载，日后要恢复改这里即可。
+const DashboardPage = lazy(() => import('./pages/dashboard/BusinessDashboardPage'));
 const DigitalStaffPage = lazy(() =>
   import('./pages/DigitalStaffPage').then((m) => ({
     default: m.DigitalStaffPage,
@@ -319,19 +328,19 @@ const TodoCenterPage = lazy(() =>
   })),
 );
 const EmailBusinessPage = lazy(() =>
-  import('./pages/EmailBusinessPage').then((m) => ({
+  import('./modules/mail').then((m) => ({
     default: m.EmailBusinessPage,
   })),
 );
 const SocialBusinessPage = lazy(() =>
-  import('./pages/SocialBusinessPage').then((m) => ({
+  import('./modules/social').then((m) => ({
     default: m.default,
   })),
 );
 // 【docs/145 §2.1】原型 socialPostDetailPage：单条内容的整页详情。
 // 与 /social/posts/new 并存（静态段优先匹配），不会把 "new" 当内容 id。
 const SocialPostDetailPage = lazy(() =>
-  import('./pages/SocialPostDetailPage').then((m) => ({
+  import('./modules/social').then((m) => ({
     default: m.SocialPostDetailPage,
   })),
 );
@@ -352,7 +361,7 @@ const GrowthPage = lazy(() =>
   })),
 );
 const WebsitePage = lazy(() =>
-  import('./pages/WebsitePage').then((m) => ({
+  import('./modules/website').then((m) => ({
     default: m.default,
   })),
 );
@@ -587,11 +596,9 @@ const appRoutes = createRoutesFromElements(
           </Suspense>
         }
       />
-      {/* 定时任务管理已并入自动化中心；旧链接重定向到对应页签 */}
-      <Route
-        path="/tasks"
-        element={<Navigate to="/automation?tab=tasks" replace />}
-      />
+      {/* 定时任务管理已并入自动化中心（docs/201 §11，页签已取消）；
+          旧链接落到「自动化」，行操作与回收站都在那里 */}
+      <Route path="/tasks" element={<Navigate to="/automation" replace />} />
       <Route
         path="/monitor"
         element={
@@ -783,6 +790,17 @@ const appRoutes = createRoutesFromElements(
       {/* 【docs/137 第二轮】原型 CRM 四个标签 = 四个独立 URL 页面，均可独立打开/刷新/收藏。
           四个 path 都渲染同一个 CrmPage，由它按 location.pathname 决定渲染哪个视图，
           复用现有真实数据与能力，不造新页面。 */}
+      {/* 2026-11-26 docs/201 §9：方案库从知识库移出，挂到「客户与商机」——
+          它是「给某个客户的方案」（有 customer_type / related_customer_id），
+          不是人写的知识条目。渲染独立页面，不经过 CrmPage（CrmPage 只认那四个视图）。 */}
+      <Route
+        path="/crm/proposals"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <ProposalLibraryPage />
+          </Suspense>
+        }
+      />
       <Route
         path="/crm/customers"
         element={
@@ -867,7 +885,7 @@ const appRoutes = createRoutesFromElements(
           </Suspense>
         }
       />
-      {/* 【docs/140】增长总览：营销增长板块第 1 个标签，聚合邮件/社媒/官网三块数据。
+      {/* 【docs/140】增长总览：聚合邮件/社媒/官网三块数据。11-26 起归入智能应用组（docs/193）。
           此前这条路由是 redirect 到 /email-business 的空壳（避免死链），页面落地后改指真页。 */}
       <Route
         path="/growth"
@@ -1131,6 +1149,16 @@ const appRoutes = createRoutesFromElements(
           </Suspense>
         }
       />
+      {/* 2026-11-26 docs/201 §15：两个页签搬到顶栏后必须有独立路径
+          （顶栏 tab 按 pathname 判定，不认 query）。 */}
+      <Route
+        path="/automation/runs"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <AutomationCenterPage />
+          </Suspense>
+        }
+      />
       <Route
         path="/erp"
         element={
@@ -1243,7 +1271,10 @@ const appRoutes = createRoutesFromElements(
     </Route>
       {/* 【T21①③】旧路由重定向：询盘并入订单中心、方案库迁入知识库 */}
       <Route path="/inquiries" element={<Navigate to="/orders?tab=inquiries" replace />} />
-      <Route path="/proposals" element={<Navigate to="/knowledge?tab=proposals" replace />} />
+      {/* 2026-11-26 docs/201 §9：方案库已从知识库移到「客户与商机」。旧链（含知识库内的
+          ?tab=proposals）留重定向，不 404，也不落到知识库的空白页签。 */}
+      <Route path="/proposals" element={<Navigate to="/crm/proposals" replace />} />
+      <Route path="/knowledge/proposals" element={<Navigate to="/crm/proposals" replace />} />
       {/* 【docs/145 §2.0】原型里点得进去、我们这边会掉到兜底（→ /chat）的老 URL 补别名：
           · /orders/receivables 原型是应收台账的旧入口（subnav 里按财务应收高亮）；
           · /email、/email/campaigns 原型是「邮件营销」标签下的子页，我们合成了一页。 */}
@@ -1261,8 +1292,9 @@ const appRoutes = createRoutesFromElements(
         path="/settings/permissions"
         element={<Navigate to="/settings?tab=org-permissions" replace />}
       />
-      {/* 【docs/136 业务经营板块】7 板块入口路由别名。
-          /todo 是待办中心在「业务经营」分区的入口，指向现有页面本体 /todo-center（去重）。
+      {/* 【docs/136 业务经营板块】路由别名（2026-11-26 归属修订见 docs/201 §6）。
+          /todo 原为「业务经营」分区入口；待办已归「智能工作台」，别名保留只为旧链不 404，
+          指向页面本体 /todo-center。
           /growth 已由上方真页接管（docs/140），这里不再 redirect。 */}
       <Route path="/todo" element={<Navigate to="/todo-center" replace />} />
 

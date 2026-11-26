@@ -1,0 +1,1 @@
+export { EmailBusinessPage } from './MailPage';

@@ -237,14 +237,10 @@ const ENDPOINT_CATALOG: Array<{ method: string; path: string; note: string }> = 
   { method: 'POST', path: '/api/business/quotations/{id}/void', note: '作废报价（Odoo 单据一并取消，**不删除**）：body { reason }' },
   { method: 'POST', path: '/api/business/orders/{id}/void', note: '作废订单（Odoo action_cancel，**不删除**）。已开票/已发货会被拒绝；已确认订单需管理员：body { reason }' },
   { method: 'POST', path: '/api/business/orders/{id}/unvoid', note: '撤销作废订单（Odoo 回到草稿）' },
-  // ── 采购申请 + 站内待办（2026-11-06）────────────────────────────────
+  // ── 采购申请（2026-11-06）──────────────────────────────────────────
   { method: 'GET', path: '/api/business/purchase-requests', note: '采购申请列表（订单确认后自动生成），支持 status/order_id' },
   { method: 'POST', path: '/api/business/purchase-requests/{id}/rfq', note: '生成 Odoo 采购单（询价单）：body { vendor_id:"odoo:<供应商id>" }，供应商必填' },
-  // 🔴 路径带 business- 前缀：`/api/business/todos` 是待办中心（人工待办），
-  //    这里是系统派发的 business_todos（订单确认 → 采购申请），两张表不能混。
-  { method: 'GET', path: '/api/business/business-todos', note: '系统派发的站内待办（采购申请等），支持 status=open|done' },
-  { method: 'GET', path: '/api/business/business-todos/unread-count', note: '未读系统待办数（订单中心红点）' },
-  { method: 'POST', path: '/api/business/business-todos/{id}/{action}', note: '待办动作：read / done / reopen' },
+  // 采购申请派发的待办已并入待办中心（docs/201 §5）：用 /api/business/todos?source_module=purchase 读。
   { method: 'GET', path: '/api/business/samples', note: '样品列表（订单中心「样品管理」）' },
   { method: 'POST', path: '/api/business/samples', note: '新建样品：body { customer_id:"odo:<客户id>", name, qty, inquiry_id?, remark }' },
   { method: 'GET', path: '/api/business/cockpit/overview', note: '经营看板总览' },

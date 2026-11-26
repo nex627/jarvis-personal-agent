@@ -187,9 +187,11 @@ function localExt(table: 'trade_inquiries' | 'trade_quotations'): {
   try {
     const rows = getDb()
       .prepare(
-        `SELECT t.*, c.name AS _customer_name
+        // 🔴 2026-11-25（docs/169）：原来 LEFT JOIN 本地 crm_customers 取客户名。
+        //   客户表已删除；调用方（:327）本来就有「本地没有就用 Odoo 的 base.customer_name」
+        //   兜底，所以这里不再取名字，孤儿行名字为空（真值，不编造）。
+        `SELECT t.*
            FROM ${table} t
-           LEFT JOIN crm_customers c ON c.id = t.customer_id AND c.deleted_at IS NULL
           WHERE t.deleted_at IS NULL
           ORDER BY t.created_at DESC`,
       )

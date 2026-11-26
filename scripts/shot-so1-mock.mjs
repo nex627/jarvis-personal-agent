@@ -77,6 +77,25 @@ const DETAIL_BUNDLE = {
       remark: '起运港 Shanghai → 目的港 Hamburg（每周三班）',
     },
   ],
+  // docs/171 B2：「出库」页签读 Odoo 交货单（pickings），船务信息在「船务」页签
+  pickings: [
+    {
+      id: 'odoo:159',
+      name: 'WH/OUT/00094',
+      state: 'assigned',
+      state_label: '已就绪',
+      scheduled_date: '2026-12-18',
+      date_done: '',
+      origin: 'SO-2604-021',
+      picking_type: 'YourCompany: 交货单',
+      qty_demand: 120,
+      qty_done: 0,
+      moves: [
+        { product: '椭圆法兰 DN600', demand: 80, done: 0, unit: 'Units' },
+        { product: '椭圆盲板 DN600', demand: 40, done: 0, unit: 'Units' },
+      ],
+    },
+  ],
   documents: [
     { id: 'doc-1', doc_type: '商业发票', status: '齐全', created_at: '2026-11-10 09:00:00' },
     { id: 'doc-2', doc_type: '装箱单', status: '审核中', created_at: '2026-11-11 09:00:00' },
@@ -147,7 +166,7 @@ for (const k of ['合同金额', '已收款', '未收款', '单证齐套']) {
 check('已收 = 14,580（实收行汇总）', body.includes('14,580'), '按 kind=actual 汇总');
 check('单证 3 份', body.includes('3 份'));
 
-for (const t of ['概览', '订单行', '履约', '单证', '应收', '出库', '时间线']) {
+for (const t of ['概览', '订单行', '履约', '单证', '应收', '出库', '船务', '时间线']) {
   check(`页签「${t}」`, body.includes(t));
 }
 // 砍掉的两个页签不该出现
@@ -190,9 +209,15 @@ check('应收：已收/未收合计', recvBody.includes('14,580') && recvBody.in
 await page.screenshot({ path: path.join(OUT, '06-receivables.png'), fullPage: true });
 
 const shipBody = await clickTab('出库');
-check('出库：船公司/提单号', shipBody.includes('Maersk Line') && shipBody.includes('MAEU-22604150'));
-check('出库：航线解析', shipBody.includes('Shanghai') && shipBody.includes('Hamburg'), 'remark 起运港→目的港');
+check('出库：交货单号', shipBody.includes('WH/OUT/00094'));
+check('出库：状态与数量', shipBody.includes('已就绪') && shipBody.includes('120'));
+check('出库：产品明细', shipBody.includes('椭圆法兰 DN600'));
 await page.screenshot({ path: path.join(OUT, '07-shipment.png'), fullPage: true });
+
+const shippingBody = await clickTab('船务');
+check('船务：船公司/提单号', shippingBody.includes('Maersk Line') && shippingBody.includes('MAEU-22604150'));
+check('船务：航线解析', shippingBody.includes('Shanghai') && shippingBody.includes('Hamburg'), 'remark 起运港→目的港');
+await page.screenshot({ path: path.join(OUT, '07b-shipping.png'), fullPage: true });
 
 const tlBody = await clickTab('时间线');
 check('时间线：3 条事件', tlBody.includes('定金 14580 USD 到账') && tlBody.includes('订单创建'));

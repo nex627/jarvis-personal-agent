@@ -183,7 +183,7 @@ export async function processQueuedPost(post: {
   // 【T16】多平台路由：linkedin 走原适配器；其余查注册表适配器（统一接口）
   const platform = String(account.platform ?? 'linkedin');
   if (platform !== 'linkedin') {
-    const { getSocialAdapter } = await import('./social/index.js');
+    const { getSocialAdapter } = await import('../../apps/social/services/index.js');
     const adapter = getSocialAdapter(platform);
     if (!adapter) {
       markAwaitingManual(post.id, `平台 ${platform} 适配器未实现`);
@@ -311,7 +311,7 @@ export async function runSocialPublishScan(): Promise<{
   scanned: number; published: number; awaiting: number; failed: number
 }> {
   // 幂等建表（social_posts/accounts 可能尚未创建）+ worker 扩列
-  const { ensureSocialSchema } = await import('../../routes/business-social.js');
+  const { ensureSocialSchema } = await import('../../apps/social/schema.js');
   ensureSocialSchema();
   ensureSocialWorkerSchema();
   const result = { scanned: 0, published: 0, awaiting: 0, failed: 0 };

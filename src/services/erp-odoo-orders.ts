@@ -235,6 +235,124 @@ export async function readOrderEngine(id: number): Promise<OrderEngine> {
   return one;
 }
 
+// ── 出库单（stock.picking）─────────────────────────────────────────────────
+// docs/171 B2：订单详情的「出库」页签此前显示的是船期（trade_shipments 的
+//   提单/ETD/ETA），真正的仓库交货单一直没有入口。这里按 sale.order 读它的
+//   stock.picking，页签语义才和名字对得上。
+//
+// 🔴 本库实测（2026-11-25）：
+//   1. `stock.picking` **没有** `carrier_id` / `tracking_ref`（delivery 模块未装）⇒
+//      承运商只能来自船务页签的 trade_shipments.carrier，两处不能混。
+//   2. `stock.move.name` 是计算字段，`read` 会报 `Invalid field 'name'` ⇒
+//      产品名只能取 `product_id` 的显示名。
+
+export interface OrderPickingMove {
+  product: string;
+  demand: number;
+  done: number;
+  unit: string;
+}
+
+export interface OrderPicking {
+  id: string;
+  name: string;
+  state: string;
+  state_label: string;
+  scheduled_date: string;
+  date_done: string;
+  origin: string;
+  picking_type: string;
+  qty_demand: number;
+  qty_done: number;
+  moves: OrderPickingMove[];
+  _source: 'odoo';
+}
+
+/** 与 `erp-odoo-mfg.ts` 的 `PICK_STATE_LABEL` 同一张表（那张未导出，这里保持字面一致）。 */
+const PICK_STATE_LABEL: Record<string, string> = {
+  draft: '草稿',
+  waiting: '等待',
+  confirmed: '待处理',
+  assigned: '已就绪',
+  done: '已完成',
+  cancel: '已取消',
+};
+
+/** Odoo datetime（UTC，`2026-11-05 08:30:00`）→ 日粒度 */
+function dayOf(v: unknown): string {
+  return typeof v === 'string' && v ? v.slice(0, 10) : '';
+}
+
+/**
+ * 某张销售订单对应的出库单（含明细行）。
+ *
+ * 域：`sale_id = <so>` **或** `origin = <单号>` —— 部分单据（老数据/手工建单）
+ * 没有回填 sale_id，只有 origin；两个都认才不会漏。
+ * `state=cancel` 不列：作废的交货单不是履约事实。
+ */
+export async function listOrderPickings(odooId: number): Promise<OrderPicking[]> {
+  const soRows = (await odooCallKw('sale.order', 'read', [[odooId]], {
+    fields: ['name'],
+  })) as Array<{ name?: string }>;
+  const soName = String(soRows[0]?.name || '');
+
+  const domain: unknown[] = [
+    '|',
+    ['sale_id', '=', odooId],
+    ['origin', '=', soName],
+  ];
+  domain.push(['state', '!=', 'cancel']);
+
+  const rows = (await odooCallKw('stock.picking', 'search_read', [domain], {
+    fields: [
+      'id', 'name', 'state', 'scheduled_date', 'date_done',
+      'origin', 'picking_type_id', 'move_ids',
+    ],
+    order: 'scheduled_date desc, id desc',
+    limit: 100,
+  })) as Array<Record<string, unknown>>;
+  if (!rows.length) return [];
+
+  // 明细：一次读完所有 move，避免 N+1
+  const moveIds = rows.flatMap((r) =>
+    Array.isArray(r.move_ids) ? (r.move_ids as number[]) : [],
+  );
+  const moveById = new Map<number, OrderPickingMove>();
+  if (moveIds.length) {
+    const moves = (await odooCallKw('stock.move', 'read', [moveIds], {
+      fields: ['id', 'product_id', 'product_uom_qty', 'quantity', 'product_uom'],
+    })) as Array<Record<string, unknown>>;
+    for (const m of moves) {
+      moveById.set(Number(m.id), {
+        product: m2oName(m.product_id) || '（无产品）',
+        demand: Number(m.product_uom_qty || 0),
+        done: Number(m.quantity || 0),
+        unit: m2oName(m.product_uom) || '',
+      });
+    }
+  }
+
+  return rows.map((r) => {
+    const ids = Array.isArray(r.move_ids) ? (r.move_ids as number[]) : [];
+    const moves = ids.map((id) => moveById.get(id)).filter((m): m is OrderPickingMove => !!m);
+    const state = String(r.state || '');
+    return {
+      id: engineId(Number(r.id)),
+      name: String(r.name || ''),
+      state,
+      state_label: PICK_STATE_LABEL[state] || state,
+      scheduled_date: dayOf(r.scheduled_date),
+      date_done: dayOf(r.date_done),
+      origin: String(r.origin || ''),
+      picking_type: m2oName(r.picking_type_id),
+      qty_demand: moves.reduce((s, m) => s + m.demand, 0),
+      qty_done: moves.reduce((s, m) => s + m.done, 0),
+      moves,
+      _source: 'odoo' as const,
+    };
+  });
+}
+
 /** 订单行 → sale.order.line 命令。 */
 async function orderLinesToCommands(
   lines: unknown,

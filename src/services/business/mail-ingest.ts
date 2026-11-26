@@ -4,8 +4,8 @@
  *   - 数据源：mail_accounts 里配置了 imap_host 且 status='active' 的账号；
  *   - 拉取：imapflow 连接 → INBOX UNSEEN（每账号每轮上限 MAIL_INGEST_MAX_PER_ACCOUNT=50）；
  *   - 判定：主题或正文命中价格词（或 ≥2 个产品词）→ 建询盘 trade_inquiries
- *     （customer 按发件人域名匹配 crm_customers；无则建「未识别-发件人名」新客户，
- *     source='email'）；
+ *     （customer 按发件人域名匹配 Odoo `crm.lead.partner_id.email`；无则建「未识别-发件人名」
+ *     新客户，source='email'，同样落 Odoo —— 本地 crm_customers/crm_contacts 已删，见 docs/163）；
  *   - 幂等：Message-ID 做 idempotency_key（trade_inquiries 唯一索引兜底）；
  *     缺失时以 sha256(from+subject+date) 合成键；
  *   - 节奏：business-jobs 定时循环驱动（默认 5 分钟；env MAIL_INGEST_INTERVAL_MS）；
@@ -19,6 +19,8 @@ import crypto from 'node:crypto';
 import { ImapFlow, type MessageAddressObject } from 'imapflow';
 import { getDb } from '../../db.js';
 import { logger } from '../../logger.js';
+import { odooCallKw } from '../odoo-client.js';
+import { createCustomer } from '../crm-odoo.js';
 import { decryptSecret } from './shared.js';
 
 /** 价格/询价意图词（中英）；命中其一即建询盘 */
@@ -66,68 +68,73 @@ export function isInquiryIntent(subject: string, textBody: string): boolean {
   return productHits.size >= 2;
 }
 
-/** 发件人域名 → 匹配客户（contact_email 同域 > 客户名含域名主体 > localPart 猜名） */
-export function matchCustomerBySender(fromAddress: string): { id: string; name: string } | null {
-  const db = getDb();
-  const [localPart, domainRaw] = fromAddress.toLowerCase().split('@');
-  const domain = domainRaw?.trim();
+/**
+ * 发件人域名 → 匹配客户。
+ *
+ * 🔴 2026-11-25：数据源从本地 `crm_customers`/`crm_contacts` 改成 **Odoo `crm.lead`**
+ *    （两张本地表都已 0 行，见 docs/163）。原实现三段匹配（联系人邮箱同域 →
+ *    客户名含域名主体 → localPart 猜名）全部读死表，等于永不命中。
+ *
+ *    现在只保留最强信号：**客户邮箱同域**（`crm.lead.partner_id.email`）。名称猜谜
+ *    那两段不再做——Odoo 里的客户名是公司名，拿域名主体去 LIKE 会误配，且旧实现
+ *    读的是空表，从来没有真正生效过，没有行为要保。
+ *
+ *    返回 id 用 CRM 统一口径 `odo:<lead_id>`，可直接写进 `trade_inquiries.customer_id`。
+ */
+export async function matchCustomerBySender(
+  fromAddress: string,
+): Promise<{ id: string; name: string } | null> {
+  const domain = fromAddress.toLowerCase().split('@')[1]?.trim();
   if (!domain) return null;
-
-  // ① 联系人邮箱同域（crm_contacts.email → 客户；最强信号）
-  const byEmail = db
-    .prepare(
-      `SELECT c.id, c.name FROM crm_customers c
-       JOIN crm_contacts ct ON ct.customer_id = c.id AND ct.deleted_at IS NULL
-       WHERE c.deleted_at IS NULL AND LOWER(ct.email) LIKE ?
-       ORDER BY c.updated_at DESC LIMIT 1`,
-    )
-    .get(`%@${domain}`) as { id: string; name: string } | undefined;
-  if (byEmail) return byEmail;
-
-  const stem = domain.split('.')[0];
-  if (stem && stem.length >= 4) {
-    const byName = db
-      .prepare(
-        `SELECT id, name FROM crm_customers
-         WHERE deleted_at IS NULL AND LENGTH(name) > 0 AND LOWER(name) LIKE ?
-         ORDER BY updated_at DESC LIMIT 1`,
-      )
-      .get(`%${stem}%`) as { id: string; name: string } | undefined;
-    if (byName) return byName;
+  try {
+    const rows = (await odooCallKw('crm.lead', 'search_read', [
+      [['partner_id.email', 'ilike', `@${domain}`]],
+      ['name', 'contact_name'],
+    ], { limit: 1, order: 'write_date desc' })) as Array<Record<string, unknown>>;
+    const hit = rows?.[0];
+    if (!hit) return null;
+    return {
+      id: `odo:${hit.id}`,
+      name: String(hit.contact_name || hit.name || '').trim(),
+    };
+  } catch (err) {
+    logger.warn(
+      { err: (err as Error).message, domain },
+      '[mail-ingest] Odoo 客户匹配失败，本封按未识别处理',
+    );
+    return null;
   }
-  if (localPart && localPart.includes('.')) {
-    const guess = localPart.replace(/[._-]+/g, ' ');
-    const byGuess = db
-      .prepare(
-        `SELECT id, name FROM crm_customers
-         WHERE deleted_at IS NULL AND LOWER(name) LIKE ? LIMIT 1`,
-      )
-      .get(`%${guess}%`) as { id: string; name: string } | undefined;
-    if (byGuess) return byGuess;
-  }
-  return null;
 }
 
-/** 为未识别发件人建新客户（「未识别-发件人名」；后续人工归并/域名再匹配） */
-export function createUnidentifiedCustomer(ownerUserId: string, fromAddress: string, fromName: string): string {
-  const db = getDb();
-  const id = crypto.randomUUID();
+/**
+ * 为未识别发件人建新客户。
+ *
+ * 🔴 2026-11-25：改为直接建 Odoo 客户（`res.partner` + `crm.lead`），不再写本地
+ *    `crm_customers`/`crm_contacts`。原来写的两张表都是 0 行死表 —— 邮件自动建的
+ *    「未识别-xxx」客户在页面上一条都看不到（CRM 页面读 Odoo）。
+ *    返回 `odo:<lead_id>`。
+ */
+export async function createUnidentifiedCustomer(
+  ownerUserId: string,
+  fromAddress: string,
+  fromName: string,
+): Promise<string> {
   const label = (fromName || fromAddress.split('@')[0] || '未知').slice(0, 40).trim() || '未知';
-  const now = new Date().toISOString();
-  db.prepare(
-    `INSERT INTO crm_customers (id, owner_user_id, name, source, stage, region, tags, attachments, is_demo, created_at, updated_at)
-     VALUES (?, ?, ?, 'email', '线索', '', '[]', '[]', 0, ?, ?)`,
-  ).run(id, ownerUserId, `未识别-${label}`, now, now);
-  // 发件人作为联系人落 crm_contacts（email 列；下一轮域名匹配即走 ① 路径命中）
-  db.prepare(
-    `INSERT INTO crm_contacts (id, customer_id, owner_user_id, name, email, is_primary, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, 1, ?, ?)`,
-  ).run(crypto.randomUUID(), id, ownerUserId, label || fromAddress, fromAddress, now, now);
-  return id;
+  const name = `未识别-${label}`;
+  const created = await createCustomer({
+    ownerUserId,
+    name,
+    company_name: name,
+    contact_name: fromName || fromAddress,
+    // partnerValues 只认 contact_email / contact_phone，落 res.partner.email
+    contact_email: fromAddress,
+    source: 'email',
+  });
+  return created.customer_id;
 }
 
 /** 单元可测核心：一封邮件 → 建询盘决策（不碰 IMAP；测试直接驱动） */
-export function ingestOneMessage(options: {
+export async function ingestOneMessage(options: {
   account: { id: string; owner_user_id: string };
   messageId: string | null;
   fromAddress: string;
@@ -135,7 +142,7 @@ export function ingestOneMessage(options: {
   subject: string;
   textBody: string;
   receivedAt: string;
-}): { created: boolean; reason?: 'no_intent' | 'duplicate'; inquiryNo?: string; customerId?: string } {
+}): Promise<{ created: boolean; reason?: 'no_intent' | 'duplicate'; inquiryNo?: string; customerId?: string }> {
   const db = getDb();
 
   if (!isInquiryIntent(options.subject, options.textBody)) {
@@ -149,8 +156,14 @@ export function ingestOneMessage(options: {
     .get(options.account.owner_user_id, idempotencyKey);
   if (dup) return { created: false, reason: 'duplicate' };
 
-  const matched = matchCustomerBySender(options.fromAddress);
-  const customerId = matched?.id ?? createUnidentifiedCustomer(options.account.owner_user_id, options.fromAddress, options.fromName);
+  const matched = await matchCustomerBySender(options.fromAddress);
+  const customerId =
+    matched?.id ??
+    (await createUnidentifiedCustomer(
+      options.account.owner_user_id,
+      options.fromAddress,
+      options.fromName,
+    ));
 
   // inquiry_no：QI-YYYYMM-####（与既有 genNo 语义一致；并发窗口由 INSERT 冲突兜底重试一次）
   const buildNo = (): string => {
@@ -269,7 +282,7 @@ export async function runMailIngestRound(): Promise<IngestResult> {
               }
             }
           }
-          const created = ingestOneMessage({
+          const created = await ingestOneMessage({
             account: { id: account.id, owner_user_id: account.owner_user_id },
             messageId: msg.envelope?.messageId ?? null,
             fromAddress,

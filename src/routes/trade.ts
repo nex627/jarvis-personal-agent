@@ -23,7 +23,12 @@ import { hasGlobalDataAccess } from '../orgs/data-scope.js';
 // erp_partners，改为在 Odoo 建 sale.order + res.partner。
 import { odooCallKw } from '../services/odoo-client.js';
 import { hcUserIdOf, odooUidOf } from '../services/crm-user-map.js';
-import { createOrder as createOdooOrder, readOrderEngine } from '../services/erp-odoo-orders.js';
+import {
+  confirmQuotation,
+  createOrder as createOdooOrder,
+  listOrderPickings,
+  readOrderEngine,
+} from '../services/erp-odoo-orders.js';
 import { createQuotation as createOdooQuotation } from '../services/erp-odoo.js';
 // 【2026-11-06】询盘/报价的单据本体落 Odoo（草稿 sale.order）；作废只走 action_cancel，不删。
 import {
@@ -33,6 +38,7 @@ import {
 } from '../services/trade-odoo-doc.js';
 // 【2026-11-06】订单确认 → 自动生成采购申请 + 站内待办（业务决定：自动生成）
 import { ensurePurchaseRequest } from '../services/purchase-request.js';
+import { canPushOrderToErp } from '../services/business/order-permissions.js';
 // 【2026-11-06】实收回款必须记账到 Odoo：核销未付发票，或（未开票时）记预收。
 import {
   createStandalonePayment,
@@ -43,7 +49,6 @@ import {
   nowIso,
   randomUUID,
   writeAudit,
-  writeTimeline,
   findByIdempotencyKey,
 } from '../services/business/shared.js';
 import {
@@ -115,14 +120,10 @@ async function customerVisible(
       return false;
     }
   }
-  // 旧引擎 uuid（历史询盘/样品仍挂着这种 id）
-  const row = getDb()
-    .prepare('SELECT tags, owner_user_id FROM crm_customers WHERE id = ?')
-    .get(raw) as { tags: string; owner_user_id: string } | undefined;
-  if (!row) return false;
-  return (
-    String(row.tags ?? '').includes('公海') || row.owner_user_id === user.id
-  );
+  // 🔴 2026-11-25（docs/169）：本地 crm_customers 已删除，只有 `odo:<lead_id>` 形式的
+  //   客户 id 存在。历史本地 uuid 客户已不存在 ⇒ 判不可见（原来那段查本地表必然会
+  //   在表缺失后抛错，反而让整条询盘链路 500）。
+  return false;
 }
 
 function loadOwnedRow(
@@ -521,16 +522,6 @@ trade.post('/inquiries', async (c) => {
     action: 'create',
     afterSummary: `${no} → Odoo ${doc.name}`,
   });
-  writeTimeline({
-    customerId,
-    ownerUserId: user.id,
-    eventType: 'inquiry',
-    summary: `新建询盘 ${no}（Odoo ${doc.name}）：${title}`,
-    refModule: 'trade',
-    refId: id,
-    operatorKind: 'user',
-    createdBy: user.id,
-  });
   return c.json(
     {
       inquiry: getDb()
@@ -687,16 +678,6 @@ trade.post('/inquiries/:id/convert-to-quotation', async (c) => {
     action: 'create_from_inquiry',
     afterSummary: `${no} ← ${String(row.inquiry_no)}`,
   });
-  writeTimeline({
-    customerId: String(row.customer_id ?? ''),
-    ownerUserId: user.id,
-    eventType: 'quotation',
-    summary: `询盘 ${String(row.inquiry_no)} 转报价 ${no}`,
-    refModule: 'trade',
-    refId: id,
-    operatorKind: 'user',
-    createdBy: user.id,
-  });
   return c.json(
     {
       quotation: getDb()
@@ -825,20 +806,6 @@ for (const [kind, base] of [
         user.id,
       );
     }
-    if (row.customer_id) {
-      writeTimeline({
-        customerId: String(row.customer_id),
-        ownerUserId: String(row.owner_user_id),
-        eventType: kind,
-        summary: `${meta.label} ${String(row.inquiry_no ?? row.quotation_no ?? row.order_no ?? '')} 作废${
-          reason ? `：${reason}` : ''
-        }`,
-        refModule: 'trade',
-        refId: String(row.id),
-        operatorKind: 'user',
-        createdBy: user.id,
-      });
-    }
     return c.json({ ok: true, status: meta.voidStatus, warnings });
   });
 
@@ -956,16 +923,42 @@ trade.get('/quotations', async (c) => {
   return c.json({ quotations: rows, _source: 'sqlite', _degraded: true });
 });
 
-trade.get('/quotations/:id', (c) => {
+trade.get('/quotations/:id', async (c) => {
   const user = c.get('user') as AuthUser;
-  const row = loadVisibleTradeRow(user, 'trade_quotations', c.req.param('id'));
-  if (!row) return c.json({ error: '报价不存在' }, 404);
-  const versions = getDb()
-    .prepare(
-      'SELECT id, version_no, snapshot, status, approved_by, approved_at, created_by, created_at FROM trade_quotation_versions WHERE quotation_id = ? ORDER BY version_no DESC',
-    )
-    .all(row.id);
-  return c.json({ quotation: row, versions });
+  const rawId = c.req.param('id');
+  const row = loadVisibleTradeRow(user, 'trade_quotations', rawId);
+  if (row) {
+    const versions = getDb()
+      .prepare(
+        'SELECT id, version_no, snapshot, status, approved_by, approved_at, created_by, created_at FROM trade_quotation_versions WHERE quotation_id = ? ORDER BY version_no DESC',
+      )
+      .all(row.id);
+    return c.json({ quotation: row, versions });
+  }
+
+  // docs/167 §4 B3-1：纯 Odoo 报价的列表行 id 就是 `so:<n>`，本地没有扩展行。
+  //   回落必须走**列表同一函数**（listQuotationRows），否则可见性口径会分叉成
+  //   「列表看得见、详情 404」（§7 方案 E 已否）。
+  if (/^so:\d+$/.test(rawId)) {
+    try {
+      const { listQuotationRows } = await import('../services/business/doc-source.js');
+      const hit = (await listQuotationRows(user)).find((r) => r.id === rawId);
+      if (hit) {
+        return c.json({
+          quotation: hit,
+          versions: [],
+          _source: 'odoo',
+          _odoo_only: true,
+        });
+      }
+    } catch (err) {
+      // 读不到 Odoo 时说"不存在"就是撒谎：单可能在，只是查不到
+      const msg = (err as Error).message?.slice(0, 200) ?? '';
+      logger.warn({ err: msg }, '[trade] 报价详情回落 Odoo 失败');
+      return c.json({ error: `读取 Odoo 报价失败：${msg}` }, 502);
+    }
+  }
+  return c.json({ error: '报价不存在' }, 404);
 });
 
 // ── 【T06②】报价单导出：GET /quotations/:id/export?format=html|pdf ──────────
@@ -1064,9 +1057,26 @@ function renderQuotationHtml(
 </body></html>`;
 }
 
-trade.get('/quotations/:id/export', (c) => {
+trade.get('/quotations/:id/export', async (c) => {
   const user = c.get('user') as AuthUser;
-  const row = loadVisibleTradeRow(user, 'trade_quotations', c.req.param('id'));
+  const rawId = c.req.param('id');
+  let row = loadVisibleTradeRow(user, 'trade_quotations', rawId);
+  // docs/167 §4 B3-2：纯 Odoo 报价同样能导出（明细取列表行里的 items，不另查 Odoo）
+  let onlyOdoo = false;
+  if (!row && /^so:\d+$/.test(rawId)) {
+    try {
+      const { listQuotationRows } = await import('../services/business/doc-source.js');
+      const hit = (await listQuotationRows(user)).find((r) => r.id === rawId);
+      if (hit) {
+        row = hit as unknown as Record<string, unknown>;
+        onlyOdoo = true;
+      }
+    } catch (err) {
+      const msg = (err as Error).message?.slice(0, 200) ?? '';
+      logger.warn({ err: msg }, '[trade] 报价导出回落 Odoo 失败');
+      return c.json({ error: `读取 Odoo 报价失败：${msg}` }, 502);
+    }
+  }
   if (!row) return c.json({ error: '报价不存在' }, 404);
   if (!QUOTATION_EXPORT_ALLOWED.has(String(row.status))) {
     return c.json({ error: `当前状态「${row.status}」不可导出（需先批准）` }, 400);
@@ -1076,15 +1086,23 @@ trade.get('/quotations/:id/export', (c) => {
     return c.json({ error: 'format 仅支持 html|pdf' }, 400);
   }
 
-  // 买方名：customer_id → crm_customers（无则取 inquiry 标题兜底）
+  // 买方名：纯 Odoo 行直接用列表带的 partner 名；本地行按 customer_id 向 Odoo 要名字
+  //（本地 crm_customers 已删除，见 docs/169 —— 取不到就显示 '—'，不编造）
   const db = getDb();
-  let customerName = '—';
-  if (row.customer_id) {
-    const cu = db.prepare('SELECT name FROM crm_customers WHERE id = ?').get(String(row.customer_id)) as { name?: string } | undefined;
+  let customerName = onlyOdoo ? String(row.customer_name ?? '') || '—' : '—';
+  if (!onlyOdoo && row.customer_id) {
+    const { getCustomer } = await import('../services/crm-odoo.js');
+    const cu = await getCustomer(String(row.customer_id)).catch(() => null);
     if (cu?.name) customerName = cu.name;
   }
   // 明细：优先最新已批准版本快照，回落主行 items（quotations 主行无 items 列时为空）
   let items: Array<Record<string, unknown>> = [];
+  if (onlyOdoo) {
+    try {
+      const parsed = JSON.parse(String(row.items ?? '[]'));
+      if (Array.isArray(parsed)) items = parsed as Array<Record<string, unknown>>;
+    } catch { /* 明细 JSON 坏了按无明细渲染 */ }
+  }
   const ver = db
     .prepare("SELECT snapshot FROM trade_quotation_versions WHERE quotation_id = ? ORDER BY version_no DESC LIMIT 1")
     .get(String(row.id)) as { snapshot?: string } | undefined;
@@ -1110,6 +1128,13 @@ trade.get('/quotations/:id/export', (c) => {
 /** 报价编辑（仅草稿）：不可变追加新版本快照 */
 trade.post('/quotations/:id', async (c) => {
   const user = c.get('user') as AuthUser;
+  // docs/167 §4 B3：纯 Odoo 报价没有本地版本链，改本地会被读侧覆盖 → 明确拒绝
+  if (/^so:\d+$/.test(c.req.param('id'))) {
+    return c.json(
+      { error: '该报价主数据在 Odoo，编辑请到 Odoo；本页只读' },
+      409,
+    );
+  }
   const row = loadOwnedRow(user, 'trade_quotations', c.req.param('id'));
   if (!row) return c.json({ error: '报价不存在' }, 404);
   if (row.status !== '草稿') return c.json({ error: '仅草稿可编辑' }, 400);
@@ -1213,8 +1238,38 @@ function transitionQuotation(
   };
 }
 
+/**
+ * 纯 Odoo 报价（`so:<n>`）的动作端点（docs/171 Q1）。
+ *
+ * 以前这些端点对 `so:` 一律 404「报价不存在」—— 单据明明在，说"不存在"是撒谎
+ * （`docs/167` 只修了详情与导出，动作端点漏了）。
+ *
+ * Odoo 侧能表达什么（实测）：
+ *   - 没有审批流、没有"客户已接受"、没有拒绝/过期态 ⇒ 对应的本地动作明确 409；
+ *   - `action_quotation_send` 只是**打开邮件编辑器**的向导，引擎不能代发
+ *     ⇒ 「发送」也 409，不把状态改成 sent 假装发出了邮件；
+ *   - 「转订单」= `action_confirm`，是真实可执行的，单独实现（见 convert-to-order）。
+ */
+function odooQuotationBlocked(
+  rawId: string,
+  action: 'submit' | 'approve' | 'send' | 'accept' | 'reject' | 'expire',
+): { error: string; code: string } | null {
+  if (!/^so:\d+$/.test(rawId)) return null;
+  const table: Record<typeof action, string> = {
+    submit: 'Odoo 报价没有审批流（审批是本地流程）—— 不需要提交审批，直接发送或转订单',
+    approve: 'Odoo 报价没有审批态（审批是本地流程）—— 无需批准',
+    send: 'Odoo 的「发送报价」会打开邮件编辑器（mail composer），引擎不能代发；请到 Odoo 里发送',
+    accept: 'Odoo 没有「客户已接受」这一态 —— 客户接受后直接转订单（convert-to-order）',
+    reject: 'Odoo 报价没有「已拒绝」态 —— 如需终止请在 Odoo 里作废',
+    expire: 'Odoo 报价没有「已过期」态 —— 有效期是 valid_until 字段，不改报价状态',
+  };
+  return { error: table[action], code: `odoo_quotation_${action}_unsupported` };
+}
+
 trade.post('/quotations/:id/submit', (c) => {
   const user = c.get('user') as AuthUser;
+  const blocked = odooQuotationBlocked(c.req.param('id'), 'submit');
+  if (blocked) return c.json(blocked, 409);
   const r = transitionQuotation(user, c.req.param('id'), '待审批');
   if ('error' in r) return c.json({ error: r.error }, r.status);
   return c.json({ quotation: r.quotation });
@@ -1222,6 +1277,8 @@ trade.post('/quotations/:id/submit', (c) => {
 
 trade.post('/quotations/:id/approve', (c) => {
   const user = c.get('user') as AuthUser;
+  const blocked = odooQuotationBlocked(c.req.param('id'), 'approve');
+  if (blocked) return c.json(blocked, 409);
   const r = transitionQuotation(user, c.req.param('id'), '已批准');
   if ('error' in r) return c.json({ error: r.error }, r.status);
   return c.json({ quotation: r.quotation });
@@ -1229,6 +1286,8 @@ trade.post('/quotations/:id/approve', (c) => {
 
 trade.post('/quotations/:id/send', (c) => {
   const user = c.get('user') as AuthUser;
+  const blocked = odooQuotationBlocked(c.req.param('id'), 'send');
+  if (blocked) return c.json(blocked, 409);
   const r = transitionQuotation(user, c.req.param('id'), '已发送');
   if ('error' in r) return c.json({ error: r.error }, r.status);
   return c.json({ quotation: r.quotation });
@@ -1236,6 +1295,8 @@ trade.post('/quotations/:id/send', (c) => {
 
 trade.post('/quotations/:id/accept', (c) => {
   const user = c.get('user') as AuthUser;
+  const blocked = odooQuotationBlocked(c.req.param('id'), 'accept');
+  if (blocked) return c.json(blocked, 409);
   const r = transitionQuotation(user, c.req.param('id'), '已接受');
   if ('error' in r) return c.json({ error: r.error }, r.status);
   return c.json({ quotation: r.quotation });
@@ -1243,6 +1304,8 @@ trade.post('/quotations/:id/accept', (c) => {
 
 trade.post('/quotations/:id/reject', (c) => {
   const user = c.get('user') as AuthUser;
+  const blocked = odooQuotationBlocked(c.req.param('id'), 'reject');
+  if (blocked) return c.json(blocked, 409);
   const r = transitionQuotation(user, c.req.param('id'), '已拒绝');
   if ('error' in r) return c.json({ error: r.error }, r.status);
   return c.json({ quotation: r.quotation });
@@ -1250,6 +1313,8 @@ trade.post('/quotations/:id/reject', (c) => {
 
 trade.post('/quotations/:id/expire', (c) => {
   const user = c.get('user') as AuthUser;
+  const blocked = odooQuotationBlocked(c.req.param('id'), 'expire');
+  if (blocked) return c.json(blocked, 409);
   const r = transitionQuotation(user, c.req.param('id'), '已过期');
   if ('error' in r) return c.json({ error: r.error }, r.status);
   return c.json({ quotation: r.quotation });
@@ -1257,6 +1322,68 @@ trade.post('/quotations/:id/expire', (c) => {
 
 trade.post('/quotations/:id/convert-to-order', async (c) => {
   const user = c.get('user') as AuthUser;
+  const rawId = c.req.param('id');
+
+  // docs/171 Q1：纯 Odoo 报价转订单 = `action_confirm`（客户接受在 Odoo 里就是这一步）。
+  if (/^so:\d+$/.test(rawId)) {
+    const odooId = Number(rawId.slice(3));
+    const rows = (await odooCallKw('sale.order', 'read', [[odooId]], {
+      fields: ['state', 'name'],
+    })) as Array<{ state: string; name: string }>;
+    if (!rows.length) return c.json({ error: '报价不存在' }, 404);
+
+    // 注意：转成订单后（state=sale）这张单已经不在「报价列表」里，
+    // 所以可见性要按它当前所在的列表判定 —— 否则重复转会被误报成「不存在」。
+    if (rows[0].state === 'sale') {
+      const { listOdooOrderRows, rowVisible } = await import(
+        '../services/business/order-source.js'
+      );
+      const order = (await listOdooOrderRows()).find((r) => r.odoo_id === odooId);
+      if (!order || !rowVisible(order, user)) {
+        return c.json({ error: '报价不存在' }, 404);
+      }
+      return c.json(
+        {
+          error: '该报价已转为订单，请勿重复转换',
+          order: { id: String(order.id), order_no: String(order.order_no) },
+        },
+        400,
+      );
+    }
+
+    const { listQuotationRows } = await import('../services/business/doc-source.js');
+    const visible = (await listQuotationRows(user)).some((q) => q.id === rawId);
+    if (!visible) return c.json({ error: '报价不存在' }, 404);
+    if (rows[0].state === 'cancel') {
+      return c.json({ error: '该报价已作废，不能转订单' }, 400);
+    }
+    // `confirmQuotation` 的入参是引擎的 `odoo:<n>` 形态（parseOdooId 只认这个前缀），
+    // 而本接口对外用的是报价列表的 `so:<n>` —— 内部换一次，返回仍用 `so:`。
+    let out;
+    try {
+      out = await confirmQuotation(`odoo:${odooId}`);
+    } catch (err) {
+      return c.json(
+        { error: `转订单失败：${(err as Error).message}` },
+        400,
+      );
+    }
+    writeAudit({
+      ownerUserId: user.id,
+      actorId: user.id,
+      objectType: 'trade_quotation',
+      objectId: rawId,
+      action: 'convert_to_order',
+      beforeSummary: rows[0].name,
+      afterSummary: `Odoo ${out.data.orderNo}`,
+    });
+    return c.json({
+      order: { id: rawId, order_no: out.data.orderNo },
+      replayed: false,
+      warnings: out.warnings,
+    });
+  }
+
   const body = await c.req.json().catch(() => ({}));
   const row = loadOwnedRow(user, 'trade_quotations', c.req.param('id'));
   if (!row) return c.json({ error: '报价不存在' }, 404);
@@ -1286,8 +1413,33 @@ trade.post('/quotations/:id/convert-to-order', async (c) => {
     if (replay)
       return c.json({ order: rowToOrder(user, replay), replayed: true });
   }
+  // 🔴 2026-11-25（docs/159）：先写 Odoo，成功才落本地影子行。
+  //   旧实现只写本地，这张单会以 `_orphan` 出现，但 Odoo 侧没有对应单
+  //   （采购/库存/发票/报表看不见），且本地单号与 Odoo 单号两套。
+  const quoteItems = (() => {
+    try {
+      const parsed = JSON.parse(String(row.items ?? '[]'));
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  })();
+  const odooOut = await createOdooOrderForLocal(user, {
+    customerId: String(row.customer_id ?? ''),
+    currency: String(row.currency ?? 'USD'),
+    items: quoteItems,
+    remark: `来自报价 ${String(row.quotation_no)}`,
+    deliveryTerm: String(body?.delivery_term ?? ''),
+    paymentTerm: String(body?.payment_term ?? ''),
+    shipDate: body?.ship_date ? String(body.ship_date) : null,
+    confirmed: true,
+  });
+  if (!odooOut.ok) {
+    return c.json({ error: odooOut.error }, odooOut.status);
+  }
   const id = randomUUID();
-  const no = genNo('SO', 'trade_sales_orders', 'order_no', user.id);
+  const no =
+    odooOut.orderNo || genNo('SO', 'trade_sales_orders', 'order_no', user.id);
   const costAmount =
     user.role === 'admin' && body?.cost_amount !== undefined
       ? Number(body.cost_amount) || 0
@@ -1299,8 +1451,8 @@ trade.post('/quotations/:id/convert-to-order', async (c) => {
         id, owner_user_id, customer_id, quotation_id, order_no, currency,
         exchange_rate, total_amount, cost_amount, status, customer_po,
         delivery_term, payment_term, ship_date, items, remark,
-        idempotency_key, version, created_by, created_at, updated_at
-      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?)`,
+        idempotency_key, version, erp_order_id, created_by, created_at, updated_at
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?,?)`,
     ).run(
       id,
       user.id,
@@ -1311,14 +1463,16 @@ trade.post('/quotations/:id/convert-to-order', async (c) => {
       Number(row.exchange_rate ?? 1) || 1,
       Number(row.total_amount ?? 0) || 0,
       costAmount,
-      '待确认',
+      '已确认',
       String(body?.customer_po ?? ''),
       String(body?.delivery_term ?? ''),
       String(body?.payment_term ?? ''),
       body?.ship_date ? String(body.ship_date) : null,
-      JSON.stringify(Array.isArray(body?.items) ? body.items : []),
+      // 与写进 Odoo 的明细保持同一份，避免「页面看到的行」和「Odoo 里的行」不一致
+      JSON.stringify(quoteItems),
       `来自报价 ${String(row.quotation_no)}`,
       idempotencyKey,
+      `odoo:${odooOut.odooId}`,
       user.id,
       now(),
       now(),
@@ -1338,8 +1492,8 @@ trade.post('/quotations/:id/convert-to-order', async (c) => {
     id,
     'created',
     null,
-    '待确认',
-    `订单创建（来自报价 ${String(row.quotation_no)}）`,
+    '已确认',
+    `订单创建（来自报价 ${String(row.quotation_no)}，写入 Odoo）`,
     user.id,
   );
   writeAudit({
@@ -1350,17 +1504,22 @@ trade.post('/quotations/:id/convert-to-order', async (c) => {
     action: 'create_from_quotation',
     afterSummary: `${no} ← ${String(row.quotation_no)}`,
   });
-  if (row.customer_id) {
-    writeTimeline({
-      customerId: String(row.customer_id),
-      ownerUserId: user.id,
-      eventType: 'order',
-      summary: `报价 ${String(row.quotation_no)} 转订单 ${no}`,
-      refModule: 'trade',
-      refId: id,
-      operatorKind: 'user',
-      createdBy: user.id,
+  // 已确认的单立刻生成采购申请 —— 与 POST /orders 同一口径，
+  // 否则「从报价转的单」和「直接建的单」在采购侧表现不一致。
+  const extraWarnings = [...odooOut.warnings];
+  try {
+    const prOut = ensurePurchaseRequest({
+      id,
+      order_no: no,
+      owner_user_id: user.id,
+      currency: String(row.currency ?? 'USD'),
+      items: quoteItems,
+      total_amount: Number(row.total_amount ?? 0) || 0,
+      ship_date: body?.ship_date ? String(body.ship_date) : null,
     });
+    if (!prOut.todoFor) extraWarnings.push('没有找到采购员账号，采购申请已生成但未指派');
+  } catch (e) {
+    extraWarnings.push(`采购申请生成失败：${(e as Error).message.slice(0, 120)}`);
   }
   return c.json(
     {
@@ -1370,6 +1529,7 @@ trade.post('/quotations/:id/convert-to-order', async (c) => {
           .prepare('SELECT * FROM trade_sales_orders WHERE id = ?')
           .get(id) as Record<string, unknown>,
       ),
+      warnings: extraWarnings,
     },
     201,
   );
@@ -1532,15 +1692,39 @@ trade.post('/samples/:id/convert-to-order', async (c) => {
   if (!customerId || !(await customerVisible(user, customerId))) {
     return c.json({ error: '客户不存在或不可见' }, 404);
   }
+  // 🔴 2026-11-25（docs/159）：与报价转订单同一口径 —— 先写 Odoo，成功才落本地。
+  //   样品表没有单价字段，所以这里落**草稿报价单**（不是已确认订单），
+  //   避免造出「0 元已确认订单」；单价由 body.price / body.items 传，缺省 0 待补。
+  const sampleItems = Array.isArray(body?.items)
+    ? body.items
+    : [
+        {
+          name: String(row.name),
+          qty: String(row.qty ?? '1'),
+          unit: '件',
+          price: Number(body?.price ?? 0) || 0,
+        },
+      ];
+  const odooOut = await createOdooOrderForLocal(user, {
+    customerId,
+    currency: String(body?.currency ?? 'USD'),
+    items: sampleItems,
+    remark: `样品「${String(row.name)}」转订单`,
+    confirmed: false,
+  });
+  if (!odooOut.ok) {
+    return c.json({ error: odooOut.error }, odooOut.status);
+  }
   const id = randomUUID();
-  const no = genNo('SO', 'trade_sales_orders', 'order_no', user.id);
+  const no =
+    odooOut.orderNo || genNo('SO', 'trade_sales_orders', 'order_no', user.id);
   const db = getDb();
   const tx = db.transaction(() => {
     db.prepare(
       `INSERT INTO trade_sales_orders (
         id, owner_user_id, customer_id, order_no, currency, total_amount,
-        status, items, remark, version, created_by, created_at, updated_at
-      ) VALUES (?,?,?,?,?,?,?,?,?,1,?,?,?)`,
+        status, items, remark, version, erp_order_id, created_by, created_at, updated_at
+      ) VALUES (?,?,?,?,?,?,?,?,?,1,?,?,?,?)`,
     ).run(
       id,
       user.id,
@@ -1549,15 +1733,9 @@ trade.post('/samples/:id/convert-to-order', async (c) => {
       String(body?.currency ?? 'USD'),
       Number(body?.total_amount ?? 0) || 0,
       '待确认',
-      JSON.stringify([
-        {
-          name: String(row.name),
-          qty: String(row.qty ?? '1'),
-          unit: '',
-          remark: '样品转订单',
-        },
-      ]),
+      JSON.stringify(sampleItems),
       `样品「${String(row.name)}」转订单`,
+      `odoo:${odooOut.odooId}`,
       user.id,
       now(),
       now(),
@@ -1839,10 +2017,30 @@ trade.get('/orders/:id', async (c) => {
     'SELECT * FROM trade_order_events WHERE order_id = ? ORDER BY created_at DESC LIMIT 100',
   );
   const odooId = Number(orderRow.odoo_id ?? 0);
+  // docs/167 §4 B1-1：纯 Odoo 单（没有 trade_sales_orders 挂载行）的 5 个页签
+  //   必然是空的 —— 那不是坏，是「从没录过履约」。用标记如实说明，不补假数据。
+  const mounted = !!bridgeTradeId;
+  // docs/171 B2：「出库」页签改读 Odoo 交货单（stock.picking）。
+  //   🔴 读失败就是读失败 —— 给 `_pickings_error`，让页面说「读不到」，
+  //      绝不能返回空数组让用户以为「这张单没有出库单」。
+  let pickings: Awaited<ReturnType<typeof listOrderPickings>> = [];
+  let pickingsError = '';
+  if (odooId) {
+    try {
+      pickings = await listOrderPickings(odooId);
+    } catch (err) {
+      pickingsError = (err as Error).message || '读取 Odoo 出库单失败';
+      logger.warn({ err, odooId }, '[trade] 读取出库单失败');
+    }
+  }
   return c.json({
     order: rowToOrder(user, orderRow),
+    _odoo_only: !mounted,
+    _mount: mounted ? 'trade' : 'none',
     milestones,
     shipments,
+    pickings,
+    ...(pickingsError ? { _pickings_error: pickingsError } : {}),
     receivables,
     documents,
     events,
@@ -1869,6 +2067,14 @@ trade.post('/orders/:id/push-to-erp', async (c) => {
   const user = c.get('user') as AuthUser;
   const row = loadOwnedRow(user, 'trade_sales_orders', c.req.param('id'));
   if (!row) return c.json({ error: '订单不存在' }, 404);
+  // docs/171 B4：`loadOwnedRow` 对 `data_scope='all'` 的账号（采购/单证/财务等职能岗）
+  //   直接放行，于是职能岗能把任意业务员的订单推进 Odoo —— 建的是真实 sale.order，
+  //   会触发库存预留与发票链。推单只允许 admin 或订单负责人本人。
+  //   判 403 不是 404：单据存在、用户也看得见，说"不存在"是撒谎。
+  //   判定抽在 `services/business/order-permissions.ts`，由单测覆盖 5 种组合。
+  if (!canPushOrderToErp(user, row)) {
+    return c.json({ error: '只有订单负责人或管理员可以推送 ERP' }, 403);
+  }
   const db = getDb();
   const replayRef = row.erp_order_id ? String(row.erp_order_id) : '';
   if (replayRef.startsWith('odoo:')) {
@@ -1887,10 +2093,13 @@ trade.post('/orders/:id/push-to-erp', async (c) => {
 
   // 客户 → Odoo 往来单位：按名称查找，缺失则建一个公司档案。
   // 注意这里**不建 CRM 线索**（推单不等于获客），所以直接写 res.partner。
-  const customer = db
-    .prepare('SELECT name FROM crm_customers WHERE id = ?')
-    .get(String(row.customer_id)) as { name: string } | undefined;
-  const customerName = customer?.name || '未命名客户';
+  // 🔴 2026-11-25（docs/169）：客户名改从 Odoo 取（本地 crm_customers 已删除）。
+  //   取不到仍用「未命名客户」，与原来空表时的行为一致。
+  const { getCustomer: getCrmCustomer } = await import('../services/crm-odoo.js');
+  const crmCust = row.customer_id
+    ? await getCrmCustomer(String(row.customer_id)).catch(() => null)
+    : null;
+  const customerName = crmCust?.name || '未命名客户';
   let partnerId: number | null = null;
   try {
     const found = (await odooCallKw('res.partner', 'search_read', [
@@ -2055,20 +2264,10 @@ async function resolveOdooPartnerId(customerId: string): Promise<number | null> 
     // 线索还没建 partner ⇒ 用线索主题名在 Odoo 里找不到就报错（不自动建，避免脏档案）
     return null;
   }
-  // ③ 旧引擎客户 uuid：按名字在 Odoo 里精确匹配
-  const row = getDb()
-    .prepare('SELECT name FROM crm_customers WHERE id = ? AND deleted_at IS NULL')
-    .get(raw) as { name?: string } | undefined;
-  if (!row?.name) return null;
-  const found = (await odooCallKw('res.partner', 'search_read', [
-    [['name', '=', row.name]],
-  ], { fields: ['id'], limit: 1 })) as Array<{ id: number }>;
-  if (found[0]) return found[0].id;
-  // Odoo 里还没有这个客户 ⇒ 建一个（与 CRM 导入同口径：公司类）
-  return (await odooCallKw('res.partner', 'create', [{
-    name: row.name,
-    is_company: true,
-  }])) as number;
+  // ③ 旧引擎客户 uuid —— 🔴 2026-11-25（docs/169）：本地 crm_customers 已删除，
+  //   这类 id 不可能再存在。原来那段会"按客户名去 Odoo 猜一个 partner、猜不到就新建"，
+  //   现在既没有名字可猜，也不该为一个不存在的客户新建往来单位（会产生脏档案）。
+  return null;
 }
 
 /**
@@ -2152,6 +2351,8 @@ function createTradeShadow(
     odooId: number;
     status: string;
     idempotencyKey: string | null;
+    /** 归属人：优先 Odoo 负责人映射；映射不到才落操作人（docs/167 I2） */
+    ownerId?: string;
   },
 ): string {
   const id = randomUUID();
@@ -2166,7 +2367,7 @@ function createTradeShadow(
     )
     .run(
       id,
-      user.id,
+      input.ownerId ?? user.id,
       input.customerId,
       input.orderNo,
       input.currency,
@@ -2188,6 +2389,209 @@ function createTradeShadow(
     );
   insertMilestones(id);
   return id;
+}
+
+/**
+ * 履约挂载点：纯 Odoo 单（`so:<n>`）**第一次写履约子行**时补建 trade 影子行。
+ *
+ * 背景（docs/167 §3）：5 张履约子表（里程碑/物流/单证/应收/事件）的 `order_id`
+ * 只认 `trade_sales_orders.id`（uuid），而纯 Odoo 单没有这行 ——
+ * 详情 5 个页签恒空、写端点一律 404「订单不存在」（单明明在）。
+ *
+ * 取舍：
+ *   - **只在写的时候补建**。读详情时补建 = 看一眼就产数据，等于编数据（§7 方案 B 已否）。
+ *   - 影子行内容**全部取 Odoo**，不手填；`erp_order_id='odoo:<n>'` 是唯一锚点（I1）。
+ *   - 归属：优先 Odoo 负责人映射，映射不到才记操作人（I2）。
+ *   - 主数据类写入不走这里：那条路要 409，不能靠建影子行"假装能改"（B1-3）。
+ */
+async function ensureFulfillmentMount(
+  user: AuthUser,
+  rawId: string,
+  opts: { create?: boolean } = {},
+): Promise<
+  | { ok: true; row: Record<string, unknown>; mounted: boolean }
+  | { ok: false; status: 404 | 502; error: string }
+> {
+  const raw = String(rawId ?? '');
+  const hitSo = /^so:(\d+)$/.exec(raw);
+  if (!hitSo) {
+    const row = loadOwnedRow(user, 'trade_sales_orders', raw);
+    if (!row) return { ok: false, status: 404, error: '订单不存在' };
+    return { ok: true, row, mounted: false };
+  }
+
+  const odooId = Number(hitSo[1]);
+  const db = getDb();
+  const existing = db
+    .prepare(
+      `SELECT * FROM trade_sales_orders
+        WHERE erp_order_id = ? AND deleted_at IS NULL
+        ORDER BY created_at ASC LIMIT 1`,
+    )
+    .get(`odoo:${odooId}`) as Record<string, unknown> | undefined;
+  if (existing) {
+    // 与 loadOwnedRow 同口径：已归属别人的单，非负责人不写；未分配的谁都能补履约
+    const owner = String(existing.owner_user_id ?? '');
+    if (!hasGlobalDataAccess(user) && owner && owner !== user.id) {
+      return { ok: false, status: 404, error: '订单不存在' };
+    }
+    return { ok: true, row: existing, mounted: false };
+  }
+
+  // 只改已有子行（改物流/勾里程碑）不建挂载：没有挂载行就说明这条子行也不存在
+  if (opts.create === false) {
+    return {
+      ok: false,
+      status: 404,
+      error: '该订单还没有履约记录（先录一条出库/单证/应收建立挂载）',
+    };
+  }
+
+  const { listOdooOrderRows, rowVisible } = await import(
+    '../services/business/order-source.js'
+  );
+  let hit;
+  try {
+    hit = (await listOdooOrderRows()).find((r) => r.odoo_id === odooId);
+  } catch (err) {
+    return {
+      ok: false,
+      status: 502,
+      error: `读取 Odoo 订单失败：${(err as Error).message?.slice(0, 200)}`,
+    };
+  }
+  // 报价/草稿不在订单集合里（order-source 只认 sale/done ∪ 桥接行）→ 这里也取不到
+  if (!hit || !rowVisible(hit, user)) {
+    return { ok: false, status: 404, error: '订单不存在' };
+  }
+
+  let items: unknown = [];
+  try {
+    items = JSON.parse(hit.items || '[]');
+  } catch {
+    items = []; // 明细 JSON 坏了按空处理：不影响建挂载，页面明细照旧从 Odoo 读
+  }
+
+  let shadowId: string;
+  try {
+    shadowId = createTradeShadow(user, {
+      customerId: hit.customer_id,
+      orderNo: hit.order_no,
+      currency: hit.currency,
+      totalAmount: hit.total_amount,
+      items,
+      deliveryTerm: hit.delivery_term,
+      // 付款条件是本地履约字段，Odoo 侧没有映射 → 留空（显示「—」），不猜
+      paymentTerm: hit.payment_term || '',
+      shipDate: hit.ship_date || null,
+      remark: hit.remark,
+      odooId,
+      status: hit.status,
+      idempotencyKey: null,
+      ownerId: hit.owner_user_id || user.id,
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      status: 502,
+      error: `建立履约挂载失败：${(err as Error).message?.slice(0, 200)}`,
+    };
+  }
+  const row = db
+    .prepare('SELECT * FROM trade_sales_orders WHERE id = ?')
+    .get(shadowId) as Record<string, unknown>;
+  logger.info(
+    { orderId: shadowId, erp: `odoo:${odooId}`, actor: user.id },
+    '[trade] 纯 Odoo 单首次录履约，已补建挂载行',
+  );
+  return { ok: true, row, mounted: true };
+}
+
+/**
+ * 🔴 2026-11-25（docs/159）双写残口封堵：本地业务单转订单也必须「先写 Odoo」。
+ *
+ *   列表口径（order-source.ts）：odooRows（Odoo 的 sale/done ∪ 带 erp_order_id 的桥接行）
+ *   ∪ orphans（本地 erp_order_id 为空的行，标 `_orphan`）。
+ *   所以只写本地的单**不会消失**，但它只活在本地：Odoo 的采购/库存/发票/财务报表都看不到，
+ *   且本地单号与 Odoo 单号两套 —— 这就是 `docs/158` 清掉的那批双份数据的来源。
+ *
+ *   语义：Odoo 写不进去 → 返回失败，**本地一行都不留**；成功 → 把 `odoo:<id>` 一并写回。
+ *   不抛异常，用返回值区分「参数不合法(400)」与「Odoo 失败(502)」。
+ */
+async function createOdooOrderForLocal(
+  user: AuthUser,
+  input: {
+    customerId: string;
+    currency: string;
+    items: unknown;
+    remark?: string;
+    deliveryTerm?: string;
+    paymentTerm?: string;
+    shipDate?: string | null;
+    /** true = 已确认（报价转订单）；false = 草稿（样品转订单） */
+    confirmed: boolean;
+  },
+):
+  Promise<
+    | { ok: true; odooId: number; orderNo: string; status: string; warnings: string[] }
+    | { ok: false; status: 400 | 502; error: string }
+  > {
+  const partnerId = await resolveOdooPartnerId(input.customerId).catch(() => null);
+  if (!partnerId) {
+    return {
+      ok: false,
+      status: 400,
+      error: '客户在 Odoo 里没有对应档案，无法建单（请先在 CRM 里补全该客户）',
+    };
+  }
+  const lines = itemsToLines(input.items);
+  if (!lines.length) {
+    return { ok: false, status: 400, error: '订单至少要有一行明细（品名 + 数量）' };
+  }
+  // 已确认的单必须有金额，否则就是「0 元已确认订单」（S00091/S00092 那类垃圾）。
+  if (input.confirmed && !lines.some((l) => Number(l.unit_price) > 0)) {
+    return {
+      ok: false,
+      status: 400,
+      error: '订单至少要有一行带单价的明细（0 元订单不允许直接确认）',
+    };
+  }
+  try {
+    const common: Record<string, unknown> = {
+      partner_id: `odoo:${partnerId}`,
+      order_date: now().slice(0, 10),
+      incoterm: input.deliveryTerm ?? '',
+      currency: input.currency || 'USD',
+      note: input.remark ?? '',
+      lines,
+      ...(odooUidOf(user.id) ? { owner_uid: odooUidOf(user.id) } : {}),
+    };
+    const out = input.confirmed
+      ? await createOdooOrder({ ...common, status: '已确认' })
+      : await createOdooQuotation(common);
+    const data = (out.data ?? {}) as unknown as Record<string, unknown>;
+    const odooId = Number(String(data.id ?? '').replace(/^odoo:/, ''));
+    if (!odooId) {
+      return { ok: false, status: 502, error: 'Odoo 未返回订单 id，已中止（本地未落库）' };
+    }
+    return {
+      ok: true,
+      odooId,
+      orderNo: String(data.order_no ?? data.quote_no ?? ''),
+      status: String(data.status ?? (input.confirmed ? '已确认' : '草稿')),
+      warnings: (out.warnings as string[]) ?? [],
+    };
+  } catch (err) {
+    logger.error(
+      { err: (err as Error).message?.slice(0, 200) },
+      '[trade] 本地业务单转订单写 Odoo 失败',
+    );
+    return {
+      ok: false,
+      status: 502,
+      error: `写入 Odoo 失败：${(err as Error).message?.slice(0, 200)}`,
+    };
+  }
 }
 
 trade.post('/orders', async (c) => {
@@ -2317,16 +2721,6 @@ trade.post('/orders', async (c) => {
     action: 'create',
     afterSummary: orderNo,
   });
-  writeTimeline({
-    customerId,
-    ownerUserId: user.id,
-    eventType: 'order',
-    summary: `新建订单 ${orderNo}`,
-    refModule: 'trade',
-    refId: tradeId,
-    operatorKind: 'user',
-    createdBy: user.id,
-  });
   const row = getDb()
     .prepare('SELECT * FROM trade_sales_orders WHERE id = ?')
     .get(tradeId) as Record<string, unknown>;
@@ -2358,6 +2752,14 @@ trade.post('/orders/:id/status', async (c) => {
   const user = c.get('user') as AuthUser;
   const body = await c.req.json().catch(() => null);
   const to = String(body?.status ?? '');
+  // docs/167 §4 B1-3：纯 Odoo 单的状态就是 sale.order.state。写本地会被读侧
+  //   用 Odoo 覆盖 ⇒ 用户看到「保存成功」但刷新回原值，比 404 更坏。
+  if (/^so:\d+$/.test(c.req.param('id'))) {
+    return c.json(
+      { error: '该订单主数据在 Odoo，订单状态请到 Odoo 修改（本页只维护履约过程）' },
+      409,
+    );
+  }
   const row = loadOwnedRow(user, 'trade_sales_orders', c.req.param('id'));
   if (!row) return c.json({ error: '订单不存在' }, 404);
   if (!canTransition(ORDER_STATUS_FLOW, String(row.status), to)) {
@@ -2388,18 +2790,6 @@ trade.post('/orders/:id/status', async (c) => {
     beforeSummary: String(row.status),
     afterSummary: to,
   });
-  if (row.customer_id) {
-    writeTimeline({
-      customerId: String(row.customer_id),
-      ownerUserId: String(row.owner_user_id),
-      eventType: 'order',
-      summary: `订单 ${String(row.order_no)} 状态：${String(row.status)} → ${to}`,
-      refModule: 'trade',
-      refId: String(row.id),
-      operatorKind: 'user',
-      createdBy: user.id,
-    });
-  }
   // 【2026-11-06】订单确认 → 自动生成采购申请（业务决定：自动，不用手点）+ 站内待办。
   // 失败不能连累状态变更（状态已经写进 Odoo/本地了），只把原因带回给调用方。
   //
@@ -2437,6 +2827,13 @@ trade.post('/orders/:id/status', async (c) => {
 trade.patch('/orders/:id', async (c) => {
   const user = c.get('user') as AuthUser;
   const body = await c.req.json().catch(() => null);
+  // docs/167 §4 B1-3：主数据（客户/明细/金额/条款）以 Odoo 为准，纯 Odoo 单改本地无效
+  if (/^so:\d+$/.test(c.req.param('id'))) {
+    return c.json(
+      { error: '该订单主数据在 Odoo，请到 Odoo 修改（本页只维护履约过程）' },
+      409,
+    );
+  }
   const row = loadOwnedRow(user, 'trade_sales_orders', c.req.param('id'));
   if (!row) return c.json({ error: '订单不存在' }, 404);
   const sets: string[] = ['version = version + 1', 'updated_at = ?'];
@@ -2491,8 +2888,10 @@ trade.patch('/orders/:id', async (c) => {
 trade.patch('/orders/:id/milestones/:mid', async (c) => {
   const user = c.get('user') as AuthUser;
   const body = await c.req.json().catch(() => null);
-  const order = loadOwnedRow(user, 'trade_sales_orders', c.req.param('id'));
-  if (!order) return c.json({ error: '订单不存在' }, 404);
+  // 改已有节点：不建挂载行（没有挂载行 = 没有节点可改）
+  const mount = await ensureFulfillmentMount(user, c.req.param('id'), { create: false });
+  if (!mount.ok) return c.json({ error: mount.error }, mount.status);
+  const order = mount.row;
   const ms = getDb()
     .prepare(
       'SELECT * FROM trade_order_milestones WHERE id = ? AND order_id = ?',
@@ -2531,8 +2930,10 @@ trade.patch('/orders/:id/milestones/:mid', async (c) => {
 trade.post('/orders/:id/shipments', async (c) => {
   const user = c.get('user') as AuthUser;
   const body = await c.req.json().catch(() => null);
-  const order = loadOwnedRow(user, 'trade_sales_orders', c.req.param('id'));
-  if (!order) return c.json({ error: '订单不存在' }, 404);
+  // docs/167 §4 B1-2：纯 Odoo 单第一次录物流时补建挂载行（内容全取 Odoo）
+  const mount = await ensureFulfillmentMount(user, c.req.param('id'));
+  if (!mount.ok) return c.json({ error: mount.error }, mount.status);
+  const order = mount.row;
   const id = randomUUID();
   getDb()
     .prepare(
@@ -2564,6 +2965,9 @@ trade.post('/orders/:id/shipments', async (c) => {
       shipment: getDb()
         .prepare('SELECT * FROM trade_shipments WHERE id = ?')
         .get(id),
+      // 挂载后主键从 `so:<n>` 变成 uuid，回给前端才能继续用同一张单
+      order_id: String(order.id),
+      mounted: mount.mounted,
     },
     201,
   );
@@ -2572,8 +2976,9 @@ trade.post('/orders/:id/shipments', async (c) => {
 trade.patch('/orders/:id/shipments/:sid', async (c) => {
   const user = c.get('user') as AuthUser;
   const body = await c.req.json().catch(() => null);
-  const order = loadOwnedRow(user, 'trade_sales_orders', c.req.param('id'));
-  if (!order) return c.json({ error: '订单不存在' }, 404);
+  const mount = await ensureFulfillmentMount(user, c.req.param('id'), { create: false });
+  if (!mount.ok) return c.json({ error: mount.error }, mount.status);
+  const order = mount.row;
   const sh = getDb()
     .prepare('SELECT * FROM trade_shipments WHERE id = ? AND order_id = ?')
     .get(c.req.param('sid'), order.id) as Record<string, unknown> | undefined;
@@ -2619,8 +3024,10 @@ trade.patch('/orders/:id/shipments/:sid', async (c) => {
 trade.post('/orders/:id/receivables', async (c) => {
   const user = c.get('user') as AuthUser;
   const body = await c.req.json().catch(() => null);
-  const order = loadOwnedRow(user, 'trade_sales_orders', c.req.param('id'));
-  if (!order) return c.json({ error: '订单不存在' }, 404);
+  // docs/167 §4 B1-2：同物流 —— 纯 Odoo 单首次录应收计划时补建挂载行
+  const mount = await ensureFulfillmentMount(user, c.req.param('id'));
+  if (!mount.ok) return c.json({ error: mount.error }, mount.status);
+  const order = mount.row;
   const amount = Number(body?.amount ?? 0);
   if (!(amount > 0)) return c.json({ error: 'amount 必须大于 0' }, 400);
   // 计划币种强制与订单一致（D2）：跨币种计划会污染应收的分币种口径
@@ -2735,6 +3142,8 @@ trade.post('/orders/:id/receivables', async (c) => {
         .prepare('SELECT * FROM trade_receivables WHERE id = ?')
         .get(id),
       warnings,
+      order_id: String(order.id),
+      mounted: mount.mounted,
     },
     201,
   );
@@ -2912,8 +3321,10 @@ trade.post('/receivables/:id/pay', async (c) => {
 trade.post('/orders/:id/documents', async (c) => {
   const user = c.get('user') as AuthUser;
   const body = await c.req.json().catch(() => null);
-  const order = loadOwnedRow(user, 'trade_sales_orders', c.req.param('id'));
-  if (!order) return c.json({ error: '订单不存在' }, 404);
+  // docs/167 §4 B1-2：同物流 —— 纯 Odoo 单首次上传单证时补建挂载行
+  const mount = await ensureFulfillmentMount(user, c.req.param('id'));
+  if (!mount.ok) return c.json({ error: mount.error }, mount.status);
+  const order = mount.row;
   const docType = String(body?.doc_type ?? '');
   const name = String(body?.name ?? '').trim();
   const fileRef = String(body?.file_ref ?? '');
@@ -2953,6 +3364,8 @@ trade.post('/orders/:id/documents', async (c) => {
       document: getDb()
         .prepare('SELECT * FROM trade_order_documents WHERE id = ?')
         .get(id),
+      order_id: String(order.id),
+      mounted: mount.mounted,
     },
     201,
   );
@@ -2960,7 +3373,19 @@ trade.post('/orders/:id/documents', async (c) => {
 
 trade.get('/orders/:id/documents', (c) => {
   const user = c.get('user') as AuthUser;
-  const order = loadOwnedRow(user, 'trade_sales_orders', c.req.param('id'));
+  const raw = c.req.param('id');
+  // 纯 Odoo 单还没有挂载行 → 单证就是「没上传过」，返回空数组而不是 404
+  //（原来 404「订单不存在」，语义不对：单存在，只是没有本地子行）
+  if (/^so:\d+$/.test(raw)) {
+    const hit = getDb()
+      .prepare(
+        `SELECT id FROM trade_sales_orders
+          WHERE erp_order_id = ? AND deleted_at IS NULL LIMIT 1`,
+      )
+      .get(`odoo:${raw.slice(3)}`) as { id?: string } | undefined;
+    if (!hit?.id) return c.json({ documents: [], _odoo_only: true });
+  }
+  const order = loadOwnedRow(user, 'trade_sales_orders', raw);
   if (!order) return c.json({ error: '订单不存在' }, 404);
   const docs = getDb()
     .prepare(

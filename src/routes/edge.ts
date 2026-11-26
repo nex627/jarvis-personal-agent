@@ -13,6 +13,27 @@
  *   - 恢复码明文永不出现（本文件只见过 ticketId 与校验结果）；
  *   - outbox scope 白名单外整批 400（§8.2 代码级守卫）；
  *   - 积分/多席位挂钩点零改动。
+ *
+ * ── 为什么「没有调用方」也留着（2026-11-25 决策，docs/172）────────────────
+ *
+ * 这 16 个端点服务的是**端云协同私有化**这一交付形态：
+ *   客户机房里放业务数据与本地库，云端只保留账号、许可证、恢复审批、远程开关。
+ * 对应的分工是：
+ *   - recovery/*        设备丢失或人员变更时，凭云端签发的票据**审批后**取回数据；
+ *   - outbox / 计数 / 状态  端把动作与聚合计数上行（只报数字，不报明细）；
+ *   - switches          云端下发的组织开关（客户端缓存）；
+ *   - migrate/*         云端 ↔ 本地 的数据整体搬迁（客户从云版转私有化，或反之）；
+ *   - doc/*             纯网页端没有桌面桥时，文档上云跑识别。
+ *
+ * 现状：目前**没有私有化客户**，所以上述链路全部零调用、相关表（edge_docs /
+ * edge_client_status / outbox_events）均为 0 行。这是「预留未启用」，**不是死代码**。
+ *
+ * ⚠️ 不要因为「没人调」就删：这是私有化交付的现成配套。曾经有一次清理提议要删
+ *   `migrate/*`（理由是客户已统一 Odoo、本地无客户副本），该理由只在「纯孤岛」
+ *   形态下成立；一旦客户要求数据落自己机房，`migrate` 正是搬迁通道。
+ *
+ * 反过来，**纯孤岛私有化**（整套装客户机房、与云端不通信）不需要本文件任何端点 ——
+ * 那时应当整段不挂载，而不是删代码。
  */
 
 import { Hono } from 'hono';
@@ -476,30 +497,12 @@ edgeRoutes.get('/sync', (c) => {
     cursors.org_switches = nowIso;
   }
 
-  // 【T04】shared_pool 下行：组织共享客户（云权威；LWW by updated_at；游标=updated_at+rowid 复合）
+  // 【T04】shared_pool 下行 —— 🔴 2026-11-25（docs/168）：本地 `crm_customers` 已删除，
+  //   组织共享池没有本地数据可下发了。契约字段保留（客户端不在线时按空数组处理），
+  //   等 C2（edge 整段是否下线）拍板后再决定是删 scope 还是改读 Odoo。
   if (scopes.includes('shared_pool')) {
-    const cursor = clientCursors.shared_pool ?? null; // 形如 "<updated_at>|<rowid>"
-    const [sinceUpdated, sinceRowid] = cursor ? cursor.split('|') : ['', '0'];
-    const rows = getDb()
-      .prepare(
-        `SELECT id, owner_user_id, name, stage, region, industry, tags, org_shared,
-                updated_at, enc_fields, name_blind_idx
-         FROM crm_customers
-         WHERE org_shared = 1 AND deleted_at IS NULL
-           AND (updated_at > ? OR (updated_at = ? AND rowid > ?))
-         ORDER BY updated_at, rowid LIMIT 100`,
-      )
-      .all(sinceUpdated || '1970-01-01T00:00:00.000Z', sinceUpdated || '1970-01-01T00:00:00.000Z', Number(sinceRowid) || 0) as Array<Record<string, unknown>>;
-    deltas.shared_pool = { rows };
-    if (rows.length > 0) {
-      const last = rows[rows.length - 1];
-      const rowidRow = getDb()
-        .prepare('SELECT rowid FROM crm_customers WHERE id = ?')
-        .get(String(last.id)) as { rowid: number } | undefined;
-      cursors.shared_pool = `${String(last.updated_at)}|${rowidRow?.rowid ?? 0}`;
-    } else {
-      cursors.shared_pool = cursor ?? nowIso;
-    }
+    deltas.shared_pool = { rows: [] };
+    cursors.shared_pool = clientCursors.shared_pool ?? nowIso;
   }
 
   // 【T04】task_meta 下行：本人在组织的延迟任务定义（云权威；含 deferred 状态下推）
@@ -574,16 +577,23 @@ import {
   getOrgMigrateState,
   setOrgMigrateState,
   isOrgPrivateDataReadOnly,
-  sealCrmSensitive,
 } from '../services/edge/sync-scopes.js';
 import { sealText } from '../services/edge/org-crypto.js';
 
 /**
  * GET /migrate/batch —— 客户端断点拉取本人私有数据（分批密文下发）。
- *   scope：private_customers（默认）| private_contacts | private_docs
+ *   scope：private_docs（客户已统一 Odoo，private_customers 已下线，docs/169）
  *   cursor：行 id 游标（null=从头）；batchSize 默认 50。
  *   首次调用自动置组织 migrating + read_only_from（防双写）。
  *   响应 rows 为 ODK seal 密文行（客户端收到后落本地库再解——云端到端全程密文）。
+ */
+/**
+ * 端云下迁的 scope 表。
+ *
+ * 🔴 2026-11-25（docs/169）：`private_customers` 已摘除 —— 本地 `crm_customers` 表删除，
+ *   客户主数据统一在 Odoo，桌面端没有"云端客户要拉到本地"这回事了。
+ *   客户端若还按旧 scope 调用，`/migrate/batch` 会返回 400 并说明原因
+ *   （不静默返回空批 —— 那会让客户端以为"迁完了"，实际什么都没做）。
  */
 const MIGRATE_BATCH_SELECTS: Record<string, {
   base: string;
@@ -591,23 +601,6 @@ const MIGRATE_BATCH_SELECTS: Record<string, {
   ackTable: string;
   ackColumn: string;
 }> = {
-  private_customers: {
-    base: `SELECT id, owner_user_id, name, contact_name, contact_phone, company_type, industry, region, stage,
-                  intent_product, budget_estimate, key_requirements, follow_up_records, next_follow_up_at,
-                  tags, attachments, is_demo, created_at, updated_at
-           FROM crm_customers WHERE owner_user_id = ? AND deleted_at IS NULL AND migrated_local = 0`,
-    sensitive: ['name', 'contact_name', 'contact_phone', 'key_requirements', 'follow_up_records'],
-    ackTable: 'crm_customers',
-    ackColumn: 'migrated_local',
-  },
-  private_contacts: {
-    base: `SELECT id, customer_id, owner_user_id, name, title, email, phone, language, is_primary,
-                  notes, created_at, updated_at
-           FROM crm_contacts WHERE owner_user_id = ? AND deleted_at IS NULL AND migrated_local = 0`,
-    sensitive: ['name', 'email', 'phone', 'notes'],
-    ackTable: 'crm_contacts',
-    ackColumn: 'migrated_local',
-  },
   private_docs: {
     base: `SELECT id, org_id, user_id, kind, file_name, size_bytes, sha256, cipher_path, created_at
            FROM edge_docs WHERE user_id = ? AND migrated_local = 0`,
@@ -619,6 +612,20 @@ const MIGRATE_BATCH_SELECTS: Record<string, {
 
 edgeRoutes.get('/migrate/batch', (c) => {
   const user = currentUser(c);
+  // 🔴 2026-11-25（docs/169）：scope 判定放在组织校验之前 —— 已下线的 scope
+  //   无论账号是不是组织版，都该得到「这个 scope 没了」的明确答复，
+  //   而不是先撞一个 403 让人以为是权限问题。
+  const earlyScope = String(c.req.query('scope') ?? 'private_docs');
+  if (earlyScope === 'private_customers') {
+    return c.json(
+      {
+        error:
+          '客户数据统一存在云端 Odoo，本地不再保留客户副本，无需下迁（docs/169）；请改用 scope=private_docs',
+        code: 'scope_retired',
+      },
+      400,
+    );
+  }
   let orgId: string;
   try {
     orgId = requireOrgOf(user.id).org_id;
@@ -641,10 +648,10 @@ edgeRoutes.get('/migrate/batch', (c) => {
     });
   }
 
-  const scope = String(c.req.query('scope') ?? 'private_customers');
+  const scope = earlyScope;
   const selector = MIGRATE_BATCH_SELECTS[scope];
   if (!selector) {
-    return c.json({ error: `未知迁移范围：${scope}（支持 private_customers/private_contacts/private_docs）` }, 400);
+    return c.json({ error: `未知迁移范围：${scope}（仅支持 private_docs）` }, 400);
   }
   const cursor = c.req.query('cursor');
   const batchSize = Math.max(1, Math.min(200, Number(c.req.query('batchSize') ?? 50) || 50));
@@ -660,10 +667,6 @@ edgeRoutes.get('/migrate/batch', (c) => {
     const out: Record<string, unknown> = { ...row };
     for (const field of selector.sensitive) {
       out[field] = typeof row[field] === 'string' && row[field] ? sealText(orgId, row[field]) : null;
-    }
-    if (scope === 'private_customers') {
-      const { encFields } = sealCrmSensitive(orgId, row);
-      out.enc_fields = encFields;
     }
     return out;
   });
@@ -695,32 +698,19 @@ edgeRoutes.post('/migrate/complete', async (c) => {
   // 该用户全部未迁移行清零校验（三 scope 合计；有遗漏则拒绝完成——客户端断点未走完）
   const countOf = (sql: string, ...params: unknown[]): number =>
     (getDb().prepare(sql).get(...params) as { n: number }).n;
-  const remaining =
-    countOf('SELECT COUNT(*) AS n FROM crm_customers WHERE owner_user_id = ? AND migrated_local = 0 AND deleted_at IS NULL', user.id) +
-    countOf('SELECT COUNT(*) AS n FROM crm_contacts WHERE owner_user_id = ? AND migrated_local = 0 AND deleted_at IS NULL', user.id) +
-    countOf('SELECT COUNT(*) AS n FROM edge_docs WHERE user_id = ? AND migrated_local = 0', user.id);
+  // 🔴 2026-11-25（docs/169）：只剩 `private_docs` 一个 scope（客户已统一 Odoo），
+  //   剩余量与组织内剩余量都只统计 `edge_docs`。
+  const remaining = countOf(
+    'SELECT COUNT(*) AS n FROM edge_docs WHERE user_id = ? AND migrated_local = 0',
+    user.id,
+  );
   if (remaining > 0) {
     return c.json({ error: `尚有 ${remaining} 行未确认迁移（请继续拉取）` }, 409);
   }
-  const now = new Date().toISOString();
-  // tombstone：本人已迁移行的敏感列置空（行保留用于共享池引用/审计；标记 migrated_local=1 已在回执时置位）
-  getDb()
-    .prepare(
-      `UPDATE crm_customers SET name = '', contact_name = NULL, contact_phone = NULL,
-              key_requirements = NULL, follow_up_records = NULL, enc_fields = NULL, updated_at = ?
-       WHERE owner_user_id = ? AND migrated_local = 1`,
-    )
-    .run(now, user.id);
-  getDb()
-    .prepare(
-      `UPDATE crm_contacts SET name = '', email = NULL, phone = NULL, notes = NULL, enc_fields = NULL, updated_at = ?
-       WHERE owner_user_id = ? AND migrated_local = 1`,
-    )
-    .run(now, user.id);
   // 组织内全部成员完成 → 整体 completed（恢复可写）
   const orgRemaining = countOf(
-    `SELECT COUNT(*) AS n FROM crm_customers c JOIN users u ON u.id = c.owner_user_id
-     WHERE u.org_id = ? AND c.migrated_local = 0 AND c.deleted_at IS NULL`,
+    `SELECT COUNT(*) AS n FROM edge_docs d JOIN users u ON u.id = d.user_id
+     WHERE u.org_id = ? AND d.migrated_local = 0`,
     orgId,
   );
   setOrgMigrateState(orgId, orgRemaining === 0 ? 'completed' : 'migrating', {
@@ -736,19 +726,19 @@ edgeRoutes.post('/migrate/ack', async (c) => {
   const user = currentUser(c);
   const body = (await c.req.json().catch(() => ({}))) as { ids?: string[]; scope?: string };
   if (!Array.isArray(body.ids) || body.ids.length === 0) return c.json({ error: '参数不完整' }, 400);
-  const scope = body.scope ?? 'private_customers';
-  const now = new Date().toISOString();
-  let affected = 0;
-  if (scope === 'private_docs') {
-    const stmt = getDb().prepare('UPDATE edge_docs SET migrated_local = 1 WHERE id = ? AND user_id = ?');
-    for (const id of body.ids) affected += stmt.run(String(id), user.id).changes;
-  } else if (scope === 'private_contacts') {
-    const stmt = getDb().prepare('UPDATE crm_contacts SET migrated_local = 1, updated_at = ? WHERE id = ? AND owner_user_id = ?');
-    for (const id of body.ids) affected += stmt.run(now, String(id), user.id).changes;
-  } else {
-    const stmt = getDb().prepare('UPDATE crm_customers SET migrated_local = 1, updated_at = ? WHERE id = ? AND owner_user_id = ?');
-    for (const id of body.ids) affected += stmt.run(now, String(id), user.id).changes;
+  const scope = body.scope ?? 'private_docs';
+  if (scope === 'private_customers') {
+    return c.json(
+      {
+        error: '客户数据统一存在云端 Odoo，本地无客户副本可回执（docs/169）',
+        code: 'scope_retired',
+      },
+      400,
+    );
   }
+  let affected = 0;
+  const stmt = getDb().prepare('UPDATE edge_docs SET migrated_local = 1 WHERE id = ? AND user_id = ?');
+  for (const id of body.ids) affected += stmt.run(String(id), user.id).changes;
   return c.json({ ok: true, affected, scope });
 });
 
@@ -765,13 +755,6 @@ edgeRoutes.post('/migrate/rollback', async (c) => {
   if (state.status === 'completed') {
     return c.json({ error: '迁移已完成，无法回滚（数据已 tombstone）' }, 409);
   }
-  const now = new Date().toISOString();
-  getDb()
-    .prepare('UPDATE crm_customers SET migrated_local = 0, updated_at = ? WHERE owner_user_id = ?')
-    .run(now, user.id);
-  getDb()
-    .prepare('UPDATE crm_contacts SET migrated_local = 0, updated_at = ? WHERE owner_user_id = ?')
-    .run(now, user.id);
   getDb()
     .prepare('UPDATE edge_docs SET migrated_local = 0 WHERE user_id = ?')
     .run(user.id);

@@ -12,12 +12,6 @@
 import { randomUUID } from 'node:crypto';
 import { getDb } from './db.js';
 
-/** 加价率：进价 → 售价 18%（2026-09-27 刘总定） */
-const MARKUP = 0.18;
-
-/** 汇率（演示值） */
-const RATE: Record<string, number> = { USD: 7.1, EUR: 7.75 };
-
 // ---------------------------------------------------------------------------
 // 关联的 CRM 现有客户（按名称匹配，匹配不到就留空，不报错）
 // ---------------------------------------------------------------------------
@@ -415,215 +409,6 @@ const SEED_TODOS: SeedTodo[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// ERP：客户 / 报价单 / 订单（外贸全流程的另一半）
-// ---------------------------------------------------------------------------
-
-/** 与「成交层」CRM 客户同名同国，保证演示时名字前后对得上 */
-interface SeedPartner {
-  key: string;
-  name: string;
-  country: string;
-  contact_name: string;
-  contact_email: string;
-  currency: string;
-  payment_terms: string;
-  tax_no: string;
-  notes: string;
-}
-
-const SEED_PARTNERS: SeedPartner[] = [
-  { key: 'fwt', name: 'Fitting World Trading LLC', country: '阿联酋', contact_name: 'Rashid Al Mansoori', contact_email: 'info@fwtradingllc.com', currency: 'USD', payment_terms: '30% 定金 + 70% 见提单副本', tax_no: 'AE-100234567800003', notes: '迪拜管件分销商，首批试单客户（演示值）' },
-  { key: 'stellanox', name: 'Stellanox Steel Trading LLC', country: '阿联酋', contact_name: 'Omar Haddad', contact_email: 'sales@stellanoxsteel.com', currency: 'USD', payment_terms: '即期信用证', tax_no: 'AE-100456789100003', notes: '迪拜不锈钢管件库存商（演示值）' },
-  { key: 'vanleeuwen', name: 'Van Leeuwen Pipe and Tube Group', country: '荷兰', contact_name: 'Bram de Vries', contact_email: 'vlptg@vanleeuwen.nl', currency: 'EUR', payment_terms: '月结 30 天', tax_no: 'NL001234567B01', notes: '荷兰管材集团，框架协议客户（演示值）' },
-  { key: 'rff', name: 'rff Rohr-Flansch-Fitting Handels GmbH', country: '德国', contact_name: 'Stefan Krüger', contact_email: 'rff@rff.de', currency: 'EUR', payment_terms: '30% 定金 + 70% 见提单副本', tax_no: 'DE123456789', notes: '德国法兰专业进口商，DIN 标准（演示值）' },
-  { key: 'metalfar', name: 'Metalfar S.r.l.', country: '意大利', contact_name: 'Marco Ferrari', contact_email: 'sales@metalfaritaly.com', currency: 'EUR', payment_terms: '即期信用证', tax_no: 'IT01234567890', notes: '意大利锻钢法兰与管件采购商（演示值）' },
-  { key: 'stalprofil', name: 'STALPROFIL S.A.', country: '波兰', contact_name: 'Anna Kowalska', contact_email: 'handel@stalprofil.com.pl', currency: 'EUR', payment_terms: '月结 30 天', tax_no: 'PL6340123456', notes: '波兰管材分销集团，中东欧市场（演示值）' },
-];
-
-interface SeedLine {
-  product_id: string;
-  product_name: string;
-  spec_text: string;
-  std: string;
-  material: string;
-  qty: number;
-  /** 进价（人民币） */
-  unit_cost: number;
-  gross_weight_kg: number;
-  pack_volume_m3: number;
-}
-
-interface SeedQuotation {
-  no: string;
-  partner: string;
-  currency: string;
-  incoterm: string;
-  port_loading: string;
-  port_destination: string;
-  payment_terms: string;
-  lead_time: string;
-  /** 缺省用 MARKUP（18%） */
-  markup_percent?: number;
-  freight: number;
-  status: string;
-  days_ago: number;
-  valid_days: number;
-  notes: string;
-  lines: SeedLine[];
-}
-
-const SEED_QUOTATIONS: SeedQuotation[] = [
-  {
-    no: 'QT-20260927-FWT01', partner: 'fwt', currency: 'USD', incoterm: 'FOB',
-    port_loading: '上海', port_destination: 'Jebel Ali', payment_terms: '30% 定金 + 70% 见提单副本',
-    lead_time: '30 天', markup_percent: 18, freight: 0, status: '已发送', days_ago: 5, valid_days: 15,
-    notes: '迪拜客户首批询价，含第三方验货与全套单证（演示值，非实际成交价）',
-    lines: [
-      { product_id: 'demo-fl-p-02', product_name: '对焊法兰 WN DN80 CL150', spec_text: 'ASME B16.5 Class 150 DN80 A105 RF', std: 'ASME B16.5', material: 'A105', qty: 300, unit_cost: 52, gross_weight_kg: 1320, pack_volume_m3: 1.8 },
-      { product_id: 'demo-fl-p-03', product_name: '对焊法兰 WN DN100 CL150', spec_text: 'ASME B16.5 Class 150 DN100 A105 RF', std: 'ASME B16.5', material: 'A105', qty: 200, unit_cost: 78, gross_weight_kg: 1240, pack_volume_m3: 1.6 },
-    ],
-  },
-  {
-    no: 'QT-20260927-STX01', partner: 'stellanox', currency: 'USD', incoterm: 'FOB',
-    port_loading: '宁波', port_destination: 'Jebel Ali', payment_terms: '即期信用证',
-    lead_time: '35 天', markup_percent: 18, freight: 0, status: '草稿', days_ago: 2, valid_days: 15,
-    notes: '迪拜库存商备货询价，含常用规格安全库存清单（演示值）',
-    lines: [
-      { product_id: 'demo-fl-p-05', product_name: '平焊法兰 SO DN100 CL150', spec_text: 'ASME B16.5 Class 150 DN100 A105 RF', std: 'ASME B16.5', material: 'A105', qty: 600, unit_cost: 43, gross_weight_kg: 1980, pack_volume_m3: 2.4 },
-      { product_id: 'demo-fl-p-12', product_name: '平焊法兰 SO DN50 CL150', spec_text: 'ASME B16.5 Class 150 DN50 A105 RF', std: 'ASME B16.5', material: 'A105', qty: 800, unit_cost: 21, gross_weight_kg: 1120, pack_volume_m3: 1.5 },
-    ],
-  },
-  {
-    no: 'QT-20260927-VLW01', partner: 'vanleeuwen', currency: 'EUR', incoterm: 'CIF',
-    port_loading: '上海', port_destination: 'Rotterdam', payment_terms: '月结 30 天',
-    lead_time: '40 天', markup_percent: 18, freight: 1200, status: '已发送', days_ago: 8, valid_days: 15,
-    notes: '年度框架价格表配套报价，EN 1092-1 标准（演示值）',
-    lines: [
-      { product_id: 'demo-fl-p-07', product_name: '对焊法兰 DN100 PN16 (EN)', spec_text: 'EN 1092-1 Type 11 DN100 PN16', std: 'EN 1092-1', material: 'P250GH', qty: 500, unit_cost: 88, gross_weight_kg: 3250, pack_volume_m3: 4.2 },
-    ],
-  },
-  {
-    no: 'QT-20260927-RFF01', partner: 'rff', currency: 'EUR', incoterm: 'FOB',
-    port_loading: '上海', port_destination: 'Hamburg', payment_terms: '30% 定金 + 70% 见提单副本',
-    lead_time: '35 天', markup_percent: 18, freight: 0, status: '已确认', days_ago: 12, valid_days: 20,
-    notes: '德国客户 DIN 标准法兰，含 EN 10204 3.1 材质证书（演示值）',
-    lines: [
-      { product_id: 'demo-fl-p-07', product_name: '对焊法兰 DN100 PN16 (EN)', spec_text: 'EN 1092-1 Type 11 DN100 PN16', std: 'EN 1092-1', material: 'P250GH', qty: 260, unit_cost: 88, gross_weight_kg: 1690, pack_volume_m3: 2.2 },
-      { product_id: 'demo-fl-p-06', product_name: '盲板法兰 BL DN80 CL150', spec_text: 'ASME B16.5 Class 150 DN80 A105 RF', std: 'ASME B16.5', material: 'A105', qty: 150, unit_cost: 47, gross_weight_kg: 585, pack_volume_m3: 0.8 },
-    ],
-  },
-  {
-    no: 'QT-20260927-MTF01', partner: 'metalfar', currency: 'EUR', incoterm: 'CIF',
-    port_loading: '宁波', port_destination: 'Genoa', payment_terms: '即期信用证',
-    lead_time: '45 天', markup_percent: 18, freight: 900, status: '已确认', days_ago: 20, valid_days: 15,
-    notes: '意大利不锈钢对焊管件大货，304/316L（演示值）',
-    lines: [
-      { product_id: 'demo-fl-p-08', product_name: '90E 长半径弯头 DN100 Sch40', spec_text: 'ASME B16.9 LR 90E DN100 Sch40', std: 'ASME B16.9', material: '304', qty: 420, unit_cost: 96, gross_weight_kg: 3780, pack_volume_m3: 5.1 },
-      { product_id: 'demo-fl-p-09', product_name: '等径三通 DN100 Sch40', spec_text: 'ASME B16.9 Tee DN100 Sch40', std: 'ASME B16.9', material: '304', qty: 260, unit_cost: 128, gross_weight_kg: 2600, pack_volume_m3: 3.4 },
-      { product_id: 'demo-fl-p-10', product_name: '同心异径管 6"x4" Sch40', spec_text: 'ASME B16.9 Concentric Reducer 6"x4" Sch40', std: 'ASME B16.9', material: '316L', qty: 180, unit_cost: 142, gross_weight_kg: 1620, pack_volume_m3: 2.1 },
-    ],
-  },
-  {
-    no: 'QT-20260927-SPF01', partner: 'stalprofil', currency: 'EUR', incoterm: 'FOB',
-    port_loading: '上海', port_destination: 'Gdansk', payment_terms: '月结 30 天',
-    lead_time: '35 天', markup_percent: 18, freight: 0, status: '草稿', days_ago: 1, valid_days: 15,
-    notes: '波兰中东欧市场联合推广配套报价（演示值）',
-    lines: [
-      { product_id: 'demo-fl-p-05', product_name: '平焊法兰 SO DN100 CL150', spec_text: 'ASME B16.5 Class 150 DN100 A105 RF', std: 'ASME B16.5', material: 'A105', qty: 900, unit_cost: 43, gross_weight_kg: 2970, pack_volume_m3: 3.6 },
-      { product_id: 'demo-fl-p-01', product_name: '对焊法兰 WN DN50 CL150', spec_text: 'ASME B16.5 Class 150 DN50 A105 RF', std: 'ASME B16.5', material: 'A105', qty: 700, unit_cost: 36, gross_weight_kg: 1890, pack_volume_m3: 2.8 },
-    ],
-  },
-];
-
-interface SeedOrder {
-  no: string;
-  partner: string;
-  currency: string;
-  incoterm: string;
-  status: string;
-  /** 从哪张报价单转来的（可选） */
-  from_quote?: string;
-  days_ago: number;
-  delivery_days: number;
-  notes: string;
-  lines: { product_id: string; product_name: string; qty: number; unit_price: number }[];
-}
-
-const SEED_ORDERS: SeedOrder[] = [
-  {
-    no: 'SO-2026-201', partner: 'fwt', currency: 'USD', incoterm: 'FOB', status: '已发货',
-    from_quote: 'QT-20260927-FWT01', days_ago: 30, delivery_days: 10,
-    notes: '迪拜首批试订单，已订 40HQ 舱位（演示值）',
-    lines: [
-      { product_id: 'demo-fl-p-02', product_name: '对焊法兰 WN DN80 CL150', qty: 300, unit_price: 8.64 },
-      { product_id: 'demo-fl-p-03', product_name: '对焊法兰 WN DN100 CL150', qty: 200, unit_price: 12.96 },
-    ],
-  },
-  {
-    no: 'SO-2026-202', partner: 'rff', currency: 'EUR', incoterm: 'FOB', status: '生产中',
-    from_quote: 'QT-20260927-RFF01', days_ago: 18, delivery_days: 25,
-    notes: '德国 DIN 标准法兰，含 3.1 材质证书（演示值）',
-    lines: [
-      { product_id: 'demo-fl-p-07', product_name: '对焊法兰 DN100 PN16 (EN)', qty: 260, unit_price: 13.40 },
-      { product_id: 'demo-fl-p-06', product_name: '盲板法兰 BL DN80 CL150', qty: 150, unit_price: 7.16 },
-    ],
-  },
-  {
-    no: 'SO-2026-203', partner: 'metalfar', currency: 'EUR', incoterm: 'CIF', status: '生产中',
-    from_quote: 'QT-20260927-MTF01', days_ago: 26, delivery_days: 30,
-    notes: '意大利不锈钢管件大货，约 8 吨（演示值）',
-    lines: [
-      { product_id: 'demo-fl-p-08', product_name: '90E 长半径弯头 DN100 Sch40', qty: 420, unit_price: 14.62 },
-      { product_id: 'demo-fl-p-09', product_name: '等径三通 DN100 Sch40', qty: 260, unit_price: 19.49 },
-      { product_id: 'demo-fl-p-10', product_name: '同心异径管 6"x4" Sch40', qty: 180, unit_price: 21.62 },
-    ],
-  },
-  {
-    no: 'SO-2026-204', partner: 'vanleeuwen', currency: 'EUR', incoterm: 'CIF', status: '已确认',
-    from_quote: 'QT-20260927-VLW01', days_ago: 6, delivery_days: 40,
-    notes: '荷兰框架协议项下首单（演示值）',
-    lines: [
-      { product_id: 'demo-fl-p-07', product_name: '对焊法兰 DN100 PN16 (EN)', qty: 500, unit_price: 13.40 },
-    ],
-  },
-  {
-    no: 'SO-2026-205', partner: 'stellanox', currency: 'USD', incoterm: 'FOB', status: '已确认',
-    days_ago: 3, delivery_days: 35,
-    notes: '迪拜库存商备货首单（演示值）',
-    lines: [
-      { product_id: 'demo-fl-p-05', product_name: '平焊法兰 SO DN100 CL150', qty: 600, unit_price: 7.14 },
-      { product_id: 'demo-fl-p-12', product_name: '平焊法兰 SO DN50 CL150', qty: 800, unit_price: 3.49 },
-    ],
-  },
-  {
-    no: 'SO-2026-206', partner: 'stalprofil', currency: 'EUR', incoterm: 'FOB', status: '已确认',
-    days_ago: 2, delivery_days: 35,
-    notes: '波兰中东欧市场首单（演示值）',
-    lines: [
-      { product_id: 'demo-fl-p-05', product_name: '平焊法兰 SO DN100 CL150', qty: 900, unit_price: 6.55 },
-      { product_id: 'demo-fl-p-01', product_name: '对焊法兰 WN DN50 CL150', qty: 700, unit_price: 5.48 },
-    ],
-  },
-  {
-    no: 'SO-2026-207', partner: 'fwt', currency: 'USD', incoterm: 'CIF', status: '已完成',
-    days_ago: 95, delivery_days: -60,
-    notes: '迪拜客户前序小单，已结清（演示值）',
-    lines: [
-      { product_id: 'demo-fl-p-01', product_name: '对焊法兰 WN DN50 CL150', qty: 400, unit_price: 5.98 },
-      { product_id: 'demo-fl-p-02', product_name: '对焊法兰 WN DN80 CL150', qty: 250, unit_price: 8.64 },
-    ],
-  },
-  {
-    no: 'SO-2026-208', partner: 'metalfar', currency: 'EUR', incoterm: 'FOB', status: '已完成',
-    days_ago: 120, delivery_days: -85,
-    notes: '意大利客户前序订单，已结清（演示值）',
-    lines: [
-      { product_id: 'demo-fl-p-08', product_name: '90E 长半径弯头 DN100 Sch40', qty: 300, unit_price: 14.62 },
-    ],
-  },
-];
-
-// ---------------------------------------------------------------------------
 
 function isoDaysFromNow(days: number): string {
   return new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
@@ -631,26 +416,6 @@ function isoDaysFromNow(days: number): string {
 
 function isoDaysAgo(days: number): string {
   return new Date(Date.now() - days * 86_400_000).toISOString();
-}
-
-/** 售价 = 进价 / 汇率 × (1 + 加价率)，保留 2 位（口径：进价 → 售价加价 18%） */
-function salePrice(unitCostCny: number, currency: string, markupPercent: number): number {
-  const rate = RATE[currency] ?? RATE.USD;
-  return Math.round((unitCostCny / rate) * (1 + markupPercent / 100) * 100) / 100;
-}
-
-/** 按名称找 CRM 现有客户；找不到返回 null（不报错、不新造） */
-function findCustomerId(
-  db: ReturnType<typeof getDb>,
-  userId: string,
-  name: string,
-): string | null {
-  const row = db
-    .prepare(
-      'SELECT id FROM crm_customers WHERE owner_user_id = ? AND name = ? AND deleted_at IS NULL LIMIT 1',
-    )
-    .get(userId, name) as { id: string } | undefined;
-  return row?.id ?? null;
 }
 
 export interface SeedResult {
@@ -680,118 +445,6 @@ export function seedDemoBusinessData(userId: string, force: boolean): SeedResult
   if (force) {
     db.prepare('DELETE FROM biz_projects WHERE owner_user_id = ? AND is_demo = 1').run(userId);
     db.prepare('DELETE FROM biz_proposals WHERE owner_user_id = ? AND is_demo = 1').run(userId);
-    const demoPartners = db
-      .prepare("SELECT id FROM erp_partners WHERE owner_user_id = ? AND is_demo = 1 AND id LIKE 'demo-ex-%'")
-      .all(userId) as { id: string }[];
-    for (const p of demoPartners) {
-      db.prepare('DELETE FROM erp_order_lines WHERE order_id IN (SELECT id FROM erp_orders WHERE partner_id = ?)').run(p.id);
-      db.prepare('DELETE FROM erp_orders WHERE partner_id = ?').run(p.id);
-      db.prepare('DELETE FROM erp_quotation_lines WHERE quotation_id IN (SELECT id FROM erp_quotations WHERE partner_id = ?)').run(p.id);
-      db.prepare('DELETE FROM erp_quotations WHERE partner_id = ?').run(p.id);
-      db.prepare('DELETE FROM erp_partners WHERE id = ?').run(p.id);
-    }
-  }
-
-  // ── 1. ERP 客户（与成交层 CRM 客户同名同国）──
-  const partnerIds: Record<string, string> = {};
-  const insertPartner = db.prepare(
-    `INSERT INTO erp_partners (
-      id, owner_user_id, name, partner_type, contact_name, contact_email,
-      country, currency, payment_terms, notes, tags, is_demo, created_at, updated_at
-    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-  );
-  SEED_PARTNERS.forEach((p, i) => {
-    const id = `demo-ex-pt-${p.key}`;
-    partnerIds[p.key] = id;
-    insertPartner.run(
-      id, userId, p.name, '客户', p.contact_name, p.contact_email,
-      p.country, p.currency, p.payment_terms, p.notes,
-      JSON.stringify(['演示数据', '出口客户']), 1,
-      isoDaysAgo(200 - i * 10), new Date().toISOString(),
-    );
-  });
-
-  // ── 2. 报价单 ──
-  const insertQuote = db.prepare(
-    `INSERT INTO erp_quotations (
-      id, owner_user_id, quote_no, partner_id, quote_date, valid_until,
-      incoterm, port_loading, port_destination, currency, exchange_rate,
-      markup_percent, freight_amount, payment_terms, lead_time, status,
-      notes, total_amount, total_gross_weight_kg, total_pack_volume_m3,
-      tags, is_demo, created_at, updated_at
-    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-  );
-  const insertQuoteLine = db.prepare(
-    `INSERT INTO erp_quotation_lines (
-      id, quotation_id, product_id, product_name, spec_text, std, material,
-      unit, qty, unit_cost, cost_currency, unit_price,
-      line_gross_weight_kg, line_pack_volume_m3, sort_order, created_at, updated_at
-    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-  );
-  const quoteIds: Record<string, string> = {};
-  for (const q of SEED_QUOTATIONS) {
-    const id = randomUUID();
-    quoteIds[q.no] = id;
-    const rate = RATE[q.currency] ?? RATE.USD;
-    const markup = q.markup_percent ?? MARKUP;
-    let total = 0, grossW = 0, vol = 0;
-    q.lines.forEach((l, idx) => {
-      const unitPrice = salePrice(l.unit_cost, q.currency, markup);
-      total += unitPrice * l.qty;
-      grossW += l.gross_weight_kg;
-      vol += l.pack_volume_m3;
-      insertQuoteLine.run(
-        randomUUID(), id, l.product_id, l.product_name, l.spec_text, l.std, l.material,
-        '件', l.qty, l.unit_cost, 'CNY', unitPrice,
-        l.gross_weight_kg, l.pack_volume_m3, idx,
-        isoDaysAgo(q.days_ago), new Date().toISOString(),
-      );
-    });
-    const quoteDate = isoDaysAgo(q.days_ago).slice(0, 10);
-    insertQuote.run(
-      id, userId, q.no, partnerIds[q.partner] ?? null, quoteDate,
-      isoDaysFromNow(q.valid_days),
-      q.incoterm, q.port_loading, q.port_destination, q.currency, rate,
-      markup, q.freight, q.payment_terms, q.lead_time, q.status,
-      q.notes, Math.round((total + q.freight) * 100) / 100,
-      Math.round(grossW * 100) / 100, Math.round(vol * 100) / 100,
-      JSON.stringify(['演示数据']), 1,
-      isoDaysAgo(q.days_ago), new Date().toISOString(),
-    );
-  }
-
-  // ── 3. 订单 ──
-  const insertOrder = db.prepare(
-    `INSERT INTO erp_orders (
-      id, owner_user_id, order_no, partner_id, order_date, delivery_date,
-      incoterm, currency, status, total_amount, notes, tags, is_demo,
-      created_at, updated_at, source_trade_order_id
-    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-  );
-  const insertOrderLine = db.prepare(
-    `INSERT INTO erp_order_lines (
-      id, order_id, product_id, product_name, qty, unit_price, amount,
-      sort_order, created_at, updated_at
-    ) VALUES (?,?,?,?,?,?,?,?,?,?)`,
-  );
-  for (const o of SEED_ORDERS) {
-    const id = `demo-ex-so-${o.no.slice(-3)}`;
-    let total = 0;
-    o.lines.forEach((l, idx) => {
-      const amount = Math.round(l.unit_price * l.qty * 100) / 100;
-      total += amount;
-      insertOrderLine.run(
-        randomUUID(), id, l.product_id, l.product_name, l.qty, l.unit_price, amount,
-        idx, isoDaysAgo(o.days_ago), new Date().toISOString(),
-      );
-    });
-    insertOrder.run(
-      id, userId, o.no, partnerIds[o.partner] ?? null,
-      isoDaysAgo(o.days_ago).slice(0, 10), isoDaysFromNow(o.delivery_days),
-      o.incoterm, o.currency, o.status, Math.round(total * 100) / 100,
-      o.notes, JSON.stringify(['演示数据']), 1,
-      isoDaysAgo(o.days_ago), new Date().toISOString(), null,
-    );
   }
 
   // ── 4. 项目（挂 CRM 现有客户）──
@@ -804,10 +457,11 @@ export function seedDemoBusinessData(userId: string, force: boolean): SeedResult
     ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   );
   const projectIds: Record<string, string> = {};
+  // 🔴 2026-11-25（docs/169）：本地 crm_customers 已删除，演示项目不再挂本地客户 id
+  //   （客户关联在 Odoo 侧做；种子数据不往 Odoo 写，不为了演示污染客户库）。
   let linkedCustomers = 0;
   for (const p of SEED_PROJECTS) {
-    const cid = findCustomerId(db, userId, p.customer);
-    if (cid) linkedCustomers += 1;
+    const cid: string | null = null;
     const id = randomUUID();
     projectIds[p.name] = id;
     insertProject.run(
@@ -828,7 +482,7 @@ export function seedDemoBusinessData(userId: string, force: boolean): SeedResult
     ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   );
   SEED_PROPOSALS.forEach((prop, i) => {
-    const cid = prop.customer ? findCustomerId(db, userId, prop.customer) : null;
+    const cid: string | null = null; // 客户表已删（docs/169）
     insertProposal.run(
       randomUUID(), userId, prop.name, prop.industry, prop.customer_type,
       prop.version, prop.content, prop.quote, JSON.stringify(prop.tags),
@@ -838,18 +492,20 @@ export function seedDemoBusinessData(userId: string, force: boolean): SeedResult
     );
   });
 
+  // 【2026-11-25】ERP 种子已移除：ERP 域（客户/报价/订单）真源在 Odoo，
+  //   本地 erp_* 表已废弃，不再写入（docs/162）。三个计数字段保留为 0，
+  //   只为兼容 /seed-demo 的响应形状，前端只读 message。
   return {
     seeded: true,
     customers: linkedCustomers,
     projects: SEED_PROJECTS.length,
     proposals: SEED_PROPOSALS.length,
-    partners: SEED_PARTNERS.length,
-    quotations: SEED_QUOTATIONS.length,
-    orders: SEED_ORDERS.length,
+    partners: 0,
+    quotations: 0,
+    orders: 0,
     message:
       `已写入演示数据：挂接 CRM 客户 ${linkedCustomers} 家、项目 ${SEED_PROJECTS.length} 个、` +
-      `方案 ${SEED_PROPOSALS.length} 份、ERP 客户 ${SEED_PARTNERS.length} 家、` +
-      `报价单 ${SEED_QUOTATIONS.length} 张、订单 ${SEED_ORDERS.length} 张（均为演示值）`,
+      `方案 ${SEED_PROPOSALS.length} 份（ERP 客户/报价/订单已改由 Odoo 承载，不再种本地）`,
   };
 }
 
@@ -1156,7 +812,8 @@ export function seedDemoTradeData(userId: string, force: boolean): TradeSeedResu
     db.prepare("DELETE FROM trade_samples WHERE owner_user_id = ? AND id LIKE 'demo-trade-%'").run(userId);
   }
 
-  const custId = (name: string) => findCustomerId(db, userId, name);
+  // 客户 id 一律留空：本地客户表已删（docs/169），外贸种子的 customer_id 不再伪造关联
+  const custId = (_name: string): string | null => null;
   const nowStr = new Date().toISOString();
   const daysAgoIso = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
   const dateOf = (iso: string) => iso.slice(0, 10);

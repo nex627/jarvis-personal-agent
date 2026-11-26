@@ -52,9 +52,20 @@ export function resolvePurchaseUser(): string | null {
   return row?.id ?? null;
 }
 
-/** 站内待办：通知的「事实」，飞书只是提醒。 */
+/**
+ * 站内待办：通知的「事实」，飞书只是提醒。
+ *
+ * 2026-11-26（docs/201 §5）：原来写 `business_todos`（系统派发专用表），结果只有
+ * 订单中心的角标读得到，待办中心看不见 —— 同一个采购申请在两个人眼里是两条命。
+ * 现在统一写 `biz_todos`：`source_module='purchase'` 是唯一来源标记，
+ * 待办中心自然能看到，订单中心按同一标记筛出自己那一份视图。
+ *
+ * `kind` 只有 work / approval / notice 三档，原 kind 值（purchase_request 等）
+ * 不进库 —— 标题已经写清了是哪一步，多存一列只会再造一个口径。
+ */
 export function createTodo(input: {
   userId: string;
+  /** 原 kind 值（purchase_request | purchase_rfq_confirm | purchase_rfq_created） */
   kind: string;
   title: string;
   body?: string;
@@ -63,19 +74,23 @@ export function createTodo(input: {
   dueAt?: string | null;
 }): string {
   const id = newId();
+  // 纯告知类进 notice（不占「我的待办」的干活口径），其余都是要人动手的活。
+  const todoKind = input.kind === 'purchase_rfq_created' ? 'notice' : 'work';
   getDb()
     .prepare(
-      `INSERT INTO business_todos (id, user_id, kind, title, body, ref_type, ref_id, status, due_at, created_at, updated_at)
-       VALUES (?,?,?,?,?,?,?,'open',?,?,?)`,
+      `INSERT INTO biz_todos (
+         id, owner_user_id, created_by, kind, title, detail, source_module, ref_id,
+         priority, due_at, is_demo, status, created_at, updated_at
+       ) VALUES (?,?,NULL,?,?,?,'purchase',?,?,?,0,'open',?,?)`,
     )
     .run(
       id,
       input.userId,
-      input.kind,
+      todoKind,
       input.title,
       input.body ?? '',
-      input.refType ?? null,
       input.refId ?? null,
+      todoKind === 'work' ? 'high' : 'normal',
       input.dueAt ?? null,
       now(),
       now(),
@@ -317,53 +332,4 @@ async function currencyId(code: string | null | undefined): Promise<number | und
     logger.warn({ code }, '[purchase] currency lookup failed');
     return undefined;
   }
-}
-
-// ── 站内待办 ────────────────────────────────────────────────────────────────
-
-export function listTodos(
-  userId: string,
-  opts: { status?: string; limit?: number } = {},
-): Array<Record<string, unknown>> {
-  const status = opts.status ?? 'open';
-  const rows = getDb()
-    .prepare(
-      `SELECT * FROM business_todos WHERE user_id = ? AND status = ?
-       ORDER BY created_at DESC LIMIT ?`,
-    )
-    .all(userId, status, Math.min(Number(opts.limit ?? 50) || 50, 200)) as Array<
-    Record<string, unknown>
-  >;
-  return rows;
-}
-
-export function unreadTodoCount(userId: string): number {
-  const row = getDb()
-    .prepare(
-      `SELECT COUNT(*) AS n FROM business_todos WHERE user_id = ? AND status = 'open' AND read_at IS NULL`,
-    )
-    .get(userId) as { n: number };
-  return row.n;
-}
-
-export function markTodo(id: string, userId: string, action: 'read' | 'done' | 'reopen'): boolean {
-  const db = getDb();
-  const row = db.prepare('SELECT * FROM business_todos WHERE id = ? AND user_id = ?').get(id, userId) as
-    | { id: string }
-    | undefined;
-  if (!row) return false;
-  if (action === 'read') {
-    db.prepare('UPDATE business_todos SET read_at = COALESCE(read_at, ?), updated_at = ? WHERE id = ?').run(
-      now(),
-      now(),
-      id,
-    );
-  } else if (action === 'done') {
-    db.prepare(
-      "UPDATE business_todos SET status='done', read_at=COALESCE(read_at, ?), updated_at=? WHERE id=?",
-    ).run(now(), now(), id);
-  } else {
-    db.prepare("UPDATE business_todos SET status='open', updated_at=? WHERE id=?").run(now(), id);
-  }
-  return true;
 }

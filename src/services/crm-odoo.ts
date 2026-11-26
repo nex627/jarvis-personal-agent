@@ -793,6 +793,17 @@ export async function createCustomer(input: {
   // 线索主题始终用 input.name，不被公司名覆盖
   const lv = leadValues({ ...input, name: input.name } as never);
   (lv as Record<string, unknown>).partner_id = partnerId;
+  // 🔴 2026-11-25：联系人四件套同步到 crm.lead。
+  //    原来只写了 res.partner 的 email/phone 和 crm_ext 的 contact_name/title，
+  //    crm.lead 的 contact_name / function / email_from 全是空 ⇒ CRM 客户详情的主
+  //    联系人显示成公司名（`loadCustomerContacts` 回落 `p.name`），看着像联系人丢了。
+  //    `updateCustomer` 早就在写这三个字段，create 侧漏了。
+  if (input.contact_name) (lv as Record<string, unknown>).contact_name = String(input.contact_name);
+  if (input.contact_title) (lv as Record<string, unknown>).function = String(input.contact_title);
+  if (input.contact_phone && !(lv as Record<string, unknown>).phone) {
+    (lv as Record<string, unknown>).phone = String(input.contact_phone);
+  }
+  if (input.contact_email) (lv as Record<string, unknown>).email_from = String(input.contact_email);
   if (stageHit) {
     (lv as Record<string, unknown>).stage_id = stageHit.stageId;
     if (stageHit.isWon) (lv as Record<string, unknown>).probability = 100;
@@ -830,6 +841,16 @@ export async function createCustomer(input: {
     intent_level: input.intent_level || '中',
     source: input.source || '',
     intent_product: String(input.intent_product || ''),
+    // 🔴 2026-11-25：补三个原先只存在于本地 crm_customers 的列。
+    //    `crm-import` 改成单写 Odoo 后（docs/164 A2），这三个字段没有别处可落：
+    //    budget_estimate 只把数值转成 expected_revenue，原文会丢；
+    //    deal_probability 只有在「赢单」时才被写成 100；
+    //    follow_up_records 完全没有对应字段。
+    budget_estimate: String(input.budget_estimate || ''),
+    deal_probability: Number.isFinite(Number(input.deal_probability))
+      ? Number(input.deal_probability)
+      : 50,
+    follow_up_records: String(input.follow_up_records || ''),
   });
   const customerId = customerIdOf(leadId);
   logger.info({ customerId, partnerId, leadId }, '[crm-odoo] customer created');
@@ -856,6 +877,8 @@ const EXT_KEYS = [
   // 意向产品：2026-10-28 从标题后缀搬到这里。原来靠 `${name} · ${intent_product}`
   // 拼进 Odoo 主题，导致主题被污染、且要 split(' · ') 反解字段。
   'intent_product',
+  // 2026-11-25 随 crm-import 单写 Odoo 补齐（原只在本地 crm_customers 有列）
+  'budget_estimate', 'deal_probability', 'follow_up_records',
 ] as const;
 
 /** 更新：主体字段散到 partner / lead；扩展字段进 crm_ext。 */

@@ -6,9 +6,12 @@
  *   ② 中：板块内页面标签（原型 `.subnav-link`），每个都是**独立 URL**，可刷新、收藏、直开；
  *   ③ 右：当前页操作（原型 `syncTopbarActions()` 把当前页 `page-actions` 搬进顶栏）。
  *
- * 七个板块的标签清单**逐字取自原型** `subnavHtml()`（2026-11-22 复核）：
- *   客户与商机 4 项 / 订单与交付 6 项 / 采购与库存 7 项 / 营销增长 4 项
- *   / 财务 4 项（原型 6 项，其余 2 个缺数据模型）/ 经营看板 / 待办中心（原型只有板块名）
+ * 板块的标签清单**逐字取自原型** `subnavHtml()`（2026-11-22 复核）：
+ *   客户与商机 4 项 / 订单与交付 6 项 / 采购与库存 7 项 / 增长工具 4 项
+ *   / 财务 4 项（原型 6 项，其余 2 个缺数据模型）/ 经营看板
+ * 「待办中心」2026-11-26 移回主导航「智能工作台」（docs/201 §6），不属业务经营，
+ * 因此这里不再有它的板块项 —— 打开 /todo-center 不显示本栏。
+ * 「增长工具」原为「营销增长」板块，2026-11-26 主导航撤销后仅作四页顶部互跳（docs/193）。
  * 未实现的页面**不进标签栏** —— 宁缺一个标签，不做死链。
  *
  * 右侧按钮分两类：
@@ -43,6 +46,8 @@ interface BoardTab {
 interface BoardDef {
   /** 左侧板块名（原型的 subnav-label） */
   label: string;
+  /** 页面自己已经有 h1 同名标题时置 true，避免顶栏与页内标题重复 */
+  hideLabel?: boolean;
   /** 判定「当前是否在这个板块」 */
   match: (path: string) => boolean;
   tabs: BoardTab[];
@@ -70,6 +75,9 @@ const BOARDS: BoardDef[] = [
       { label: '客户列表', to: '/crm/customers', page: 'customers' },
       { label: '客户公海', to: '/crm/pool', page: 'pool' },
       { label: '商机管道', to: '/crm/opportunities', page: 'opportunities' },
+      // 2026-11-26 docs/201 §9：方案库从知识库移到这里 —— 方案是给某个客户的，
+      // 跟着客户走，不是「人写的知识条目」。数据仍是 /api/business/proposals。
+      { label: '方案库', to: '/crm/proposals', page: 'proposals' },
     ],
     actions: 'crm',
   },
@@ -109,7 +117,10 @@ const BOARDS: BoardDef[] = [
     actions: 'declarative',
   },
   {
-    label: '营销增长',
+    // 2026-11-26 docs/193：主导航的「营销增长」板块已撤销，四页归入「智能应用」组。
+    // 这里保留这组，只作为这四页之间的顶部互跳；板块名改成「增长工具」，
+    // 不让一个已撤销的板块名继续出现在页面顶部。
+    label: '增长工具',
     match: (p) =>
       p.startsWith('/growth') ||
       p.startsWith('/email-business') ||
@@ -139,7 +150,19 @@ const BOARDS: BoardDef[] = [
     actions: 'declarative',
   },
   { label: '经营看板', match: (p) => p === '/dashboard', tabs: [] },
-  { label: '待办中心', match: (p) => p === '/todo' || p === '/todo-center', tabs: [] },
+  // 2026-11-26 docs/201 §15：自动化的两个页签搬到顶栏。
+  // 顶栏 tab 按 pathname 判定（不认 query），所以 run 记录用 /automation/runs 独立路径。
+  // 页内已有 h1「自动化」，这里 hideLabel 只保留标签条。
+  {
+    label: '自动化',
+    hideLabel: true,
+    match: (p) => p === '/automation' || p.startsWith('/automation/'),
+    tabs: [
+      { label: '自动化', to: '/automation', page: 'automation' },
+      { label: '运行记录', to: '/automation/runs', page: 'automation-runs' },
+    ],
+    actions: 'declarative',
+  },
 ];
 
 /** 当前页右侧动作（原型各页 `pageHead(...)` 里的 `.page-actions` 原样搬过来） */
@@ -197,6 +220,7 @@ const PAGE_ACTIONS: Record<string, ActionDef[]> = {
     { key: 'new-campaign', label: '新建邮件活动', icon: Plus, variant: 'primary', to: '/email-business' },
   ],
   finance: [
+    { key: 'open-expenses', label: '报销单', icon: ClipboardList, variant: 'outline', hint: '报销单：打开 ERP 报销模块' },
     { key: 'export-ar-aging', label: '导出应收账龄', icon: Download, variant: 'outline', hint: '应收账龄：数据加载中，请稍候' },
     { key: 'export-ap-payables', label: '导出应付未结清', icon: Download, variant: 'outline', hint: '应付：数据加载中，请稍候' },
     { key: 'new-payment', label: '登记收款', icon: Plus, variant: 'primary', hint: '登记收款：请到发票台账选择发票' },
@@ -401,15 +425,19 @@ export function BusinessSubNav() {
 
   return (
     <nav
-      aria-label="业务经营板块导航"
+      aria-label={`${board.label}板块导航`}
       className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-4 border-b border-border bg-card px-5"
     >
       {/* ① 板块名：当前处在一级板块的哪一块（原型的 subnav-label） */}
-      <span className="shrink-0 text-sm font-semibold text-foreground">{board.label}</span>
+      {board.hideLabel ? null : (
+        <span className="shrink-0 text-sm font-semibold text-foreground">{board.label}</span>
+      )}
 
       {board.tabs.length > 0 && (
         <>
-          <span aria-hidden className="h-5 w-px shrink-0 bg-border" />
+          {board.hideLabel ? null : (
+            <span aria-hidden className="h-5 w-px shrink-0 bg-border" />
+          )}
           {/* ② 页面标签：每个都是独立 URL */}
           <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
             {board.tabs.map((tab) => {

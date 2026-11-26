@@ -44,6 +44,9 @@ Thumbs.db
 dist-base-test/
 dist-base-test-next/
 dist-bt-*/
+# 测试服发版构建（--outDir dist-deploy，docs/173）——vite 默认会先清空 dist，
+# 而一次清 300+ 文件会命中本机安全删除钩子的批量阈值，所以发版单独出目录
+dist-deploy/
 # 本地 8787 构建产物（org=sanshi 根路径，docs/113）
 dist-local-*/
 

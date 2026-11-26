@@ -1517,7 +1517,13 @@ export async function loadAutomationBoardFromApi(
     { code: string; name: string; source: AutomationSource; workspace: string }
   >();
 
-  const taskRows = tasksOk ? tasks : [];
+  // 2026-11-26 docs/201 §11.3：回收站里的任务不再进主清单。
+  // 改前用的 tasks 全量，导致「定时任务」页签删掉的任务仍作为一行留在
+  // 「自动化」清单（状态显示已暂停，看起来还活着）。
+  const deletedTaskIds = new Set(
+    (tasksOk ? tasks : []).filter((t) => !!t.deleted_at).map((t) => strA(t.id)),
+  );
+  const taskRows = (tasksOk ? tasks : []).filter((t) => !t.deleted_at);
   taskRows.forEach((t) => {
     const taskId = strA(t.id);
     const auto = autoByTask.get(taskId);
@@ -1601,6 +1607,9 @@ export async function loadAutomationBoardFromApi(
   autoRows.forEach((r) => {
     const taskId = strA(r.scheduled_task_id);
     if (taskId && unitByTask.has(taskId)) return;
+    // 关联的调度任务已进回收站，或自动化本身已归档：不在主清单出现
+    if (taskId && deletedTaskIds.has(taskId)) return;
+    if (strA(r.status) === 'archived') return;
     const id = strA(r.id);
     automations.push({
       id,
@@ -1886,18 +1895,32 @@ export async function createAutomationFromDraft(input: {
     return { ok: false, error: errMsg(err) };
   }
   try {
-    await api.post(`/api/business/automations/${id}/submit`);
+    await api.post(`/api/business/automations/${id}/publish`);
     return { ok: true, automationId: id };
   } catch (err) {
     return {
       ok: false,
-      error: `自动化已创建为草稿，但提交审批失败：${errMsg(err)}`,
+      error: `自动化已创建为草稿，但发布失败：${errMsg(err)}`,
       automationId: id,
     };
   }
 }
 
-/** 将已有草稿提交审批（用于创建成功但提交失败后的恢复，或后端已有草稿）。 */
+/** 发布草稿到系统调度器（2026-11-26 docs/201 §12：审批层去掉后，草稿可直接发布）。
+ *  用于创建成功但发布失败后的重试。 */
+export async function publishAutomation(
+  automationId: string,
+): Promise<MutationOutcome> {
+  try {
+    await api.post(`/api/business/automations/${automationId}/publish`);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: errMsg(err) };
+  }
+}
+
+/** @deprecated 2026-11-26 docs/201 §12 起 UI 不再调用：审批层已去掉，草稿直接 publish。
+ *  接口保留供将来多角色时接回。 */
 export async function submitAutomation(
   automationId: string,
 ): Promise<MutationOutcome> {
@@ -1912,7 +1935,7 @@ export async function submitAutomation(
 /**
  * 发布审批决议：批准 = approve + publish（写入系统调度器）；
  * 驳回 = approve(rejected)（自动化退回草稿）。仅管理员，且审批回避由后端强制。
- */
+ * @deprecated 2026-11-26 docs/201 §12 起 UI 不再调用（审批层已去掉）。 */
 export async function decideAutomationApproval(
   automationId: string,
   decision: 'approved' | 'rejected',

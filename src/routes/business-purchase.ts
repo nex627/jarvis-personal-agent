@@ -12,9 +12,6 @@ import type { AuthUser } from '../types.js';
 import {
   createRfqForPr,
   listPurchaseRequests,
-  listTodos,
-  markTodo,
-  unreadTodoCount,
 } from '../services/purchase-request.js';
 import { BusinessError } from '../services/erp-odoo.js';
 import { odooCallKw } from '../services/odoo-client.js';
@@ -111,37 +108,7 @@ router.get('/vendors', async (c) => {
   }
 });
 
-// ── 站内待办（通知的「事实」）──────────────────────────────────────────────
-//
-// 🔴 路径必须带 `business-` 前缀：`GET /api/business/todos` 已经被「待办中心」
-//    占用（business.ts，读 todos 表、按 scope 分区、有优先级排序）。同名会被
-//    本路由先命中，待办中心直接变成空列表 —— 实测踩过一次。
-//    这里读的是 business_todos（系统派发：订单确认 → 采购申请），与人工待办是两张表。
-
-router.get('/business-todos', (c) => {
-  const user = c.get('user') as AuthUser;
-  return c.json({
-    todos: listTodos(user.id, {
-      status: c.req.query('status') || undefined,
-      limit: Number(c.req.query('limit') ?? 50),
-    }),
-  });
-});
-
-router.get('/business-todos/unread-count', (c) => {
-  const user = c.get('user') as AuthUser;
-  return c.json({ unread: unreadTodoCount(user.id) });
-});
-
-router.post('/business-todos/:id/:action', (c) => {
-  const user = c.get('user') as AuthUser;
-  const action = c.req.param('action');
-  if (!['read', 'done', 'reopen'].includes(action)) {
-    return c.json({ error: 'action 只能是 read / done / reopen' }, 400);
-  }
-  const ok = markTodo(c.req.param('id'), user.id, action as 'read' | 'done' | 'reopen');
-  if (!ok) return c.json({ error: '待办不存在或不属于当前账号' }, 404);
-  return c.json({ ok: true });
-});
+// 站内待办已统一到 biz_todos（docs/201 §5）：采购申请待办由待办中心展示，
+// 这里不再暴露第二套 /business-todos 接口。
 
 export default router;

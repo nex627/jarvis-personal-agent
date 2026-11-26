@@ -29,6 +29,10 @@ import {
   withIndustryBrief,
 } from './pipe-fitting-industry.js';
 import { STAFF_ROLES_V2 } from './bot-group-staff-library-v2.js';
+import {
+  capabilityOf,
+  STAFF_TOOL_BOUNDARY,
+} from './staff-capability-map.js';
 
 /**
  * 角色库内容版本。改动本文件里的名字/提示词/头像后必须提升它，
@@ -36,8 +40,12 @@ import { STAFF_ROLES_V2 } from './bot-group-staff-library-v2.js';
  *
  * 2026-10-25：教练（staff-coach）加考核能力（10 题、百分制、及格线 80、讲评与补练计划），
  * 陪练从学习中心移出、并入教练 —— 提示词与 blurb 都变了，必须提版本才会同步到存量档案。
+ *
+ * 2026-11-25：按 docs/182/185 给角色挂上 45 项场景与工具摘要（写进 tools_prompt），
+ * 场景数据集中在 staff-capability-map.ts，38 个角色全覆盖（29 有场景 + 9 待排查）。
+ * 不删、不并角色（docs/184 冻结）。tools_prompt 变了，必须提版本同步存量档案。
  */
-export const STAFF_LIBRARY_VERSION = '2026-10-25-coach-exam';
+export const STAFF_LIBRARY_VERSION = '2026-11-25-capability-tools';
 
 /**
  * 数字员工的 agents_prompt：行业化工作流 + 共用行业口径 + 入会纪律。
@@ -70,6 +78,10 @@ export interface StaffRole {
   /** 图片加载不出时的兜底 emoji 与底色 */
   avatarEmoji: string;
   avatarColor: string;
+  /** 承接的 45 项编号（来自 docs/182，经 docs/185 场景卡核对）；未承接写 [] */
+  capabilityRefs: string[];
+  /** 挂的工具摘要（已接 / 待补 / 不走工具 / 靠外部）；未承接写 '' */
+  toolSummary: string;
 }
 
 /** 数字员工与专家角色统一使用的 runtime_policy（managed 上下文 + 继承 Skills/MCP）。 */
@@ -83,8 +95,11 @@ const STAFF_RUNTIME_POLICY = {
   mcp: { mode: 'inherit' as const, ids: [] as string[] },
 };
 
-export const STAFF_ROLES: StaffRole[] = [
-  ...(STAFF_ROLES_V2 as StaffRole[]),  {
+/** 角色底稿（不含场景字段，由 staff-capability-map.ts 统一注入）。 */
+type StaffRoleBase = Omit<StaffRole, 'capabilityRefs' | 'toolSummary'>;
+
+const STAFF_ROLES_BASE: StaffRoleBase[] = [
+  ...(STAFF_ROLES_V2 as StaffRoleBase[]),  {
     profileId: 'staff-coach',
     name: '教练',
     title: '外贸学习教练',
@@ -119,7 +134,7 @@ export const STAFF_ROLES: StaffRole[] = [
 
   {
     profileId: 'staff-ops-chief',
-    name: '运营中枢',
+    name: '小秘书',
     title: '经营协调专员（内部调度）',
     blurb:
       '接经营目标、拆任务、派活给各位数字员工，汇总结果并对冲突意见做收敛判断。',
@@ -476,6 +491,16 @@ export const STAFF_ROLES: StaffRole[] = [
   },
 ];
 
+/**
+ * 场景字段统一注入（docs/182 / docs/185）：38 个角色全覆盖，
+ * 未承接 45 项的 9 个角色 capabilityRefs=[]、toolSummary=''。
+ * 这样不必逐个改角色对象，也不删不改任何岗位底稿。
+ */
+export const STAFF_ROLES: StaffRole[] = STAFF_ROLES_BASE.map((role) => ({
+  ...role,
+  ...capabilityOf(role.profileId),
+}));
+
 /** 可担任主持人的数字员工（总管）。 */
 const HOST_STAFF_PROFILE_ID = 'staff-ops-chief';
 
@@ -552,6 +577,9 @@ export function ensureStaffRoleProfiles(ownerUserId: string): void {
           name: role.name,
           identityPrompt: role.systemPrompt,
           agentsPrompt: staffAgentsPrompt(role.workflowPrompt),
+          toolsPrompt: role.toolSummary
+            ? `${role.toolSummary}\n\n${STAFF_TOOL_BOUNDARY}`
+            : '',
           promptMode: 'append',
           avatarEmoji: role.avatarEmoji,
           avatarColor: role.avatarColor,
@@ -577,6 +605,9 @@ export function ensureStaffRoleProfiles(ownerUserId: string): void {
         name: role.name,
         identityPrompt: role.systemPrompt,
         agentsPrompt: staffAgentsPrompt(role.workflowPrompt),
+        toolsPrompt: role.toolSummary
+          ? `${role.toolSummary}\n\n${STAFF_TOOL_BOUNDARY}`
+          : '',
         avatarEmoji: role.avatarEmoji,
         avatarColor: role.avatarColor,
         avatarUrl: role.avatarUrl,

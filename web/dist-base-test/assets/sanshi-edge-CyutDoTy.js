@@ -1,1 +1,0 @@
-function r(){if(!(typeof window>"u"))return window.sanshiEdge}function t(){var n;return(n=r())==null?void 0:n.knowledge}function e(){var n;return(n=r())==null?void 0:n.customs}function o(n){if(!n.ok)throw new Error(n.error??"桌面端处理失败");return n.data}export{r as a,t as b,e as g,o as u};

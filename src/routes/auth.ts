@@ -701,7 +701,8 @@ authRoutes.post('/register', async (c) => {
       'Failed to grant welcome credits during registration',
     );
   }
-  if (getSystemSettings().newCustomerAutoSeed !== false && result.role !== 'admin') {
+  // 🔴 2026-11-25（docs/168）：默认关闭（settings 默认 false），避免清完库又回灌演示数据。
+  if (getSystemSettings().newCustomerAutoSeed === true && result.role !== 'admin') {
     try {
       seedDemoBusinessData(userId, false);
       seedDemoTodoData(userId, false);

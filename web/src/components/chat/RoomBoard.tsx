@@ -62,7 +62,10 @@ export function RoomBoard({
     );
 
   return (
-    <aside className="hidden w-[300px] flex-shrink-0 flex-col border-r border-border/70 bg-surface/40 xl:flex">
+    <aside
+      data-room-board
+      className="hidden w-[300px] flex-shrink-0 flex-col border-r border-border/70 bg-surface/40 xl:flex"
+    >
       <div className="flex h-12 flex-shrink-0 items-center gap-2 border-b border-border px-4">
         <DoorOpen className="size-4 text-[#8b6333]" />
         <span className="text-[13px] font-semibold">房间</span>

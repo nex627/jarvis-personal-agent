@@ -11,12 +11,8 @@ import type { Variables } from '../web-context.js';
 import { authMiddleware } from '../middleware/auth.js';
 import type { AuthUser } from '../types.js';
 import { getDb } from '../db.js';
-import {
-  nowIso,
-  publicPoolCondition,
-  randomUUID,
-  writeAudit,
-} from '../services/business/shared.js';
+import { getCustomerNames } from '../services/crm-odoo.js';
+import { nowIso, randomUUID, writeAudit } from '../services/business/shared.js';
 import { LIFECYCLE_STAGES } from '../services/business/rules.js';
 import { mailTrackBaseUrl } from '../services/business/mail-send.js';
 
@@ -63,37 +59,40 @@ cockpit.get('/cockpit/overview', async (c) => {
       odooOrderAgg(user),
     ]);
   } catch (err) {
-    // Odoo 不可用：降级读旧库，页面不白屏（会在 extra 里标 _degraded）
-    const loggerFallback = db
-      .prepare(
-        `SELECT COUNT(*) AS n FROM crm_customers WHERE deleted_at IS NULL`,
-      )
-      .get() as { n: number };
-    customers = { total: loggerFallback.n, private: 0, public_pool: 0 };
+    // 🔴 2026-11-25（docs/168）：原来降级去读本地 crm_customers（已删表）。
+    //   现在 Odoo 不可用就如实给 0，并保留 _degraded 标记 —— 不拿本地空表充数。
+    void err;
+    customers = { total: 0, private: 0, public_pool: 0 };
   }
-  const inquiries = db
-    .prepare(
-      `SELECT COUNT(*) AS n FROM trade_inquiries WHERE deleted_at IS NULL AND status IN ('新建','已分配','跟进中')${owner.sql}`,
-    )
-    .get(...owner.params) as { n: number };
+
+  // 🔴 2026-11-25（docs/170 · A1）：询盘 / 应收改与明细页同源。
+  //   原来读 trade_inquiries / trade_receivables —— 纯 Odoo 单不建本地影子行，
+  //   这两张表常态为空 ⇒ 看板恒 0，而明细页有数。现在直接复用明细页的函数：
+  //     询盘 → listInquiryRows()（/api/business/inquiries 用的同一个）
+  //     应收 → listInvoices()（/api/erp/invoices / 应收台账用的同一个）
+  //   Odoo 不可用 → 如实 0 + _degraded，**不回落本地空表**（回落等于撒谎）。
+  const degraded: string[] = [];
+  let inquiryStats = { in_progress: 0, total: 0, by_status: [] as Array<{ status: string; n: number }> };
+  let receivableAgg = {
+    count: 0,
+    by_currency: [] as Array<{ currency: string; n: number; amount: number }>,
+    overdue: [] as Array<{ id: string; invoice_no: string; partner_name: string; currency: string; amount: number; due_date: string; overdue_days: number }>,
+    overdue_by_currency: [] as Array<{ currency: string; n: number; amount: number }>,
+  };
+  {
+    const { odooInquiryStats, odooReceivableAgg } = await import(
+      '../services/business/cockpit-odoo.js'
+    );
+    const [inq, recv] = await Promise.allSettled([
+      odooInquiryStats(user),
+      odooReceivableAgg(),
+    ]);
+    if (inq.status === 'fulfilled') inquiryStats = inq.value;
+    else degraded.push('inquiries');
+    if (recv.status === 'fulfilled') receivableAgg = recv.value;
+    else degraded.push('receivables');
+  }
   const ordersOpen = { n: orderAgg.open };
-  const receivables = db
-    .prepare(
-      `SELECT COUNT(*) AS n, COALESCE(SUM(r.amount),0) AS due FROM trade_receivables r
-      JOIN trade_sales_orders o ON o.id = r.order_id
-      WHERE r.kind = 'plan' AND r.status IN ('pending','overdue') AND o.deleted_at IS NULL${owner.sql}`,
-    )
-    .get(...owner.params) as { n: number; due: number };
-  // 应收金额按币种分解（C3）：`amount_due` 直接跨币种相加只是笔数口径的粗略参考，
-  // 汇报口径必须看 due_by_currency
-  const receivablesByCurrency = db
-    .prepare(
-      `SELECT o.currency, COALESCE(SUM(r.amount),0) AS due FROM trade_receivables r
-      JOIN trade_sales_orders o ON o.id = r.order_id
-      WHERE r.kind = 'plan' AND r.status IN ('pending','overdue') AND o.deleted_at IS NULL${owner.sql}
-      GROUP BY o.currency ORDER BY due DESC`,
-    )
-    .all(...owner.params) as { currency: string; due: number }[];
   const mailsSent = db
     .prepare(
       `SELECT COUNT(*) AS n FROM mail_messages WHERE direction = 'out' AND status = 'sent' AND created_at >= ?${owner.sql}`,
@@ -128,8 +127,13 @@ cockpit.get('/cockpit/overview', async (c) => {
       {
         key: 'inquiries',
         label: '进行中询盘',
-        value: inquiries.n,
-        drill_down: '/orders?view=inquiries&status=进行中',
+        value: inquiryStats.in_progress,
+        extra: {
+          total: inquiryStats.total,
+          by_status: inquiryStats.by_status,
+          ...(degraded.includes('inquiries') ? { degraded: true } : {}),
+        },
+        drill_down: '/orders/inquiries?status=进行中',
       },
       {
         key: 'orders',
@@ -144,15 +148,19 @@ cockpit.get('/cockpit/overview', async (c) => {
       {
         key: 'receivables',
         label: '待回款笔数',
-        value: receivables.n,
+        value: receivableAgg.count,
         extra: {
-          amount_due: receivables.due,
-          due_by_currency: receivablesByCurrency.map((r) => ({
-            currency: r.currency || 'USD',
-            amount: Number(r.due ?? 0),
+          // 跨币种直接相加只是量级参考，汇报看 due_by_currency（docs/170 §2）
+          amount_due: receivableAgg.by_currency.reduce((s, r) => s + r.amount, 0),
+          due_by_currency: receivableAgg.by_currency.map((r) => ({
+            currency: r.currency,
+            amount: r.amount,
+            n: r.n,
           })),
+          overdue_count: receivableAgg.overdue.length,
+          ...(degraded.includes('receivables') ? { degraded: true } : {}),
         },
-        drill_down: '/orders?view=receivables',
+        drill_down: '/finance/receivables',
       },
       {
         key: 'mails_sent_7d',
@@ -173,6 +181,8 @@ cockpit.get('/cockpit/overview', async (c) => {
         drill_down: '/chat?tab=todo',
       },
     ],
+    // 哪几张卡的 Odoo 源没读到（值已如实为 0，不回落本地空表）
+    ...(degraded.length ? { _degraded: degraded } : {}),
   });
 });
 
@@ -200,23 +210,16 @@ cockpit.get('/cockpit/funnel', async (c) => {
       _source: 'odoo',
     });
   } catch (err) {
-    // 降级：旧 SQLite 口径（阶段为引擎 7 档）
-    const db = getDb();
-    const owner = scopeClause(user);
-    const rows = db
-      .prepare(
-        `SELECT COALESCE(lifecycle_stage, '线索') AS stage, COUNT(*) AS n FROM crm_customers
-      WHERE deleted_at IS NULL${owner.sql} GROUP BY stage`,
-      )
-      .all(...owner.params) as Array<{ stage: string; n: number }>;
-    const byStage = new Map(rows.map((r) => [r.stage, r.n]));
+    // 🔴 2026-11-25（docs/168）：原来降级读本地 crm_customers 的引擎 7 档阶段。
+    //   表已删除，Odoo 读不到就返回「全 0 + _degraded」，不猜阶段。
+    void err;
     return c.json({
       stages: LIFECYCLE_STAGES.map((s) => ({
         stage: s,
-        count: byStage.get(s) ?? 0,
+        count: 0,
         drill_down: `/crm?lifecycle_stage=${encodeURIComponent(s)}`,
       })),
-      _source: 'sqlite',
+      _source: 'none',
       _degraded: true,
     });
   }
@@ -229,8 +232,7 @@ cockpit.get('/cockpit/orders', async (c) => {
   const db = getDb();
   const owner = scopeClause(user);
   // 🔴 2026-11-05：by_status / delayed_orders 改按 Odoo 算（与订单中心同源）。
-  //   应收（overdue_receivables）仍读 trade_receivables —— 那是自研履约层的分期计划，
-  //   Odoo 侧没有对应结构。
+  //   🔴 2026-11-25（docs/170）：overdue_receivables 也已改发票源，见下方。
   let byStatus: Array<{ status: string; currency: string; n: number; amount: number }> = [];
   let delayed: Array<{ id: string; order_no: string; status: string; ship_date: string }> = [];
   try {
@@ -256,19 +258,38 @@ cockpit.get('/cockpit/orders', async (c) => {
       )
       .all(...owner.params) as typeof delayed;
   }
-  const overdueReceivables = db
-    .prepare(
-      `SELECT r.id, r.order_id, r.stage, r.amount, r.currency, r.due_date, o.order_no
-      FROM trade_receivables r JOIN trade_sales_orders o ON o.id = r.order_id
-      WHERE r.kind = 'plan' AND r.status != 'paid' AND r.due_date != ''
-      AND r.due_date < date('now') AND o.deleted_at IS NULL${owner.sql}
-      ORDER BY r.due_date ASC LIMIT 20`,
-    )
-    .all(...owner.params);
+  // 🔴 2026-11-25（docs/170）：应收改**发票源**（与 `/api/erp/invoices`、应收台账同函数）。
+  //   原来读 `trade_receivables`（自研履约层的分期计划）—— 纯 Odoo 单不建本地行，
+  //   这张卡于是恒显示「没有逾期应收」，而台账里其实有逾期发票。
+  //   分期计划不再进看板（是否与发票合并另立议题，见 docs/170 §7）。
+  let overdueReceivables: Array<Record<string, unknown>> = [];
+  let receivablesDegraded = false;
+  try {
+    const { odooReceivableAgg } = await import(
+      '../services/business/cockpit-odoo.js'
+    );
+    const agg = await odooReceivableAgg();
+    overdueReceivables = agg.overdue.map((r) => ({
+      id: r.id,
+      invoice_no: r.invoice_no,
+      // 前端应收账龄卡读 `order_no`；发票没有订单号时留空，由页面回落到发票号
+      order_no: r.invoice_no,
+      so_id: r.so_id,
+      partner_name: r.partner_name,
+      amount: r.amount,
+      currency: r.currency,
+      due_date: r.due_date,
+      overdue_days: r.overdue_days,
+    }));
+  } catch (err) {
+    void err;
+    receivablesDegraded = true;
+  }
   return c.json({
     by_status: byStatus,
     delayed_orders: delayed,
     overdue_receivables: overdueReceivables,
+    ...(receivablesDegraded ? { _degraded: ['overdue_receivables'] } : {}),
     drill_down: '/orders?view=orders',
   });
 });
@@ -387,14 +408,9 @@ cockpit.get('/cockpit/alerts', async (c) => {
     void odooToHcMap;
     delayedOrders = agg.delayed;
   } catch {
-    dueFollowups = db
-      .prepare(
-        `SELECT id, name, next_follow_up_at FROM crm_customers
-      WHERE deleted_at IS NULL AND next_follow_up_at != '' AND next_follow_up_at IS NOT NULL
-      AND next_follow_up_at <= datetime('now', '+1 day')${owner.sql}
-      ORDER BY next_follow_up_at ASC LIMIT 20`,
-      )
-      .all(...owner.params) as Array<Record<string, unknown>>;
+    // 🔴 2026-11-25（docs/168）：客户侧降级读本地表已不可行（表已删），置空；
+    //   订单侧仍读本地 trade_sales_orders（履约层未迁移）。
+    dueFollowups = [];
     delayedOrders = db
       .prepare(
         `SELECT id, order_no, status, ship_date FROM trade_sales_orders
@@ -412,15 +428,28 @@ cockpit.get('/cockpit/alerts', async (c) => {
       ORDER BY valid_until ASC LIMIT 20`,
     )
     .all(...owner.params);
-  const overdueReceivables = db
-    .prepare(
-      `SELECT r.id, r.amount, r.currency, r.due_date, o.order_no FROM trade_receivables r
-      JOIN trade_sales_orders o ON o.id = r.order_id
-      WHERE r.kind = 'plan' AND r.status != 'paid' AND r.due_date != ''
-      AND r.due_date < date('now') AND o.deleted_at IS NULL${owner.sql}
-      ORDER BY r.due_date ASC LIMIT 20`,
-    )
-    .all(...owner.params);
+  // 逾期应收：发票源（与 /cockpit/orders、应收台账同一函数，docs/170）
+  let overdueReceivables: Array<Record<string, unknown>> = [];
+  let receivablesDegraded = false;
+  try {
+    const { odooReceivableAgg } = await import(
+      '../services/business/cockpit-odoo.js'
+    );
+    const agg = await odooReceivableAgg();
+    overdueReceivables = agg.overdue.map((r) => ({
+      id: r.id,
+      invoice_no: r.invoice_no,
+      order_no: r.invoice_no,
+      so_id: r.so_id,
+      partner_name: r.partner_name,
+      amount: r.amount,
+      currency: r.currency,
+      due_date: r.due_date,
+      overdue_days: r.overdue_days,
+    }));
+  } catch {
+    receivablesDegraded = true;
+  }
   const failedAutomations = db
     .prepare(
       // 时间窗与自动化中心「失败（近 7 天）」同口径：不加窗会把三个月里的失败
@@ -440,14 +469,23 @@ cockpit.get('/cockpit/alerts', async (c) => {
   const followUpOwnerSql =
     user.role === 'admin' ? '' : ' AND f.owner_user_id = ?';
   const followUpOwnerParams = user.role === 'admin' ? [] : [user.id];
-  const overdueFollowUpTasks = db
+  const overdueFollowUpRows = db
     .prepare(
-      `SELECT f.id, f.title, f.due_at, c.name AS customer_name FROM crm_follow_ups f
-      LEFT JOIN crm_customers c ON c.id = f.customer_id
+      `SELECT f.id, f.title, f.due_at, f.customer_id FROM crm_follow_ups f
       WHERE f.status = '待跟进' AND f.due_at IS NOT NULL AND f.due_at < ?${followUpOwnerSql}
       ORDER BY f.due_at ASC LIMIT 20`,
     )
-    .all(today, ...followUpOwnerParams);
+    .all(today, ...followUpOwnerParams) as Array<Record<string, unknown>>;
+  // 客户名从 Odoo 取（本地 crm_customers 已删，见 docs/168）
+  const followUpNames = await getCustomerNames(
+    Array.from(
+      new Set(overdueFollowUpRows.map((r) => String(r.customer_id || '')).filter(Boolean)),
+    ),
+  );
+  const overdueFollowUpTasks = overdueFollowUpRows.map((r) => ({
+    ...r,
+    customer_name: followUpNames.get(String(r.customer_id)) ?? null,
+  }));
   return c.json({
     due_followups: dueFollowups,
     expiring_quotations: expiringQuotes,
@@ -455,6 +493,7 @@ cockpit.get('/cockpit/alerts', async (c) => {
     overdue_receivables: overdueReceivables,
     failed_automation_runs: failedAutomations,
     overdue_follow_up_tasks: overdueFollowUpTasks,
+    ...(receivablesDegraded ? { _degraded: ['overdue_receivables'] } : {}),
   });
 });
 
@@ -498,7 +537,7 @@ cockpit.get('/cockpit/owner', async (c) => {
       odooOrderAgg(user),
       odooStagnantCount(user),
     ]);
-    recycle = recycleCountdown(user);
+    recycle = await recycleCountdown(user);
   } catch {
     // Odoo 不可用 → 下面各块会退回各自的 SQLite 口径（见 fallback 分支）
   }
@@ -541,22 +580,25 @@ cockpit.get('/cockpit/owner', async (c) => {
   );
 
   // ── 钱（金额一律按币种分行，跨币种不得直接相加）
-  // 注意：两表都有 currency 列，GROUP BY 裸列名会报歧义，必须写全表达式
-  const receivableAll = byCurrency(
-    `SELECT COALESCE(o.currency,'USD') AS currency, COUNT(*) AS n, COALESCE(SUM(r.amount),0) AS amount
-    FROM trade_receivables r JOIN trade_sales_orders o ON o.id = r.order_id
-    WHERE r.kind = 'plan' AND r.status IN ('pending','overdue') AND o.deleted_at IS NULL${owner.sql}
-    GROUP BY COALESCE(o.currency,'USD') ORDER BY COALESCE(SUM(r.amount),0) DESC`,
-    ...owner.params,
-  );
-  const receivableOverdue = byCurrency(
-    `SELECT COALESCE(o.currency,'USD') AS currency, COUNT(*) AS n, COALESCE(SUM(r.amount),0) AS amount
-    FROM trade_receivables r JOIN trade_sales_orders o ON o.id = r.order_id
-    WHERE r.kind = 'plan' AND r.status IN ('pending','overdue') AND o.deleted_at IS NULL
-    AND r.due_date != '' AND r.due_date IS NOT NULL AND r.due_date < date('now')${owner.sql}
-    GROUP BY COALESCE(o.currency,'USD') ORDER BY COALESCE(SUM(r.amount),0) DESC`,
-    ...owner.params,
-  );
+  // 🔴 2026-11-25（docs/170）：应收改发票源（与应收台账同函数）。
+  //   `received_this_month` 仍读本地 trade_receivables —— 那是「已到账流水」，
+  //   Odoo 侧对应 account.payment，不在本轮范围。
+  let receivableAll: CurrencyAmount[] = [];
+  let receivableOverdue: CurrencyAmount[] = [];
+  let receivablesDegraded = false;
+  try {
+    const { odooReceivableAgg } = await import(
+      '../services/business/cockpit-odoo.js'
+    );
+    const agg = await odooReceivableAgg();
+    receivableAll = agg.by_currency;
+    receivableOverdue = agg.overdue_by_currency;
+  } catch {
+    // 读不到就空 + 下面 _degraded 标记，不回落本地空表
+    receivableAll = [];
+    receivableOverdue = [];
+    receivablesDegraded = true;
+  }
   const receivedThisMonth = byCurrency(
     `SELECT COALESCE(NULLIF(r.currency,''), o.currency, 'USD') AS currency, COUNT(*) AS n,
     COALESCE(SUM(r.amount),0) AS amount
@@ -665,16 +707,8 @@ cockpit.get('/cockpit/owner', async (c) => {
         if (row) apply(row, Number(r.n ?? 0), Number(r.amount ?? 0));
       }
     };
-    merge(
-      // 私海 = 有负责人（与 Odoo 语义一致，2026-11-05）。
-      // 不再排除已成交 —— 成交与否是「阶段」维度，不是归属维度。
-      `SELECT owner_user_id AS uid, COUNT(*) AS n FROM crm_customers
-      WHERE deleted_at IS NULL AND NOT ${publicPoolCondition()}
-      GROUP BY owner_user_id`,
-      (row, n) => {
-        row.customers_private = n;
-      },
-    );
+    // 🔴 2026-11-25（docs/168）：私海客户数原来读本地 crm_customers（已删表）。
+    //   团队视角里该列保持 0，等 A1 把「按人聚合」也切到 Odoo 再补。
     merge(
       `SELECT owner_user_id AS uid, COUNT(*) AS n, COALESCE(SUM(total_amount),0) AS amount
       FROM trade_sales_orders WHERE deleted_at IS NULL AND status = '已完成'
@@ -781,6 +815,7 @@ cockpit.get('/cockpit/owner', async (c) => {
       pending_approvals: campaignsPendingApproval + grantsPendingApproval,
     },
     generated_at: now(),
+    ...(receivablesDegraded ? { _degraded: ['money.receivable_all'] } : {}),
   });
 });
 
@@ -1087,10 +1122,11 @@ async function cockpitSnapshot(user: AuthUser): Promise<Record<string, unknown>>
   const today = new Date().toISOString().slice(0, 10);
   return {
     kpi: {
+      // 待跟进 = 逾期未完成的跟进任务（crm_follow_ups）；原口径读本地客户表，表已删
       dueFollowups: quick(
-        `SELECT COUNT(*) AS n FROM crm_customers WHERE deleted_at IS NULL ${scope.sql.replace('owner_user_id', 'c.owner_user_id')} AND next_followup_at IS NOT NULL AND substr(next_followup_at,1,10) <= ?`,
-        ...scope.params,
+        `SELECT COUNT(*) AS n FROM crm_follow_ups WHERE status = '待跟进' AND due_at IS NOT NULL AND substr(due_at,1,10) <= ?${scope.sql.replace(/owner_user_id/g, 'owner_user_id')}`,
         today,
+        ...scope.params,
       ),
       executingOrders: quick(
         `SELECT COUNT(*) AS n FROM trade_sales_orders WHERE deleted_at IS NULL ${scope.sql.replace('owner_user_id', 'owner_user_id')} AND status NOT IN ('已完成','已取消')`,

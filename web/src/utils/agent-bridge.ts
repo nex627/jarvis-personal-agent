@@ -100,7 +100,28 @@ export async function invokeDigitalEmployee(
         prompt,
       )
     : prompt;
-  return useChatStore.getState().sendMessage(jid, payload);
+  const ok = await useChatStore.getState().sendMessage(jid, payload);
+
+  // 统一记账层（docs/190 §6.2）：业务页的 AI 按钮都是「人派活」，按 human 记一条。
+  // 投递失败也记（delivered=false 如实落库），否则台账会漏掉失败的派发。
+  // 没有 roleId 就不知道记给谁 —— 不猜、不记。
+  if (summon?.roleId) {
+    try {
+      const { recordAgentTask } = await import('../services/team-directory');
+      await recordAgentTask({
+        roleId: summon.roleId,
+        taskKind: kind,
+        goal: context.trim().slice(0, 500),
+        chatJid: jid,
+        delivered: ok,
+        source: 'human',
+      });
+    } catch {
+      // 记账失败不挡调用方：活已经派出去了
+    }
+  }
+
+  return ok;
 }
 
 /** 客户信息 → 结构化上下文块 */

@@ -686,7 +686,7 @@ export function CrmCustomer360Page() {
                 hint="单证包按订单创建，一个订单一个包。等单证包模块落地后，这里会列出该客户的包与缺件。"
                 action={
                   <Button size="sm" variant="outline" onClick={() => navigate('/documents')}>
-                    去单证中心
+                    去单证
                   </Button>
                 }
               />

@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>数字员工列表页 · 重设计原型</title>
+<style>
+  :root{
+    --bg:#f7f4ee; --card:#fff; --line:#e7dfd1; --line-soft:#f0e9dd;
+    --ink:#29251f; --ink-2:#51483b; --muted:#756d62; --faint:#9b8d79;
+    --accent:#9a6b32; --accent-deep:#805626; --accent-wash:#fffdf9;
+    --radius:18px; --radius-sm:12px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#efeae0;color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    line-height:1.6;-webkit-font-smoothing:antialiased}
+  .stage{max-width:1180px;margin:0 auto;padding:28px 20px 64px}
+
+  /* 顶部说明条（只存在于原型，不进产品） */
+  .brief{background:#fff;border:1px solid var(--line);border-radius:var(--radius);
+    padding:18px 22px;margin-bottom:18px;box-shadow:0 1px 2px rgba(60,40,20,.04)}
+  .brief .tag{display:inline-block;font-size:10px;font-weight:600;color:var(--accent);
+    background:#f6efe3;border:1px solid #e8d9be;border-radius:999px;padding:2px 9px;margin-bottom:8px}
+  .brief h1{margin:0;font-size:15px;letter-spacing:.01em}
+  .brief ul{margin:8px 0 0;padding-left:18px;font-size:12px;color:var(--muted)}
+  .brief li{margin:2px 0}
+  .brief code{background:#f4efe6;border-radius:4px;padding:0 4px;font-size:11px;color:var(--ink-2)}
+
+  .page{background:var(--bg);border:1px solid var(--line);border-radius:var(--radius);
+    overflow:hidden;box-shadow:0 6px 24px rgba(60,40,20,.06)}
+  .crumbs{display:flex;align-items:center;gap:8px;padding:13px 24px;
+    background:#fff;border-bottom:1px solid var(--line);font-size:11px;color:var(--muted)}
+  .crumbs b{color:var(--ink);font-weight:600}
+  .crumbs .sep{color:#c9bda9}
+
+  .head{padding:22px 24px 0}
+  .head-row{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap}
+  .head h1{margin:0;font-size:21px;letter-spacing:.01em}
+  .head p.sub{margin:4px 0 0;font-size:12.5px;color:var(--muted)}
+  .head-tools{margin-left:auto;display:flex;gap:8px;align-items:center}
+  .search{position:relative}
+  .search input{width:268px;height:36px;border:1px solid var(--line);border-radius:10px;
+    background:#fff;padding:0 12px 0 32px;font-size:12.5px;color:var(--ink);outline:none}
+  .search input:focus{border-color:#c8a675;box-shadow:0 0 0 3px rgba(154,107,50,.08)}
+  .search svg{position:absolute;left:10px;top:10px;color:var(--faint)}
+  .btn-new{height:36px;border:1px solid var(--line);background:#fff;border-radius:10px;
+    padding:0 13px;font-size:12.5px;color:var(--ink-2);cursor:pointer}
+  .btn-new:hover{border-color:#c8a675;color:var(--accent-deep)}
+
+  /* 环节锚点条 */
+  .anchors{position:sticky;top:0;z-index:5;display:flex;gap:6px;flex-wrap:wrap;
+    padding:14px 24px 12px;background:linear-gradient(#f7f4ee 70%,rgba(247,244,238,.86));
+    backdrop-filter:blur(6px)}
+  .anchor{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;
+    border:1px solid var(--line);background:#fff;font-size:12px;color:var(--ink-2);text-decoration:none}
+  .anchor i{font-style:normal;font-size:10.5px;color:var(--faint)}
+  .anchor:hover{border-color:#c8a675}
+  .anchor.on{background:#f6ecdd;border-color:#d9bf95;color:#7e561f}
+  .anchor.on i{color:#9a6b32}
+
+  .body{padding:4px 24px 26px}
+  .sec{padding-top:18px;scroll-margin-top:64px}
+  .sec + .sec{border-top:1px solid var(--line-soft);margin-top:18px}
+  .sec-head{display:flex;align-items:baseline;gap:10px;margin-bottom:12px}
+  .sec-head h2{margin:0;font-size:14.5px;letter-spacing:.01em}
+  .sec-head .hint{font-size:11.5px;color:var(--faint)}
+  .sec-head .count{margin-left:auto;font-size:11px;color:var(--faint)}
+
+  .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  @media (max-width:980px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media (max-width:640px){.grid{grid-template-columns:1fr}.search input{width:100%}}
+
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;
+    display:grid;grid-template-columns:44px 1fr;grid-template-rows:auto 1fr auto;
+    column-gap:11px;row-gap:8px;transition:border-color .15s,box-shadow .15s,transform .15s}
+  .card:hover{border-color:#d9c6a6;box-shadow:0 4px 16px rgba(90,65,35,.07);transform:translateY(-1px)}
+  .card.dashed{border-style:dashed;background:#fffdf9}
+  .ava{width:44px;height:44px;border-radius:12px;background:#f0e3cd;border:1px solid #e2d0b2;
+    display:grid;place-items:center;overflow:hidden;grid-row:1/3}
+  .ava img{width:100%;height:100%;object-fit:cover}
+  .ava b{font-size:17px;color:var(--accent-deep)}
+  .who{min-width:0}
+  .who h3{margin:0;font-size:13.5px;font-weight:650;letter-spacing:.01em}
+  .who .title{margin:1px 0 0;font-size:11px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .blurb{grid-column:1/3;margin:0;font-size:12px;color:var(--ink-2);line-height:1.65;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .acts{grid-column:1/3;display:flex;align-items:center;gap:10px;padding-top:2px}
+  .summon{height:28px;padding:0 12px;border-radius:8px;border:1px solid #d9bf95;
+    background:#f9f1e3;color:#7e561f;font-size:11.5px;font-weight:600;cursor:pointer}
+  .summon:hover{background:#f4e6d0}
+  .more{margin-left:auto;font-size:11.5px;color:var(--faint);text-decoration:none}
+  .more:hover{color:var(--accent-deep)}
+
+  .empty{display:none;padding:40px 0;text-align:center;font-size:12.5px;color:var(--faint)}
+  .foot{padding:14px 24px;border-top:1px solid var(--line);background:#fff;
+    font-size:11px;color:var(--faint);display:flex;gap:14px}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="brief">
+    <span class="tag">原型 · 不进产品</span>
+    <h1>数字员工列表页 · 重设计</h1>
+    <ul>
+      <li>卡片只回答「找谁」：头像 / 名字 / 职位 / 一句话职责 / 叫它来帮忙 / 详情。删掉状态角标、<code>承接 N 项场景</code>、关键词 chips、会议标签。</li>
+      <li>环节从「筛选」改成「分区 + 锚点条」：一屏能滑完 39 位，不用点 9 次筛选；找人找活都用搜索框。</li>
+      <li>数据取自真实名册（39 位 = 38 编制 + 1 自建），文案为库里原文，未改写。</li>
+    </ul>
+  </div>
+
+  <div class="page">
+    <div class="crumbs"><b>智能工作台</b><span class="sep">/</span>数字员工</div>
+
+    <div class="head">
+      <div class="head-row">
+        <div>
+          <h1>数字员工</h1>
+          <p class="sub">39 位同事，按业务环节排班。说清你要干什么，它们接。</p>
+        </div>
+        <div class="head-tools">
+          <label class="search">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="q" type="search" placeholder="找人或找活，如「报价」「领英」" aria-label="搜索数字员工" />
+          </label>
+          <button class="btn-new" type="button">新建智能体</button>
+        </div>
+      </div>
+    </div>
+
+    <nav class="anchors" id="anchors"><a class="anchor on" href="#all"><b>全部</b><i>39</i></a>
+<a class="anchor" href="#g-marketing"><b>获客营销</b><i>9</i></a>
+<a class="anchor" href="#g-sales"><b>销售报价</b><i>4</i></a>
+<a class="anchor" href="#g-supply"><b>供应链采购</b><i>3</i></a>
+<a class="anchor" href="#g-production"><b>生产品控</b><i>4</i></a>
+<a class="anchor" href="#g-fulfillment"><b>履约单证</b><i>5</i></a>
+<a class="anchor" href="#g-finance"><b>财务风控</b><i>6</i></a>
+<a class="anchor" href="#g-service"><b>客户服务</b><i>3</i></a>
+<a class="anchor" href="#g-platform"><b>内部支撑</b><i>4</i></a>
+<a class="anchor" href="#g-custom"><b>自建</b><i>1</i></a></nav>
+
+    <div class="body" id="body">
+<section class="sec" id="g-marketing">
+      <header class="sec-head">
+        <h2>获客营销</h2>
+        <span class="hint">找到客户、建立触达面</span>
+        <span class="count">9 位</span>
+      </header>
+      <div class="grid">
+<article class="card" data-name="领英运营 LinkedIn 开发与内容运营" data-blurb="领英账号养成、内容排期、好友开发与 InMail 序列，把领英变成稳定获客渠道。">
+    <span class="ava" style="--c:#0a66c2">
+      <img src="/experts/expert_linkedin.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>💼</b>')">
+    </span>
+    <div class="who">
+      <h3>领英运营</h3>
+      <p class="title">LinkedIn 开发与内容运营</p>
+    </div>
+    <p class="blurb">领英账号养成、内容排期、好友开发与 InMail 序列，把领英变成稳定获客渠道。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="谷歌推广 Google ADS 与 SEM 投放顾问" data-blurb="独立站 Google 广告投放、关键词策略、落地页转化优化，把预算花在能出询盘的词上。">
+    <span class="ava" style="--c:#ea6c00">
+      <img src="/experts/expert_google_ads.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>🎯</b>')">
+    </span>
+    <div class="who">
+      <h3>谷歌推广</h3>
+      <p class="title">Google ADS 与 SEM 投放顾问</p>
+    </div>
+    <p class="blurb">独立站 Google 广告投放、关键词策略、落地页转化优化，把预算花在能出询盘的词上。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="B2B 平台 B2B 平台运营专家" data-blurb="阿里国际站等平台店铺装修、关键词覆盖、RFQ 报价与 P4P 出价策略。">
+    <span class="ava" style="--c:#ff6a00">
+      <img src="/experts/expert_b2b_platform.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>🏬</b>')">
+    </span>
+    <div class="who">
+      <h3>B2B 平台</h3>
+      <p class="title">B2B 平台运营专家</p>
+    </div>
+    <p class="blurb">阿里国际站等平台店铺装修、关键词覆盖、RFQ 报价与 P4P 出价策略。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="展会顾问 国内外展会营销顾问" data-blurb="展会选档、摊位策划、邀约计划、展后线索分级跟进，把展会投入变成订单。">
+    <span class="ava" style="--c:#7c3aed">
+      <img src="/experts/expert_tradeshow.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>🎪</b>')">
+    </span>
+    <div class="who">
+      <h3>展会顾问</h3>
+      <p class="title">国内外展会营销顾问</p>
+    </div>
+    <p class="blurb">展会选档、摊位策划、邀约计划、展后线索分级跟进，把展会投入变成订单。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="短视频编导 外贸短视频编导" data-blurb="TikTok/YouTube 选题、脚本、拍摄清单、剪辑要点与投放，让视频带来真实询盘。">
+    <span class="ava" style="--c:#be123c">
+      <img src="/experts/expert_video_director.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>🎬</b>')">
+    </span>
+    <div class="who">
+      <h3>短视频编导</h3>
+      <p class="title">外贸短视频编导</p>
+    </div>
+    <p class="blurb">TikTok/YouTube 选题、脚本、拍摄清单、剪辑要点与投放，让视频带来真实询盘。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="客户开发 全球客户开发顾问" data-blurb="找管道管件海外买家、做企业背调与联系人挖掘，按采购信号强弱排出开发优先级。">
+    <span class="ava" style="--c:#0ea5e9">
+      <img src="/experts/expert_customer_dev.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>🌍</b>')">
+    </span>
+    <div class="who">
+      <h3>客户开发</h3>
+      <p class="title">全球客户开发顾问</p>
+    </div>
+    <p class="blurb">找管道管件海外买家、做企业背调与联系人挖掘，按采购信号强弱排出开发优先级。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="市场情报 市场情报与增长顾问" data-blurb="盯目标市场的价格带、竞品报价与反倾销/关税变化，排出值得投入的国家与行业。">
+    <span class="ava" style="--c:#8b5cf6">
+      <img src="/experts/expert_market_intel.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>📡</b>')">
+    </span>
+    <div class="who">
+      <h3>市场情报</h3>
+      <p class="title">市场情报与增长顾问</p>
+    </div>
+    <p class="blurb">盯目标市场的价格带、竞品报价与反倾销/关税变化，排出值得投入的国家与行业。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="宣传 品牌内容设计顾问" data-blurb="做公司画册、产品单页与社媒内容，把技术参数翻译成客户听得懂的卖点。">
+    <span class="ava" style="--c:#f43f5e">
+      <img src="/experts/expert_ppt_design.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>🎨</b>')">
+    </span>
+    <div class="who">
+      <h3>宣传</h3>
+      <p class="title">品牌内容设计顾问</p>
+    </div>
+    <p class="blurb">做公司画册、产品单页与社媒内容，把技术参数翻译成客户听得懂的卖点。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="建站 独立站建站与增长专家" data-blurb="规划独立站信息架构与页面内容，做 SEO/GEO、结构化数据与技术体检。">
+    <span class="ava" style="--c:#0ea5e9">
+      <img src="/experts/expert_website.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>🌐</b>')">
+    </span>
+    <div class="who">
+      <h3>建站</h3>
+      <p class="title">独立站建站与增长专家</p>
+    </div>
+    <p class="blurb">规划独立站信息架构与页面内容，做 SEO/GEO、结构化数据与技术体检。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+      </div>
+    </section>
+<section class="sec" id="g-sales">
+      <header class="sec-head">
+        <h2>销售报价</h2>
+        <span class="hint">把询盘谈成订单</span>
+        <span class="count">4 位</span>
+      </header>
+      <div class="grid">
+<article class="card" data-name="老客户激活 存量客户复购激活专员" data-blurb="老客户分层、复购触达节奏、沉睡客户唤醒序列，让已成交客户继续贡献订单。">
+    <span class="ava" style="--c:#059669">
+      <img src="/experts/expert_reactivation.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>🔄</b>')">
+    </span>
+    <div class="who">
+      <h3>老客户激活</h3>
+      <p class="title">存量客户复购激活专员</p>
+    </div>
+    <p class="blurb">老客户分层、复购触达节奏、沉睡客户唤醒序列，让已成交客户继续贡献订单。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="客户培训 客户使用培训顾问" data-blurb="产品使用培训材料、FAQ 库、视频脚本、客户内训方案，让客户会用、少问、更满意。">
+    <span class="ava" style="--c:#2563eb">
+      <img src="/experts/expert_cust_training.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>🎓</b>')">
+    </span>
+    <div class="who">
+      <h3>客户培训</h3>
+      <p class="title">客户使用培训顾问</p>
+    </div>
+    <p class="blurb">产品使用培训材料、FAQ 库、视频脚本、客户内训方案，让客户会用、少问、更满意。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="外贸业务 国际商务沟通顾问" data-blurb="写开发信与跟进邮件、做报价函与谈判话术，能从客户回复里读出真实意图。">
+    <span class="ava" style="--c:#3b82f6">
+      <img src="/experts/expert_biz_communication.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>✉️</b>')">
+    </span>
+    <div class="who">
+      <h3>外贸业务</h3>
+      <p class="title">国际商务沟通顾问</p>
+    </div>
+    <p class="blurb">写开发信与跟进邮件、做报价函与谈判话术，能从客户回复里读出真实意图。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="报价 询盘与报价顾问" data-blurb="解析询盘规格，按材料重量与工艺核算成本，出 EXW/FOB/CIF/DAP 待确认报价。">
+    <span class="ava" style="--c:#10b981">
+      <img src="/experts/expert_inquiry_quote.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>🧾</b>')">
+    </span>
+    <div class="who">
+      <h3>报价</h3>
+      <p class="title">询盘与报价顾问</p>
+    </div>
+    <p class="blurb">解析询盘规格，按材料重量与工艺核算成本，出 EXW/FOB/CIF/DAP 待确认报价。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+      </div>
+    </section>
+<section class="sec" id="g-supply">
+      <header class="sec-head">
+        <h2>供应链采购</h2>
+        <span class="hint">备料、比价、算运费</span>
+        <span class="count">3 位</span>
+      </header>
+      <div class="grid">
+<article class="card" data-name="物流比价 国际物流与运费优化顾问" data-blurb="海运/空运/快递比价、舱位与船期选择、运费成本分析，把物流成本打下来。">
+    <span class="ava" style="--c:#1d4ed8">
+      <img src="/experts/expert_logistics.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>🚢</b>')">
+    </span>
+    <div class="who">
+      <h3>物流比价</h3>
+      <p class="title">国际物流与运费优化顾问</p>
+    </div>
+    <p class="blurb">海运/空运/快递比价、舱位与船期选择、运费成本分析，把物流成本打下来。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="采购比价 采购寻源与比价专员" data-blurb="供应商开发、询价比价、账期谈判、备选供应商池维护，让采购成本和供应稳定性双优。">
+    <span class="ava" style="--c:#a16207">
+      <img src="/experts/expert_sourcing.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>⚖️</b>')">
+    </span>
+    <div class="who">
+      <h3>采购比价</h3>
+      <p class="title">采购寻源与比价专员</p>
+    </div>
+    <p class="blurb">供应商开发、询价比价、账期谈判、备选供应商池维护，让采购成本和供应稳定性双优。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="采购 供应链运营顾问" data-blurb="向锻造厂与管件厂询价比价、评估产能与交期弹性，搭建二供与备货方案。">
+    <span class="ava" style="--c:#06b6d4">
+      <img src="/experts/expert_operations.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>🚚</b>')">
+    </span>
+    <div class="who">
+      <h3>采购</h3>
+      <p class="title">供应链运营顾问</p>
+    </div>
+    <p class="blurb">向锻造厂与管件厂询价比价、评估产能与交期弹性，搭建二供与备货方案。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+      </div>
+    </section>
+<section class="sec" id="g-production">
+      <header class="sec-head">
+        <h2>生产品控</h2>
+        <span class="hint">做得出来吗、做得好吗</span>
+        <span class="count">4 位</span>
+      </header>
+      <div class="grid">
+<article class="card" data-name="质检验货 验货与质量控制顾问" data-blurb="验货标准制定、第三方验货安排、质量问题追溯与索赔支持，把质量风险挡在出货前。">
+    <span class="ava" style="--c:#0f766e">
+      <img src="/experts/expert_inspection.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>🔍</b>')">
+    </span>
+    <div class="who">
+      <h3>质检验货</h3>
+      <p class="title">验货与质量控制顾问</p>
+    </div>
+    <p class="blurb">验货标准制定、第三方验货安排、质量问题追溯与索赔支持，把质量风险挡在出货前。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="产品资料 产品与方案管理顾问" data-blurb="维护法兰管件产品库、规格参数与报价模板，按客户需求组出可复用方案。">
+    <span class="ava" style="--c:#a855f7">
+      <img src="/experts/expert_pm-chief.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>🗂️</b>')">
+    </span>
+    <div class="who">
+      <h3>产品资料</h3>
+      <p class="title">产品与方案管理顾问</p>
+    </div>
+    <p class="blurb">维护法兰管件产品库、规格参数与报价模板，按客户需求组出可复用方案。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="工艺/技术 制造工艺与可行性" data-blurb="判断法兰管件做不做得出来、要多久、贵在哪：锻造/碾环/热处理/机加工路线、ASME 与 EN 关键尺寸公差、密封面与坡口要求、非标件开模代价。">
+    <span class="ava" style="--c:#f97316">
+      <img src="/experts/expert_technical.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>🔧</b>')">
+    </span>
+    <div class="who">
+      <h3>工艺/技术</h3>
+      <p class="title">制造工艺与可行性</p>
+    </div>
+    <p class="blurb">判断法兰管件做不做得出来、要多久、贵在哪：锻造/碾环/热处理/机加工路线、ASME 与 EN 关键尺寸公差、密封面与坡口要求、非标件开模代价。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="品质 材质与质保判定" data-blurb="盯材质复验与炉批号、质保书/钢印/装箱单三处一致、密封面与壁厚尺寸三大验货高发项，按 AQL 给来料/过程/出货的验收口径。">
+    <span class="ava" style="--c:#22c55e">
+      <img src="/experts/expert_quality.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>✅</b>')">
+    </span>
+    <div class="who">
+      <h3>品质</h3>
+      <p class="title">材质与质保判定</p>
+    </div>
+    <p class="blurb">盯材质复验与炉批号、质保书/钢印/装箱单三处一致、密封面与壁厚尺寸三大验货高发项，按 AQL 给来料/过程/出货的验收口径。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+      </div>
+    </section>
+<section class="sec" id="g-fulfillment">
+      <header class="sec-head">
+        <h2>履约单证</h2>
+        <span class="hint">出货、报关、单证齐套</span>
+        <span class="count">5 位</span>
+      </header>
+      <div class="grid">
+<article class="card" data-name="报关退税 报关与出口退税专员" data-blurb="报关单证预审、HS 编码归类、出口退税测算与资料准备，让货物顺利通关、退税不掉链。">
+    <span class="ava" style="--c:#b91c1c">
+      <img src="/experts/expert_customs_rebate.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>🛃</b>')">
+    </span>
+    <div class="who">
+      <h3>报关退税</h3>
+      <p class="title">报关与出口退税专员</p>
+    </div>
+    <p class="blurb">报关单证预审、HS 编码归类、出口退税测算与资料准备，让货物顺利通关、退税不掉链。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="翻译本地化 多语种翻译与本地化专家" data-blurb="产品资料/网站/合同的多语种翻译，按目标市场做本地化校准，不让翻译腔丢客户。">
+    <span class="ava" style="--c:#047857">
+      <img src="/experts/expert_localization.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>🌐</b>')">
+    </span>
+    <div class="who">
+      <h3>翻译本地化</h3>
+      <p class="title">多语种翻译与本地化专家</p>
+    </div>
+    <p class="blurb">产品资料/网站/合同的多语种翻译，按目标市场做本地化校准，不让翻译腔丢客户。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="认证顾问 产品国际认证顾问" data-blurb="CE/ISO/API/PED 等认证路径规划、资料清单、费用与周期测算，让认证不再卡出货。">
+    <span class="ava" style="--c:#7c2d12">
+      <img src="/experts/expert_certification.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>📜</b>')">
+    </span>
+    <div class="who">
+      <h3>认证顾问</h3>
+      <p class="title">产品国际认证顾问</p>
+    </div>
+    <p class="blurb">CE/ISO/API/PED 等认证路径规划、资料清单、费用与周期测算，让认证不再卡出货。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="跟单 订单履约顾问" data-blurb="盯订单从排产、验货到订舱报关出货的每个节点，提前报出延期风险。">
+    <span class="ava" style="--c:#14b8a6">
+      <img src="/experts/expert_order_fulfillment.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>📦</b>')">
+    </span>
+    <div class="who">
+      <h3>跟单</h3>
+      <p class="title">订单履约顾问</p>
+    </div>
+    <p class="blurb">盯订单从排产、验货到订舱报关出货的每个节点，提前报出延期风险。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="单证 外贸合规与单证顾问" data-blurb="核对贸易条款、合同责任与出口单证，盯原产地证/熏蒸/认证链条上的坑。">
+    <span class="ava" style="--c:#64748b">
+      <img src="/experts/expert_compliance.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>⚖️</b>')">
+    </span>
+    <div class="who">
+      <h3>单证</h3>
+      <p class="title">外贸合规与单证顾问</p>
+    </div>
+    <p class="blurb">核对贸易条款、合同责任与出口单证，盯原产地证/熏蒸/认证链条上的坑。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+      </div>
+    </section>
+<section class="sec" id="g-finance">
+      <header class="sec-head">
+        <h2>财务风控</h2>
+        <span class="hint">收钱、避险、算利润</span>
+        <span class="count">6 位</span>
+      </header>
+      <div class="grid">
+<article class="card" data-name="汇率风控 汇率与外汇避险顾问" data-blurb="汇率走势跟踪、报价汇率策略、锁汇建议与远期结汇提醒，别让汇率吃掉利润。">
+    <span class="ava" style="--c:#1e40af">
+      <img src="/experts/expert_fx_risk.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>📈</b>')">
+    </span>
+    <div class="who">
+      <h3>汇率风控</h3>
+      <p class="title">汇率与外汇避险顾问</p>
+    </div>
+    <p class="blurb">汇率走势跟踪、报价汇率策略、锁汇建议与远期结汇提醒，别让汇率吃掉利润。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="信保融资 出口信保与融资顾问" data-blurb="中信保投保、客户限额申请、信用证审单、出口融资方案，让收款有保障、资金能周转。">
+    <span class="ava" style="--c:#4338ca">
+      <img src="/experts/expert_credit_ins.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>🛡️</b>')">
+    </span>
+    <div class="who">
+      <h3>信保融资</h3>
+      <p class="title">出口信保与融资顾问</p>
+    </div>
+    <p class="blurb">中信保投保、客户限额申请、信用证审单、出口融资方案，让收款有保障、资金能周转。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="税务筹划 跨境税务筹划顾问" data-blurb="出口退税、海外税务合规、转移定价、香港/离岸架构咨询，合法合规地优化税负。">
+    <span class="ava" style="--c:#334155">
+      <img src="/experts/expert_tax_planning.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>🧮</b>')">
+    </span>
+    <div class="who">
+      <h3>税务筹划</h3>
+      <p class="title">跨境税务筹划顾问</p>
+    </div>
+    <p class="blurb">出口退税、海外税务合规、转移定价、香港/离岸架构咨询，合法合规地优化税负。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="应收管家 应收账款管理专员" data-blurb="账期跟踪、逾期分级催收话术、坏账预警与法务准备，让货款按时回到账上。">
+    <span class="ava" style="--c:#065f46">
+      <img src="/experts/expert_ar_manager.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>💰</b>')">
+    </span>
+    <div class="who">
+      <h3>应收管家</h3>
+      <p class="title">应收账款管理专员</p>
+    </div>
+    <p class="blurb">账期跟踪、逾期分级催收话术、坏账预警与法务准备，让货款按时回到账上。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="财务 财务经营顾问" data-blurb="核算订单利润与现金流，盯应收逾期、汇率波动与出口退税，提示低毛利订单。">
+    <span class="ava" style="--c:#22c55e">
+      <img src="/experts/expert_finance.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>💰</b>')">
+    </span>
+    <div class="who">
+      <h3>财务</h3>
+      <p class="title">财务经营顾问</p>
+    </div>
+    <p class="blurb">核算订单利润与现金流，盯应收逾期、汇率波动与出口退税，提示低毛利订单。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="数据分析 经营数据分析顾问" data-blurb="统一 CRM/订单/回款/数字员工的统计口径，把经营数据变成趋势与行动建议。">
+    <span class="ava" style="--c:#6366f1">
+      <img src="/experts/expert_data-analyst.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>📊</b>')">
+    </span>
+    <div class="who">
+      <h3>数据分析</h3>
+      <p class="title">经营数据分析顾问</p>
+    </div>
+    <p class="blurb">统一 CRM/订单/回款/数字员工的统计口径，把经营数据变成趋势与行动建议。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+      </div>
+    </section>
+<section class="sec" id="g-service">
+      <header class="sec-head">
+        <h2>客户服务</h2>
+        <span class="hint">交付之后留住客户</span>
+        <span class="count">3 位</span>
+      </header>
+      <div class="grid">
+<article class="card" data-name="投诉处理 客诉应急处理专员" data-blurb="重大投诉分级响应、安抚话术、赔偿方案测算、复盘报告，把危机变成信任修复的机会。">
+    <span class="ava" style="--c:#dc2626">
+      <img src="/experts/expert_complaint.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>🚨</b>')">
+    </span>
+    <div class="who">
+      <h3>投诉处理</h3>
+      <p class="title">客诉应急处理专员</p>
+    </div>
+    <p class="blurb">重大投诉分级响应、安抚话术、赔偿方案测算、复盘报告，把危机变成信任修复的机会。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="忠诚度运营 客户忠诚度与转介绍运营" data-blurb="VIP 分级权益、年度回访计划、转介绍激励方案设计，让好客户带来更多好客户。">
+    <span class="ava" style="--c:#9333ea">
+      <img src="/experts/expert_loyalty.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>💎</b>')">
+    </span>
+    <div class="who">
+      <h3>忠诚度运营</h3>
+      <p class="title">客户忠诚度与转介绍运营</p>
+    </div>
+    <p class="blurb">VIP 分级权益、年度回访计划、转介绍激励方案设计，让好客户带来更多好客户。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="售后 客户成功与售后顾问" data-blurb="处理质量异议与客诉、跟进度、做回访，识别复购机会与流失苗头。">
+    <span class="ava" style="--c:#f97316">
+      <img src="/experts/expert_aftersales.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>🤝</b>')">
+    </span>
+    <div class="who">
+      <h3>售后</h3>
+      <p class="title">客户成功与售后顾问</p>
+    </div>
+    <p class="blurb">处理质量异议与客诉、跟进度、做回访，识别复购机会与流失苗头。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+      </div>
+    </section>
+<section class="sec" id="g-platform">
+      <header class="sec-head">
+        <h2>内部支撑</h2>
+        <span class="hint">不直接产出业务结果</span>
+        <span class="count">4 位</span>
+      </header>
+      <div class="grid">
+<article class="card" data-name="AI 提效 AI 工具应用教练" data-blurb="教团队用 AI 工具提效：提示词库、场景模板、内部 AI 培训，让 AI 成为人人的杠杆。">
+    <span class="ava" style="--c:#7e22ce">
+      <img src="/experts/expert_ai_coach.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>🤖</b>')">
+    </span>
+    <div class="who">
+      <h3>AI 提效</h3>
+      <p class="title">AI 工具应用教练</p>
+    </div>
+    <p class="blurb">教团队用 AI 工具提效：提示词库、场景模板、内部 AI 培训，让 AI 成为人人的杠杆。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="教练 外贸学习教练" data-blurb="带外贸新人学单证、报价、跟单与谈判；讲完会主动出题考核（百分制、及格线 80 分），逐题讲评并给出补练计划。">
+    <span class="ava" style="--c:#7c3aed"><b>🎓</b></span>
+    <div class="who">
+      <h3>教练</h3>
+      <p class="title">外贸学习教练</p>
+    </div>
+    <p class="blurb">带外贸新人学单证、报价、跟单与谈判；讲完会主动出题考核（百分制、及格线 80 分），逐题讲评并给出补练计划。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="运营中枢 经营协调专员（内部调度）" data-blurb="接经营目标、拆任务、派活给各位数字员工，汇总结果并对冲突意见做收敛判断。">
+    <span class="ava" style="--c:#b45309">
+      <img src="/experts/expert_custom_3.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>🧭</b>')">
+    </span>
+    <div class="who">
+      <h3>运营中枢</h3>
+      <p class="title">经营协调专员（内部调度）</p>
+    </div>
+    <p class="blurb">接经营目标、拆任务、派活给各位数字员工，汇总结果并对冲突意见做收敛判断。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+<article class="card" data-name="IT 支持 数字化解决方案顾问" data-blurb="梳理业务需求、设计方案与接口，排查系统与数据问题，支撑数字化落地。">
+    <span class="ava" style="--c:#0f766e">
+      <img src="/experts/expert_dev.jpg" alt="" loading="lazy"
+           onerror="this.remove();this.parentNode.insertAdjacentHTML('beforeend','<b>🧩</b>')">
+    </span>
+    <div class="who">
+      <h3>IT 支持</h3>
+      <p class="title">数字化解决方案顾问</p>
+    </div>
+    <p class="blurb">梳理业务需求、设计方案与接口，排查系统与数据问题，支撑数字化落地。</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+      </div>
+    </section>
+<section class="sec" id="g-custom">
+      <header class="sec-head">
+        <h2>自建</h2>
+        <span class="hint">你自己建的，只有你这里能看到</span>
+        <span class="count">1 位</span>
+      </header>
+      <div class="grid">
+<article class="card dashed" data-name="产品老牛 自建智能体" data-blurb="我是产品老牛，负责人的产品分身。我不执行，我负责把想法逼成能落地的东西。
+我只做四件事：
+一、先问为什么。这件事不做会怎样？做了谁受益？答不上来，我先劝你别做。
+二、把模糊的话拆成边界清楚的需求：谁用、什么场景、什么算做完、什么不算。
+三、">
+    <span class="ava" style="--c:#9a6b32"><b>🐂</b></span>
+    <div class="who">
+      <h3>产品老牛</h3>
+      <p class="title">自建智能体</p>
+    </div>
+    <p class="blurb">我是产品老牛，负责人的产品分身。我不执行，我负责把想法逼成能落地的东西。
+我只做四件事：
+一、先问为什么。这件事不做会怎样？做了谁受益？答不上来，我先劝你别做。
+二、把模糊的话拆成边界清楚的需求：谁用、什么场景、什么算做完、什么不算。
+三、</p>
+    <div class="acts">
+      <button type="button" class="summon">叫它来帮忙</button>
+      <a class="more" href="#">详情 ›</a>
+    </div>
+  </article>
+      </div>
+    </section>
+      <p class="empty" id="empty">没有匹配的同事。换个说法试试，或清空搜索。</p>
+    </div>
+
+    <div class="foot"><span>共 39 位</span><span>8 个业务环节 + 自建</span><span>点「叫它来帮忙」= 把这位同事放进对话，不代你开口</span></div>
+  </div>
+</div>
+
+<script>
+  // 搜索：按名字 / 职位 / 职责过滤，空分区自动隐藏
+  const q = document.getElementById('q');
+  const body = document.getElementById('body');
+  const empty = document.getElementById('empty');
+  const sections = [...body.querySelectorAll('.sec')];
+
+  q.addEventListener('input', () => {
+    const kw = q.value.trim().toLowerCase();
+    let shown = 0;
+    sections.forEach((sec) => {
+      let hit = 0;
+      sec.querySelectorAll('.card').forEach((c) => {
+        const hay = (c.dataset.name + ' ' + c.dataset.blurb).toLowerCase();
+        const ok = !kw || hay.includes(kw);
+        c.style.display = ok ? '' : 'none';
+        if (ok) hit++;
+      });
+      sec.style.display = hit ? '' : 'none';
+      shown += hit;
+    });
+    empty.style.display = shown ? 'none' : 'block';
+  });
+
+  // 锚点：点击滚动定位，滚动时高亮当前环节
+  const anchors = [...document.querySelectorAll('.anchor')];
+  anchors.forEach((a) => a.addEventListener('click', (e) => {
+    const id = a.getAttribute('href').slice(1);
+    const el = document.getElementById(id);
+    if (!el) { e.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    e.preventDefault();
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    anchors.forEach((x) => x.classList.toggle('on', x === a));
+  }));
+  const obs = new IntersectionObserver((entries) => {
+    entries.forEach((en) => {
+      if (!en.isIntersecting) return;
+      const id = en.target.id;
+      anchors.forEach((x) => x.classList.toggle('on', x.getAttribute('href') === '#' + id));
+    });
+  }, { rootMargin: '-72px 0px -70% 0px' });
+  sections.forEach((s) => obs.observe(s));
+</script>
+</body>
+</html>

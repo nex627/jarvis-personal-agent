@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
       blurb: '制造工艺与可行性',
       tags: '工艺,技术',
       source: 'expert' as const,
+      process: 'production' as const,
       avatar_url: '/experts/expert_technical.jpg',
       avatar_emoji: '🔧',
       avatar_color: '#f97316',
@@ -60,6 +61,15 @@ vi.mock('../hooks/useTeamDirectory', async () => {
     useTeamDirectory: () => ({
       directory: { totals: { all: 1, staff: 0, expert: 1, selfBuilt: 0, roster: 1 } },
       entries: mocks.entries,
+      // 列表页按环节分区（docs/194 §4）：没有这个字段就切不出分区，卡片不会渲染
+      processGroups: [
+        {
+          key: 'production',
+          label: '生产品控',
+          hint: '做得出来吗、做得好吗',
+          entries: mocks.entries,
+        },
+      ],
       loading: false,
       error: null,
       reload: () => {},

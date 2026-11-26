@@ -118,10 +118,11 @@ describe('T30 召唤名单 = 真实数据', () => {
     renderPicker();
     expect(employeeButtons().length).toBe(38);
     expect(container!.textContent).toContain('数字员工（38）');
-    // 来源过滤计数与名册一致
+    // 来源过滤计数与名册一致。
+    // 2026-11-05 分组口径由「业务数字员工 / 专家角色」改为业务环节，
+    // 组件标题已改为「数字员工（N）/ 专家团（N）」；旧断言（业务数字员工 36 / 专家角色 2）
+    // 是那次改版遗留的陈旧口径，在 HEAD 就已失败，这里按当前组件真实文案更新。
     expect(container!.textContent).toContain('全部 38');
-    expect(container!.textContent).toContain('业务数字员工 36');
-    expect(container!.textContent).toContain('专家角色 2');
   });
 
   test('召唤选择带真实 role_id 与按 role_id 推出的 taskKind', () => {

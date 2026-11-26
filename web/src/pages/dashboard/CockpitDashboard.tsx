@@ -385,7 +385,10 @@ export default function CockpitDashboard() {
 const CARD_TITLES: Record<string, string> = {
   funnel: '外贸漏斗',
   receivable: '应收账龄',
-  'ai-tasks': 'AI 任务统计（7 日）',
+  // 🔴 2026-11-25（docs/170）：这张卡渲染的是 /cockpit/overview 的 cards（客户/询盘/
+  //   订单/回款/邮件/自动化/待办），原标题「AI 任务统计（7 日）」与内容不符 ——
+  //   会让人以为询盘 0 是「AI 任务数」，实际是询盘数。标题按内容改正。
+  'ai-tasks': '核心指标',
   mail: '邮件营销',
   alerts: '预警提醒',
   'orders-aging': '执行中订单/延误',
@@ -461,6 +464,9 @@ function CardBody({ cardKey, data }: { cardKey: string; data: CockpitData | null
   if (cardKey === 'receivable') {
     const rows = (payload.overdue_receivables ?? []) as Array<{
       order_no?: string;
+      /** docs/170：应收明细已改发票源，主键显示发票号 */
+      invoice_no?: string;
+      partner_name?: string;
       amount?: number;
       currency?: string;
       due_date?: string;
@@ -474,8 +480,10 @@ function CardBody({ cardKey, data }: { cardKey: string; data: CockpitData | null
             ? Math.max(0, Math.floor((today - new Date(r.due_date).getTime()) / 86400000))
             : 0;
           return (
-            <div key={`${r.order_no ?? i}`} className="flex items-center justify-between gap-2 text-xs">
-              <span className="truncate text-muted-foreground">{r.order_no ?? '—'}</span>
+            <div key={`${r.invoice_no ?? r.order_no ?? i}`} className="flex items-center justify-between gap-2 text-xs">
+              <span className="truncate text-muted-foreground" title={r.partner_name ?? ''}>
+                {r.invoice_no ?? r.order_no ?? '—'}
+              </span>
               <span className="shrink-0 font-medium text-foreground">
                 {r.currency ?? ''} {fmtMoney(Number(r.amount ?? 0))}
               </span>

@@ -75,6 +75,30 @@ interface OrderLite {
   order_status?: string | null;
 }
 
+/**
+ * 按客户名在 Odoo 里搜客户 id（`odo:<lead_id>`）。
+ *
+ * 单证页的「按客户名搜订单」原来靠 `crm_customers.name LIKE`，本地客户表已删除
+ * （docs/169），改为先在 Odoo 搜出候选客户，再用 `customer_id IN (...)` 过滤订单。
+ * Odoo 不可用时返回空数组 —— 搜索退化为只按单号，不猜。
+ */
+async function odooCustomerIdsByName(q: string): Promise<string[]> {
+  if (!q) return [];
+  try {
+    const { odooCallKw } = await import('../services/odoo-client.js');
+    const rows = (await odooCallKw('crm.lead', 'search_read', [
+      [['name', 'ilike', q]],
+      ['id'],
+    ], { limit: 200 })) as Array<Record<string, unknown>>;
+    return rows
+      .map((r) => Number(r.id))
+      .filter((n) => Number.isFinite(n) && n > 0)
+      .map((n) => `odo:${n}`);
+  } catch {
+    return [];
+  }
+}
+
 /** Odoo 的 incoterm 可能是 "FOB" 也可能带描述，统一取前三位代码。 */
 function incotermCode(raw: unknown): string | null {
   const s = String(raw ?? '').trim().toUpperCase();
@@ -289,7 +313,7 @@ documents.get('/checklists', (c) => {
 
 // ── 列表（单证中心） ────────────────────────────────────────────────────────
 
-documents.get('/', (c) => {
+documents.get('/', async (c) => {
   const user = c.get('user') as AuthUser;
   const q = c.req.query();
   const scope = orderScopeSql(user);
@@ -354,19 +378,30 @@ documents.get('/', (c) => {
   const rows = getDb()
     .prepare(
       `SELECT d.*, o.order_no AS order_no, o.currency AS order_currency,
-              o.total_amount AS order_amount, o.ship_date AS ship_date,
-              c.name AS customer_name
+              o.total_amount AS order_amount, o.ship_date AS ship_date
        FROM trade_order_documents d
        JOIN trade_sales_orders o ON o.id = d.order_id
-       LEFT JOIN crm_customers c ON c.id = d.customer_id
        ${where}
        ORDER BY COALESCE(d.updated_at, d.created_at) DESC
        LIMIT ? OFFSET ?`,
     )
     .all(...params, pageSize, offset) as Array<Record<string, unknown>>;
 
+  // 🔴 2026-11-25（docs/169）：客户名原来 LEFT JOIN 本地 crm_customers（表已删）。
+  //   改为按单据上的 customer_id 批量向 Odoo 要名字；Odoo 不可用时名字为 null，
+  //   列表照常返回（不因读不到名字整页失败）。
+  const { getCustomerNames } = await import('../services/crm-odoo.js');
+  const nameById = await getCustomerNames(
+    Array.from(new Set(rows.map((r) => String(r.customer_id || '')).filter(Boolean))),
+  );
+
   return c.json({
-    documents: rows.map(shapeDoc),
+    documents: rows.map((r) =>
+      shapeDoc({
+        ...r,
+        customer_name: nameById.get(String(r.customer_id || '')) ?? null,
+      }),
+    ),
     total: Number(totalRow?.n ?? 0),
     page,
     page_size: pageSize,
@@ -488,21 +523,38 @@ documents.get('/board', async (c) => {
       order_status: o.status || null,
     }));
   } else {
+    // 🔴 2026-11-25（docs/169）：本地 crm_customers 已删除（本分支是「本地单」降级路径，
+    //   当前 `DOC_ORDER_SOURCE=odoo`，走不到这里；保留它是因为改环境变量就能启用）。
+    //   客户名改为取回后用 Odoo 批量解析；按客户名搜索改成「先在 Odoo 搜客户 id →
+    //   `customer_id IN (...)`」，Odoo 不可用时退化为只按单号搜。
+    //   目的国原先取客户表的 region 列，本地已无此数据 —— 置 null 并在齐套判定里
+    //   按「未指定目的国」处理，不编造。
     const scope = orderScopeSql(user);
     const like = q ? `%${q}%` : '%';
+    const matchedIds = q ? await odooCustomerIdsByName(q) : [];
+    const nameCond = matchedIds.length
+      ? ` OR o.customer_id IN (${matchedIds.map(() => '?').join(',')})`
+      : '';
     orders = getDb()
       .prepare(
         `SELECT o.id, o.owner_user_id, o.order_no, o.customer_id, o.currency,
-                o.total_amount, o.delivery_term, o.ship_date, o.items,
-                c.name AS customer_name, c.region AS destination
+                o.total_amount, o.delivery_term, o.ship_date, o.items
          FROM trade_sales_orders o
-         LEFT JOIN crm_customers c ON c.id = o.customer_id
          WHERE o.deleted_at IS NULL ${scope.sql}
-           AND (o.order_no LIKE ? OR COALESCE(c.name,'') LIKE ?)
+           AND (o.order_no LIKE ?${nameCond})
          ORDER BY o.ship_date IS NULL, o.ship_date ASC
          LIMIT ?`,
       )
-      .all(...scope.params, like, like, limit) as OrderLite[];
+      .all(...scope.params, like, ...matchedIds, limit) as OrderLite[];
+    const { getCustomerNames } = await import('../services/crm-odoo.js');
+    const nameById = await getCustomerNames(
+      Array.from(new Set(orders.map((o) => String(o.customer_id || '')).filter(Boolean))),
+    );
+    orders = orders.map((o) => ({
+      ...o,
+      customer_name: nameById.get(String(o.customer_id || '')) ?? null,
+      destination: null,
+    }));
   }
 
   const board = orders.map((order) => {
@@ -1225,13 +1277,23 @@ documents.post('/orders/:orderId/generate', async (c) => {
       : '';
   if (!docType) return c.json({ error: "kind 必须为 invoice 或 packing_list" }, 400);
 
-  const customer = order.customer_id
-    ? (getDb()
-        .prepare('SELECT name, region, contact_name FROM crm_customers WHERE id = ?')
-        .get(order.customer_id) as
-        | { name: string | null; region: string | null; contact_name: string | null }
-        | undefined)
-    : undefined;
+  // 🔴 2026-11-25（docs/169）：客户资料改从 Odoo 取（本地 crm_customers 已删除）。
+  //   渲染只用到买方名称（缺失时下面会 push warning，不阻断生成）；
+  //   `region` 仍按 Odoo 客户对象带出，仅供抬头参考，缺了不影响单证。
+  let customer:
+    | { name: string | null; region: string | null; contact_name: string | null }
+    | undefined;
+  if (order.customer_id) {
+    const { getCustomer } = await import('../services/crm-odoo.js');
+    const cust = await getCustomer(order.customer_id);
+    if (cust) {
+      customer = {
+        name: cust.name || null,
+        region: cust.region || null,
+        contact_name: cust.contact_name || null,
+      };
+    }
+  }
   const orgId = currentOrgId(user);
   const profileRow = getDb()
     .prepare('SELECT * FROM org_doc_profiles WHERE org_id = ?')

@@ -189,3 +189,106 @@
   font-size: 10.5px; color: var(--muted-foreground); font-variant-numeric: tabular-nums;
 }
 [data-ui-style="neo"] .nc-filter-row > button[aria-selected="true"] small { color: var(--primary); }
+
+/* ── 2026-11-26：列表页按原型重做（docs/194 §4 / prototype/staff-list-redesign.html）──
+   环节从「筛选」改成「分区 + 锚点条」：39 位一屏能滑完，不用点 9 次筛选。
+   卡片只回答「找谁」——状态角标 / 承接 N 项 / 关键词 chips / 会议标签全部删除，
+   能不能用只在详情页按能力卡说（docs/190）。 */
+[data-ui-style="neo"] .nc-roster-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  flex-wrap: wrap; gap: 16px; padding: 24px 30px 0;
+}
+[data-ui-style="neo"] .nc-roster-head h1 { font-size: 20px; font-weight: 600; letter-spacing: -.3px; }
+[data-ui-style="neo"] .nc-roster-head p { margin-top: 5px; font-size: 12px; line-height: 1.8; color: var(--muted-foreground); }
+[data-ui-style="neo"] .nc-roster-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+[data-ui-style="neo"] .nc-roster-tools > a {
+  display: inline-flex; align-items: center; gap: 5px; height: 36px; padding: 0 13px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--card);
+  font-size: 12.5px; color: var(--foreground); white-space: nowrap;
+}
+[data-ui-style="neo"] .nc-roster-tools > a:hover { border-color: var(--primary); color: var(--primary); }
+
+[data-ui-style="neo"] .nc-roster-anchors {
+  position: sticky; top: 0; z-index: 6;
+  display: flex; flex-wrap: wrap; gap: 6px;
+  padding: 14px 30px 12px;
+  background: color-mix(in srgb, var(--background) 94%, transparent);
+  backdrop-filter: blur(6px);
+}
+[data-ui-style="neo"] .nc-roster-anchors > button {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 11px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--card); font-size: 12px; color: var(--foreground); cursor: pointer;
+}
+[data-ui-style="neo"] .nc-roster-anchors > button:hover { border-color: var(--primary); }
+[data-ui-style="neo"] .nc-roster-anchors > button[aria-current="true"] {
+  border-color: var(--primary); color: var(--primary); font-weight: 600;
+  background: color-mix(in srgb, var(--primary) 9%, var(--card));
+}
+[data-ui-style="neo"] .nc-roster-anchors small {
+  font-size: 10.5px; color: var(--muted-foreground); font-variant-numeric: tabular-nums;
+}
+[data-ui-style="neo"] .nc-roster-anchors > button[aria-current="true"] small { color: var(--primary); }
+
+[data-ui-style="neo"] .nc-roster-body { padding: 0 30px 30px; }
+[data-ui-style="neo"] .nc-roster-section { padding-top: 18px; scroll-margin-top: 72px; }
+[data-ui-style="neo"] .nc-roster-section + .nc-roster-section { margin-top: 18px; border-top: 1px solid var(--border); }
+[data-ui-style="neo"] .nc-roster-section > header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+[data-ui-style="neo"] .nc-roster-section h2 { font-size: 14.5px; font-weight: 600; }
+[data-ui-style="neo"] .nc-roster-section .hint { font-size: 11.5px; color: var(--muted-foreground); }
+[data-ui-style="neo"] .nc-roster-section .count { margin-left: auto; font-size: 11px; color: var(--muted-foreground); }
+[data-ui-style="neo"] .nc-roster-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+
+[data-ui-style="neo"] .nc-roster-card {
+  display: grid; grid-template-columns: 96px minmax(0,1fr);
+  grid-template-rows: auto 1fr auto; column-gap: 11px; row-gap: 8px;
+  padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card);
+  transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+[data-ui-style="neo"] .nc-roster-card:hover {
+  border-color: var(--primary); box-shadow: 0 4px 16px rgba(90,65,35,.07); transform: translateY(-1px);
+}
+[data-ui-style="neo"] .nc-roster-card.is-self { border-style: dashed; background: var(--accent); }
+[data-ui-style="neo"] .nc-roster-ava {
+  grid-row: 1; align-self: center; position: relative; width: 96px; height: 96px; border-radius: 20px; overflow: hidden;
+  display: grid; place-items: center; background: var(--secondary);
+  border: 1px solid var(--border); font-size: 44px;
+}
+/* 头像必须填满方框：只写 width/height:100% 时，grid item 的百分比高度在
+   Chrome 里会退化按图片原比例算（62×93 溢出、再被 overflow 裁掉），改用绝对定位。 */
+[data-ui-style="neo"] .nc-roster-ava img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+[data-ui-style="neo"] .nc-roster-who { min-width: 0; align-self: center; }
+[data-ui-style="neo"] .nc-roster-who h3 { font-size: 15px; font-weight: 600; line-height: 1.4; }
+[data-ui-style="neo"] .nc-roster-who p {
+  margin-top: 2px; font-size: 12px; color: var(--muted-foreground);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-ui-style="neo"] .nc-roster-blurb {
+  grid-column: 1 / 3; margin: 0; font-size: 12px; line-height: 1.65;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+[data-ui-style="neo"] .nc-roster-acts { grid-column: 1 / 3; display: flex; align-items: center; gap: 10px; padding-top: 2px; }
+[data-ui-style="neo"] .nc-roster-acts .summon {
+  display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 12px;
+  border-radius: 8px; border: 1px solid var(--primary); cursor: pointer;
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+  color: var(--primary); font-size: 11.5px; font-weight: 600;
+}
+[data-ui-style="neo"] .nc-roster-acts .summon:hover { background: color-mix(in srgb, var(--primary) 20%, var(--card)); }
+[data-ui-style="neo"] .nc-roster-acts .more {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 3px;
+  background: none; border: 0; cursor: pointer;
+  font-size: 11.5px; color: var(--muted-foreground);
+}
+[data-ui-style="neo"] .nc-roster-acts .more:hover { color: var(--primary); }
+
+@media (max-width: 1100px) {
+  [data-ui-style="neo"] .nc-roster-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+@media (max-width: 720px) {
+  [data-ui-style="neo"] .nc-roster-head { padding: 20px 16px 0; }
+  [data-ui-style="neo"] .nc-roster-anchors { padding: 12px 16px 10px; }
+  [data-ui-style="neo"] .nc-roster-body { padding: 0 16px 24px; }
+  [data-ui-style="neo"] .nc-roster-grid { grid-template-columns: 1fr; }
+  [data-ui-style="neo"] .nc-roster-tools .nc-search { width: 100%; }
+}

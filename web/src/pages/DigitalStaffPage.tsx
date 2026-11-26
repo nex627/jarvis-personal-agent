@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useUiStyle } from '../hooks/useUiStyle';
 import { NeoTeamWorkspace } from '../components/NeoTeamWorkspace';
 import { PageShell } from '../components/layout/PageShell';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Bot,
   BrainCircuit,
@@ -31,14 +31,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAuthStore } from '../stores/auth';
 import {
-  DIRECTORY_TABS,
-  capabilityChips,
   filterDirectoryEntries,
+  groupDirectorySections,
   useTeamDirectory,
   type DirectoryEntry,
-  type DirectoryProcess,
-  type DirectoryTabKey,
 } from '../hooks/useTeamDirectory';
+import { useSectionSpy } from '../hooks/useSectionSpy';
 import { useBotGroupsStore } from '../stores/bot-groups';
 import type { NeoExpertTeam } from '../components/NeoTeamWorkspace';
 import { ExpertTeamTemplates } from '../components/digital-staff/ExpertTeamTemplates';
@@ -48,32 +46,6 @@ import { useSummonIntentStore } from '../stores/summon-intent';
 import type { SummonSelection } from '../components/chat/SummonPicker';
 import type { ExpertTeamTemplate } from '../config/expert-team-templates';
 import { taskKindForRole } from '../services/team-directory';
-
-/** 名册分组（与 hook 导出同一份，避免两处口径漂移）。 */
-const SOURCE_TABS = DIRECTORY_TABS;
-type SourceKey = DirectoryTabKey;
-
-/**
- * 分组徽标：按**业务环节**着色（2026-11-05 起）。
- *
- * 原按 staff/expert 身份分，但两类在模型、策略、工具、入会资格上完全一致，
- * 只有提示词深浅不同 —— 身份标签对用户没有信息量，改成业务环节后
- * 一眼能看出「这个人在外贸流程的哪一段」。
- */
-const PROCESS_BADGE: Record<
-  DirectoryProcess,
-  { label: string; cls: string }
-> = {
-  marketing: { label: '获客营销', cls: 'bg-[#eaf2fb] text-[#2f5d8a] ring-[#cfe0f0]' },
-  sales: { label: '销售报价', cls: 'bg-[#fdf0e6] text-[#8a5a2f] ring-[#efd9c3]' },
-  supply: { label: '供应链采购', cls: 'bg-[#eef3ee] text-[#3f6a45] ring-[#d3e3d6]' },
-  production: { label: '生产品控', cls: 'bg-[#fdf3e0] text-[#8a6530] ring-[#e9d6b4]' },
-  fulfillment: { label: '履约单证', cls: 'bg-[#eef3f7] text-[#41617a] ring-[#d5e2ec]' },
-  finance: { label: '财务风控', cls: 'bg-[#f3f0e8] text-[#6d6254] ring-[#e2dccd]' },
-  service: { label: '客户服务', cls: 'bg-[#fbeef2] text-[#8a3f57] ring-[#eed2db]' },
-  platform: { label: '内部支撑', cls: 'bg-[#f2f0fa] text-[#5a4f8a] ring-[#ded9f0]' },
-  custom: { label: '自建智能体', cls: 'bg-[#f2f0fa] text-[#5a4f8a] ring-[#ded9f0]' },
-};
 
 /** 没有真人头像时用的 emoji 角色牌。 */
 function EmojiAvatar({ entry }: { entry: DirectoryEntry }) {
@@ -91,18 +63,12 @@ function EmojiAvatar({ entry }: { entry: DirectoryEntry }) {
 function EmployeeCard({
   entry,
   busy,
-  onDetail,
   onInvoke,
 }: {
   entry: DirectoryEntry;
   busy: boolean;
-  onDetail: (entry: DirectoryEntry) => void;
   onInvoke: (entry: DirectoryEntry) => void;
 }) {
-  const badge = PROCESS_BADGE[entry.process];
-  const chips = capabilityChips(entry.tags, 3);
-  // 只有业务数字员工有详情档案；会议专家与自建智能体直接发起协作。
-  const hasDetail = entry.process !== 'custom';
   return (
     <article className="flex flex-col overflow-hidden rounded-2xl border border-[#e7dfd1] bg-white shadow-[0_3px_16px_rgba(88,72,46,0.06)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#cda86d] hover:shadow-[0_10px_28px_rgba(88,72,46,0.12)]">
       <div className="flex gap-4 p-4">
@@ -118,53 +84,27 @@ function EmployeeCard({
           <EmojiAvatar entry={entry} />
         )}
         <div className="flex min-w-0 flex-1 flex-col justify-center">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <h3 className="truncate text-[15px] font-bold text-[#29251f]">
-              {entry.name}
-            </h3>
-            <span
-              className={`rounded-full px-1.5 py-0.5 text-[9px] font-semibold ring-1 ring-inset ${badge.cls}`}
-            >
-              {badge.label}
-            </span>
-            {/* 合并徽标：这个岗位还兼着哪个专家视角（合并前是另一个人） */}
-            {entry.meeting_label && (
-              <span className="rounded-full bg-[#eef3f7] px-1.5 py-0.5 text-[9px] font-semibold text-[#41617a] ring-1 ring-inset ring-[#d5e2ec]">
-                {entry.meeting_label}
-              </span>
-            )}
-          </div>
+          <h3 className="truncate text-[15px] font-bold text-[#29251f]">
+            {entry.name}
+          </h3>
           <p className="mt-0.5 truncate text-[11px] text-[#9a7a4d]">
             {entry.title}
           </p>
-          <p className="mt-2 line-clamp-3 text-xs leading-5 text-[#756d62]">
+          {/* 一句话职责：名册原文（后端 blurb），不重写 */}
+          <p className="mt-2 line-clamp-4 text-xs leading-5 text-[#756d62]">
             {entry.blurb}
           </p>
         </div>
       </div>
-      {chips.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 px-4 pb-3">
-          {chips.map((chip) => (
-            <span
-              key={chip}
-              className="rounded-md border border-[#eadfce] bg-[#fffdf9] px-2 py-1 text-[10px] text-[#7e6a4e]"
-            >
-              {chip}
-            </span>
-          ))}
-        </div>
-      )}
       <div className="mt-auto flex gap-2 border-t border-[#eee7dc] p-3">
-        {hasDetail && (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-8 flex-1 border-[#dfd2bf] text-xs"
-            onClick={() => onDetail(entry)}
-          >
-            查看详情
-          </Button>
-        )}
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-8 flex-1 border-[#dfd2bf] text-xs"
+          asChild
+        >
+          <Link to={`/digital-staff/${entry.role_id}`}>查看详情</Link>
+        </Button>
         <Button
           size="sm"
           className="h-8 flex-1 bg-[#9a6b32] text-xs text-white hover:bg-[#ab7c40]"
@@ -176,7 +116,7 @@ function EmployeeCard({
           ) : (
             <Sparkles className="mr-1 size-3.5" />
           )}
-          {entry.process === 'custom' ? '找他开会' : '发起任务'}
+          叫它来帮忙
         </Button>
       </div>
     </article>
@@ -188,26 +128,9 @@ export function DigitalStaffPage() {
   const isAdmin = useAuthStore((state) => state.user?.role === 'admin');
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
-  // 分组选择落到 URL（?tab=expert）：
-  //   ① 左栏点一下就有"真的跳转"——地址栏变化、可用浏览器后退
-  //   ② 刷新/分享链接不会丢当前分组
-  // 只接受白名单 key，脏参数一律当「全部」。
-  const [searchParams, setSearchParams] = useSearchParams();
-  const sourceFromUrl = searchParams.get('tab') as SourceKey | null;
-  const initialSource: SourceKey = DIRECTORY_TABS.some((t) => t.key === sourceFromUrl)
-    ? (sourceFromUrl as SourceKey)
-    : 'all';
-  const [source, setSource] = useState<SourceKey>(initialSource);
-  const changeSource = useCallback(
-    (key: SourceKey) => {
-      setSource(key);
-      const next = new URLSearchParams(searchParams);
-      if (key === 'all') next.delete('tab');
-      else next.set('tab', key);
-      setSearchParams(next, { replace: true });
-    },
-    [searchParams, setSearchParams],
-  );
+  // 环节不再做「筛选」，改成页内分区 + 锚点条（docs/194 §4）：
+  // 39 位按环节排开一屏滑完，不用点 9 次筛选。旧的 ?tab= 链接落地即「全部」，
+  // URL 不再承载筛选状态（真要定位，页面内点锚点即可）。
   // 召唤不再有网络往返（只投意图 + 跳转），busy 恒为 null；保留 prop 侧签名不动
   const busyId: string | null = null;
 
@@ -252,8 +175,16 @@ export function DigitalStaffPage() {
   } = useTeamDirectory();
 
   const filtered = useMemo(
-    () => filterDirectoryEntries(all, source, query),
-    [all, source, query],
+    () => filterDirectoryEntries(all, 'all', query),
+    [all, query],
+  );
+  /** 经典版分区（neo 版在组件内部按同一份 groupDirectorySections 切）。 */
+  const sections = useMemo(
+    () => groupDirectorySections(filtered, processGroups),
+    [filtered, processGroups],
+  );
+  const { activeKey, jumpTo, bind } = useSectionSpy(
+    sections.map((s) => s.key),
   );
 
   /**
@@ -319,21 +250,17 @@ export function DigitalStaffPage() {
 
   if (uiStyle === 'neo') {
     return (
-      <>
-        <NeoTeamWorkspace
+      <NeoTeamWorkspace
         isAdmin={isAdmin}
         busyId={busyId}
         entries={filtered}
-        entriesAll={all}
-        tab={source}
-        onTab={changeSource}
+        processGroups={processGroups}
         query={query}
         setQuery={setQuery}
         loading={loading}
         error={error}
         onRetry={load}
         onInvoke={(entry) => void handleSummon(entry)}
-        onDetail={(entry) => navigate(`/digital-staff/${entry.role_id}`)}
         teams={expertTeams}
         teamsLoading={groupsLoading}
         templatePanel={
@@ -344,8 +271,7 @@ export function DigitalStaffPage() {
             creatingKey={creatingTemplateKey}
           />
         }
-        />
-      </>
+      />
     );
   }
 
@@ -498,19 +424,31 @@ export function DigitalStaffPage() {
               <Input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="搜索岗位、职责或能力"
+                placeholder="找人或找活，如「报价」「领英」"
                 className="h-9 border-[#dfd5c7] bg-[#fcfbf8] pl-9"
               />
             </div>
-            <div className="flex gap-1.5 overflow-x-auto pb-1 lg:pb-0">
-              {SOURCE_TABS.map((item) => (
+            {/* 环节从筛选改成锚点（docs/194 §4）：点击滚动定位，不做排除式筛选 */}
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => jumpTo('all')}
+                aria-current={activeKey === 'all' ? 'true' : undefined}
+                className={`shrink-0 rounded-lg border px-3 py-2 text-xs transition-colors ${activeKey === 'all' ? 'border-[#9a6b32] bg-[#9a6b32] text-white' : 'border-[#e4dacb] bg-white text-[#756d62] hover:border-[#ba9866]'}`}
+              >
+                全部
+                <span className="ml-1 text-[10px] opacity-80">{filtered.length}</span>
+              </button>
+              {sections.map((s) => (
                 <button
-                  key={item.key}
+                  key={s.key}
                   type="button"
-                  onClick={() => changeSource(item.key)}
-                  className={`shrink-0 rounded-lg border px-3 py-2 text-xs transition-colors ${source === item.key ? 'border-[#9a6b32] bg-[#9a6b32] text-white' : 'border-[#e4dacb] bg-white text-[#756d62] hover:border-[#ba9866]'}`}
+                  onClick={() => jumpTo(s.key)}
+                  aria-current={activeKey === s.key ? 'true' : undefined}
+                  className={`shrink-0 rounded-lg border px-3 py-2 text-xs transition-colors ${activeKey === s.key ? 'border-[#9a6b32] bg-[#9a6b32] text-white' : 'border-[#e4dacb] bg-white text-[#756d62] hover:border-[#ba9866]'}`}
                 >
-                  {item.label}
+                  {s.label}
+                  <span className="ml-1 text-[10px] opacity-80">{s.items.length}</span>
                 </button>
               ))}
             </div>
@@ -539,22 +477,46 @@ export function DigitalStaffPage() {
             </Button>
           </div>
         ) : filtered.length ? (
-          <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {filtered.map((entry) => (
-              <EmployeeCard
-                key={entry.profile_id}
-                entry={entry}
-                busy={busyId === entry.profile_id}
-                onDetail={(target) =>
-                  navigate(`/digital-staff/${target.role_id}`)
-                }
-                onInvoke={(target) => void handleSummon(target)}
-              />
+          <div className="space-y-5">
+            {sections.map((section) => (
+              <section
+                key={section.key}
+                id={`g-${section.key}`}
+                data-section={section.key}
+                ref={bind(section.key)}
+                className="scroll-mt-20"
+              >
+                <header className="mb-2.5 flex items-baseline gap-2.5 px-0.5">
+                  <h2 className="text-sm font-bold text-[#29251f]">
+                    {section.label}
+                  </h2>
+                  {section.hint && (
+                    <span className="text-[11px] text-[#9b8d79]">
+                      {section.hint}
+                    </span>
+                  )}
+                  <span className="ml-auto text-[11px] text-[#a29787]">
+                    {section.items.length} 位
+                  </span>
+                </header>
+                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                  {section.items.map((entry) => (
+                    <EmployeeCard
+                      key={entry.profile_id}
+                      entry={entry}
+                      busy={busyId === entry.profile_id}
+                      onInvoke={(target) => void handleSummon(target)}
+                    />
+                  ))}
+                </div>
+              </section>
             ))}
-          </section>
+          </div>
         ) : (
           <div className="rounded-2xl border border-dashed border-[#d8cbb9] bg-white/70 py-14 text-center text-sm text-[#8f826f]">
-            没有匹配的智能体，请调整搜索或分类。
+            {query.trim()
+              ? '没有匹配的同事。换个说法试试，或清空搜索。'
+              : '名册里还没有人。'}
           </div>
         )}
 

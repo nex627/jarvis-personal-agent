@@ -5,17 +5,15 @@ import {
   Workflow,
   CheckSquare,
   Boxes,
-  Mail,
-  FileText,
   Library,
   LayoutDashboard,
   Users,
   ShoppingCart,
-  TrendingUp,
   Wallet,
   Warehouse,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { BUILTIN_APPS } from '../../apps.registry';
 
 export interface NavItem {
   path: string;
@@ -72,7 +70,7 @@ export interface NavFilterContext {
  *   平台      只做治理（审核 / 解散），在 /console，另一套账号
  *
  * 因此菜单分三块，判据不再是一个全局 role：
- *   · 置顶      工作台 / 待办 —— 跟组织无关
+ *   · 智能工作台 对话 / 待办 / 自动化 / 智能体 / 知识库 —— 跟组织无关
  *   · 智能层    自动化 / 智能体 / 协作记录 —— 原版能力，不动
  *   · 组织      「我的组织」（所有人）：建组、加入、切组、看成员
  *   · 组织管理  2026-11-20 起收进「设置」页的「组织管理」分组，不再占主导航；
@@ -92,8 +90,12 @@ export const flatItems: NavItem[] = [
   // 派活（/handoff）标为测试功能撤下（需两个组织互派，当前只有 sszz），
   // 路由保留不 404，等有第二个组织再上架。
   { path: '/chat', icon: MessageCircle, label: '对话', section: '智能工作台' },
-  // 待办中心 2026-11-22 移到「业务经营」分区（原型 v3 把它列为 7 板块之一），
-  // 用 /todo 作入口、路由别名指向现有 /todo-center 页面本体，避免两分区重复入口。
+  // 待办 2026-11-26 从「业务经营」搬回「智能工作台」（docs/201 §6）。判据是数据真源在不在
+  // Odoo：待办只写本地 biz_todos，不写 Odoo，就不属于业务经营；它又是对话/自动化产出的
+  // 事的收口，紧跟「对话」更顺。
+  // 入口直接指页面本体 /todo-center：此前写 /todo 再重定向，NavLink 按路径段匹配，
+  // /todo-center 不匹配 /todo → 选中态不亮（2026-11-26 修）。/todo 别名仍保留给旧链。
+  { path: '/todo-center', icon: CheckSquare, label: '待办', section: '智能工作台' },
   { path: '/automation', icon: Workflow, label: '自动化', section: '智能工作台' },
   { path: '/digital-staff', icon: Bot, label: '智能体', section: '智能工作台' },
   // 知识库（2026-11-22 重新进主导航）：此前从侧栏撤下，是因为点进去只有
@@ -105,24 +107,35 @@ export const flatItems: NavItem[] = [
   // 11-17 §十四 起「一人一组织 + 组织间重协作」叙事先隐藏 —— 路由保留旧链接不 404，
   // 只从侧栏撤下入口。组织改由平台建（§十三），用户不再自建 / 加入 / 切组。
 
-  // ── 智能应用（一个公司台里多个应用）──────────────────────────────────
+  // ── 智能应用（不走 Odoo 的业务应用）────────────────────────────────
+  // 口径见 docs/193：智能应用 = 不写 Odoo 的业务应用，两种接入方式——
+  // ① 平台登记、按文档对接的外部应用（apps 表，如三施影创）；
+  // ② 本仓内建的独立模块（邮件 / 社媒 / 独立站）。
+  // 判定看数据源不看实现位置：写 Odoo 的归业务经营，不写 Odoo 的归这里。
   { path: '/apps', icon: Boxes, label: '智能应用', section: '智能应用' },
-  // 2026-11-20：邮件营销与单证中心原来只是「路由还在、侧栏没入口」的旧页面。
-  // 引擎会话桥（docs/104 §10.1）打通后它们能真的取到数，才放进导航。
-  // mail-* / trade_document_* 都还是引擎侧真源，不属于 Odoo 配方，故归「智能应用」而非「智能业务」。
-  { path: '/email-business', icon: Mail, label: '邮件营销', section: '智能应用' },
-  { path: '/documents', icon: FileText, label: '单证中心', section: '智能应用' },
+  // 2026-11-26：本机自带的三个应用与 /apps 页共用一份声明（apps.registry.ts），
+  // 不再侧栏写一遍、页面写一遍——两边少一个就会「入口有、页面没有」。
+  ...BUILTIN_APPS.map((app) => ({
+    path: app.path,
+    icon: app.icon,
+    label: app.name,
+    section: '智能应用',
+  })),
+  // 增长总览（/growth）2026-11-26 撤出入口、保留路由：它的四张卡是邮件 / 社媒 /
+  // 独立站三块数据的二次搬运，三个模块各自都有看板，不提供新信息（docs/194 §5 方案 B）。
+  // 深链 /growth 仍可访问，页面内的板块 tab 也还在；侧栏不再出现。
+  // 单证中心从主导航撤下：订单与交付里已有「单证」tab（同一路由 /documents）。
 
-  // ── 业务经营（2026-11-22 docs/136：原型 7 板块）─────────────────────
-  // 原型《业务经营工作台》列的 7 个板块。入口指向现有页面本体（路由都在），
-  // 本次只做归组 + 二级 tab + 路由别名，不重写页面（功能分轮，见 docs/136）。
-  // 待办中心原在「智能工作台」，移到这里用 /todo（别名→/todo-center）避免重复入口。
+  // ── 业务经营（2026-11-22 docs/136；2026-11-26 缩为 5 项，见 docs/201 §6）──
+  // 判据：数据真源在 Odoo 才进这里（docs/193）。入口指向现有页面本体（路由都在），
+  // 只做归组 + 二级 tab + 路由别名，不重写页面（功能分轮，见 docs/136）。
+  // 原型 7 板块里：「营销增长」已撤（docs/193），「待办中心」已移回智能工作台（docs/201 §6）。
   { path: '/dashboard', icon: LayoutDashboard, label: '经营看板', section: '业务经营' },
-  { path: '/todo', icon: CheckSquare, label: '待办中心', section: '业务经营' },
   { path: '/crm', icon: Users, label: '客户与商机', section: '业务经营' },
   { path: '/orders', icon: ShoppingCart, label: '订单与交付', section: '业务经营' },
   { path: '/erp', icon: Warehouse, label: '采购与库存', section: '业务经营' },
-  { path: '/growth', icon: TrendingUp, label: '营销增长', section: '业务经营' },
+  // 「营销增长」板块 2026-11-26 撤销（docs/193）：三个渠道页与增长总览移入智能应用组。
+  // 页面顶部的板块子导航仍保留，只服务那四页互跳，不再是主导航入口。
   { path: '/finance', icon: Wallet, label: '财务', section: '业务经营' },
 
   // ── 组织管理（2026-11-20 收进「设置」）──────────────────────────────

@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>数字员工详情页 · 重设计原型（采购）</title>
+<style>
+  :root{
+    --bg:#f7f4ee; --card:#fff; --line:#e7dfd1; --line-soft:#f0e9dd;
+    --ink:#29251f; --ink-2:#51483b; --muted:#756d62; --faint:#9b8d79;
+    --accent:#9a6b32; --accent-deep:#805626; --accent-wash:#fffdf9;
+    --green:#2f6852; --green-bg:#eef6f1; --amber:#8a6530; --amber-bg:#fdf6ea;
+    --slate:#5f6b78; --slate-bg:#f2f4f7;
+    --radius:18px; --radius-sm:12px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#efeae0;color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    line-height:1.6;-webkit-font-smoothing:antialiased}
+  .stage{max-width:1080px;margin:0 auto;padding:28px 20px 64px}
+
+  /* ── 顶部说明条 ── */
+  .brief{background:#fff;border:1px solid var(--line);border-radius:var(--radius);
+    padding:18px 22px;margin-bottom:20px;box-shadow:0 1px 2px rgba(60,40,20,.04)}
+  .brief h1{margin:0;font-size:15px;letter-spacing:.01em}
+  .brief p{margin:6px 0 0;font-size:12px;color:var(--muted)}
+  .brief .tag{display:inline-block;font-size:10px;font-weight:600;color:var(--accent);
+    background:#f6efe3;border:1px solid #e8d9be;border-radius:999px;padding:2px 9px;margin-bottom:8px}
+
+  /* ── 问题对照条 ── */
+  .delta{display:grid;grid-template-columns:1fr 28px 1fr;gap:12px;align-items:stretch;margin-bottom:20px}
+  .delta-col{background:#fff;border:1px solid var(--line);border-radius:var(--radius-sm);padding:13px 15px}
+  .delta-col.bad{border-color:#ecd9cf;background:#fffcfa}
+  .delta-col.good{border-color:#d7e6dc;background:#fbfefc}
+  .delta-head{font-size:10px;font-weight:700;letter-spacing:.06em;margin-bottom:8px}
+  .bad .delta-head{color:#a35b45}.good .delta-head{color:var(--green)}
+  .delta-old{font-size:11px;color:#9b6a57;text-decoration:line-through;
+    text-decoration-color:#d8a897;line-height:1.7;margin:3px 0}
+  .delta-new{font-size:11px;color:var(--ink-2);line-height:1.7;margin:3px 0}
+  .delta-arrow{display:grid;place-items:center;color:var(--faint);font-size:18px}
+
+  /* ── 页面容器 ── */
+  .page{background:var(--bg);border:1px solid var(--line);border-radius:var(--radius);
+    overflow:hidden;box-shadow:0 6px 24px rgba(60,40,20,.06)}
+  .crumbs{display:flex;align-items:center;gap:8px;padding:13px 24px;
+    background:#fff;border-bottom:1px solid var(--line);font-size:11px;color:var(--muted)}
+  .crumbs b{color:var(--ink);font-weight:600}
+  .crumbs .sep{color:#c9bda9}
+
+  .inner{padding:24px}
+
+  /* ── Hero ── */
+  .hero{display:flex;gap:18px;align-items:flex-start}
+  .avatar{width:64px;height:64px;flex:none;border-radius:18px;background:#f0e3cd;
+    border:1px solid #dcc7a4;display:grid;place-items:center;font-size:24px;
+    font-weight:700;color:var(--accent-deep)}
+  .hero-main{flex:1;min-width:0}
+  .hero-name{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .hero-name h2{margin:0;font-size:22px;letter-spacing:.01em}
+  .pill{font-size:10px;font-weight:700;border-radius:999px;padding:3px 10px;border:1px solid}
+  .pill.partial{color:var(--amber);background:var(--amber-bg);border-color:#ecd9b0}
+  .hero-role{font-size:11px;color:var(--muted);margin-top:3px}
+  .hero-tagline{font-size:13px;color:var(--ink-2);margin-top:9px;max-width:620px}
+  .hero-cta{margin-top:16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .btn-primary{background:var(--accent);color:#fff;border:none;border-radius:10px;
+    padding:10px 20px;font-size:12px;font-weight:600;cursor:pointer}
+  .btn-primary:hover{background:var(--accent-deep)}
+  .btn-ghost{background:#fff;color:var(--muted);border:1px solid var(--line);
+    border-radius:10px;padding:9px 14px;font-size:11px;cursor:pointer}
+  .note-single{font-size:10px;color:var(--faint);margin-left:2px}
+
+  /* ── 通用 section ── */
+  .sec{margin-top:26px}
+  .sec-head{display:flex;align-items:baseline;gap:10px;margin-bottom:12px}
+  .sec-head h3{margin:0;font-size:14px}
+  .sec-head .sub{font-size:11px;color:var(--faint)}
+  .sec-head .rule{flex:1;height:1px;background:var(--line)}
+
+  /* ── 能力卡 ── */
+  .caps{display:flex;flex-direction:column;gap:12px}
+  .cap{background:var(--card);border:1px solid var(--line);border-radius:var(--radius-sm);
+    padding:16px 18px;display:flex;gap:16px}
+  .cap-num{font-size:11px;font-weight:700;color:#c2b093;flex:none;padding-top:2px;letter-spacing:.04em}
+  .cap-body{flex:1;min-width:0}
+  .cap-title{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+  .cap-title h4{margin:0;font-size:13px}
+  .cap-status{font-size:10px;font-weight:700;border-radius:6px;padding:2px 8px;white-space:nowrap}
+  .s-ready{color:var(--green);background:var(--green-bg);border:1px solid #cfe3d7}
+  .s-partial{color:var(--amber);background:var(--amber-bg);border:1px solid #ecd9b0}
+  .s-hold{color:var(--slate);background:var(--slate-bg);border:1px solid #dde2e8}
+  .cap-flow{margin-top:10px;font-size:11px;color:var(--ink-2);line-height:1.8}
+  .cap-flow .k{color:var(--faint)}
+  .cap-tools{margin-top:11px;padding-top:10px;border-top:1px dashed var(--line-soft);
+    font-size:10.5px;color:var(--muted)}
+  .cap-tools .t{display:inline-flex;align-items:center;gap:5px;background:#faf7f1;
+    border:1px solid var(--line);border-radius:6px;padding:2px 8px;margin:2px 5px 2px 0}
+  .cap-tools .t.soon{color:var(--faint);background:#fbfaf8;border-style:dashed}
+  .cap-tools .dot{width:5px;height:5px;border-radius:50%;background:var(--green)}
+  .cap-tools .t.soon .dot{background:#cbbfa9}
+  .cap-action{flex:none;align-self:center}
+  .btn-mini{background:#fff;color:var(--accent);border:1px solid #dcc19a;
+    border-radius:8px;padding:6px 12px;font-size:11px;cursor:pointer;white-space:nowrap}
+  .btn-mini:hover{background:var(--accent-wash)}
+
+  /* ── 台账 / 边界 ── */
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .panel{background:#fff;border:1px solid var(--line);border-radius:var(--radius-sm);padding:16px 18px}
+  .panel h4{margin:0;font-size:12px;color:var(--ink)}
+  .ledger{display:flex;gap:18px;margin-top:12px;flex-wrap:wrap}
+  .ledger .m{min-width:78px}
+  .ledger .m b{display:block;font-size:18px;color:var(--ink);font-weight:700;line-height:1.2}
+  .ledger .m span{font-size:10px;color:var(--faint)}
+  .panel .fine{font-size:10px;color:var(--faint);margin-top:11px}
+  .do-dont{margin-top:11px;display:flex;flex-direction:column;gap:7px}
+  .do-dont div{font-size:11px;color:var(--ink-2);display:flex;gap:8px;line-height:1.6}
+  .do-dont .mark{font-weight:700;flex:none}
+  .do-dont .yes .mark{color:var(--green)}
+  .do-dont .no .mark{color:var(--accent)}
+
+  /* ── 折叠内部对照 ── */
+  details.internal{margin-top:22px;background:#fff;border:1px solid var(--line);
+    border-radius:var(--radius-sm);overflow:hidden}
+  details.internal summary{cursor:pointer;list-style:none;padding:13px 18px;font-size:11px;
+    color:var(--muted);display:flex;align-items:center;gap:8px}
+  details.internal summary::-webkit-details-marker{display:none}
+  details.internal summary .chev{color:var(--faint);transition:transform .15s}
+  details.internal[open] summary .chev{transform:rotate(90deg)}
+  .internal-body{border-top:1px solid var(--line-soft);padding:13px 18px;font-size:11px;color:var(--muted)}
+  .internal-body code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+    background:#f6f2ea;color:#7e6a4e;padding:1px 6px;border-radius:4px;font-size:10.5px}
+  .internal-body .row{margin:5px 0}
+
+  .footnote{margin-top:18px;font-size:10px;color:var(--faint);line-height:1.8;text-align:center}
+  @media(max-width:720px){.delta{grid-template-columns:1fr}.delta-arrow{display:none}
+    .two{grid-template-columns:1fr}.hero{flex-direction:column}.cap{flex-direction:column;gap:10px}
+    .cap-action{align-self:flex-start}}
+</style>
+</head>
+<body>
+<div class="stage">
+
+  <div class="brief">
+    <span class="tag">设计原型 · 非代码</span>
+    <h1>数字员工详情页 · 从「档案」改成「能力菜单」</h1>
+    <p>以采购为例。不改业务代码，仅演示新信息架构与用户可见文案。能力编号（T4-04 等）来自会变的台账，<b>改后视图任何位置都不保留</b>；脚本名等排障信息只留折叠区并标「可能过时」。</p>
+  </div>
+
+  <div class="delta">
+    <div class="delta-col bad">
+      <div class="delta-head">现状 · 用户看不懂</div>
+      <div class="delta-old">承接场景（45 项）：T4-04</div>
+      <div class="delta-old">Odoo purchase 与 purchase-split 比价/拆 RFQ 内核已接；历史价格基准、供应商画像待补。</div>
+      <div class="delta-old">account_move=0 · menu_id=524 · mrp_subcontracting</div>
+    </div>
+    <div class="delta-arrow">→</div>
+    <div class="delta-col good">
+      <div class="delta-head">改后 · 人话 + 具体工具（编号不保留）</div>
+      <div class="delta-new"><b>采购比价与供应商整理</b> · 已可用</div>
+      <div class="delta-new">你给一份采购需求，它拆成多份询价单、并排比价；理由归它，决定归你。</div>
+      <div class="delta-new">用到：ERP 采购页 · 客户案例库（供应商档案补充中）</div>
+    </div>
+  </div>
+
+  <div class="page">
+    <div class="crumbs"><span>数字员工团队</span><span class="sep">/</span><b>采购</b></div>
+    <div class="inner">
+
+      <!-- Hero：身份 + 一句话定位 + 唯一主按钮 -->
+      <div class="hero">
+        <div class="avatar">采</div>
+        <div class="hero-main">
+          <div class="hero-name">
+            <h2>采购</h2>
+            <span class="pill partial">部分可用</span>
+          </div>
+          <div class="hero-role">采购专员 · 供应链采购　|　可加入专家团协作</div>
+          <p class="hero-tagline">帮你询价、比价、找供应商、盯交期。给一份需求，它还你一份能直接用的比价结论和询价单。</p>
+          <div class="hero-cta">
+            <button class="btn-primary">叫它来帮忙</button>
+            <button class="btn-ghost">看它干过的活</button>
+            <span class="note-single">跳到对话，把它放进输入框由你开口；不代发第一句</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 核心区：能力菜单 -->
+      <section class="sec">
+        <div class="sec-head"><h3>它能帮你做这些</h3><span class="sub">按你的场景挑</span><span class="rule"></span></div>
+        <div class="caps">
+
+          <article class="cap">
+            <div class="cap-num">01</div>
+            <div class="cap-body">
+              <div class="cap-title"><h4>采购询价与比价</h4><span class="cap-status s-ready">已可用</span></div>
+              <div class="cap-flow"><span class="k">你给它：</span>一份采购需求或物料清单<br><span class="k">它还你：</span>拆好的多份询价单 + 并排比价结论 + 为什么推荐这家</div>
+              <div class="cap-tools">
+                <span class="t"><span class="dot"></span>ERP 采购页 · 询价与比价</span>
+                <span class="t"><span class="dot"></span>ERP 采购单</span>
+                <span class="t soon"><span class="dot"></span>供应商档案库（补充中）</span>
+                <span class="t soon"><span class="dot"></span>历史价格库（补充中）</span>
+              </div>
+            </div>
+            <div class="cap-action"><button class="btn-mini">用它聊这个</button></div>
+          </article>
+
+          <article class="cap">
+            <div class="cap-num">02</div>
+            <div class="cap-body">
+              <div class="cap-title"><h4>采购排期与交期跟踪</h4><span class="cap-status s-partial">补充中</span></div>
+              <div class="cap-flow"><span class="k">你给它：</span>采购单与约定交期<br><span class="k">它还你：</span>临期风险清单 + 催货话术；缺交期就标「待确认」，不猜</div>
+              <div class="cap-tools">
+                <span class="t"><span class="dot"></span>ERP 采购单 · 销售订单</span>
+                <span class="t soon"><span class="dot"></span>交期规则（待你定阈值）</span>
+                <span class="t soon"><span class="dot"></span>跟单看板（未建）</span>
+              </div>
+            </div>
+            <div class="cap-action"><button class="btn-mini">用它聊这个</button></div>
+          </article>
+
+          <article class="cap">
+            <div class="cap-num">03</div>
+            <div class="cap-body">
+              <div class="cap-title"><h4>订单、外协与库存协同</h4><span class="cap-status s-partial">补充中</span></div>
+              <div class="cap-flow"><span class="k">你给它：</span>订单号或物料<br><span class="k">它还你：</span>采购到收货的节点与异常提示；外协＝向外采购，不按生产委外设计</div>
+              <div class="cap-tools">
+                <span class="t"><span class="dot"></span>ERP 采购 · 收货链路</span>
+                <span class="t soon"><span class="dot"></span>跟单节点看板（未建）</span>
+              </div>
+            </div>
+            <div class="cap-action"><button class="btn-mini">用它聊这个</button></div>
+          </article>
+
+        </div>
+      </section>
+
+      <!-- 可信度 + 边界 -->
+      <section class="sec">
+        <div class="sec-head"><h3>你该知道的</h3><span class="rule"></span></div>
+        <div class="two">
+          <div class="panel">
+            <h4>它干过什么（真实台账）</h4>
+            <div class="ledger">
+              <div class="m"><b>—</b><span>累计派发</span></div>
+              <div class="m"><b>—</b><span>近 30 天</span></div>
+              <div class="m"><b>—</b><span>已回复</span></div>
+              <div class="m"><b>—</b><span>参会次数</span></div>
+            </div>
+            <p class="fine">数字来自真实派发台账，无记录显示 0 或 —，不编造。点「看它干过的活」进执行记录看逐条。</p>
+          </div>
+          <div class="panel">
+            <h4>边界（它不会替你做主）</h4>
+            <div class="do-dont">
+              <div class="yes"><span class="mark">✓</span><span>给出比价理由、推荐顺序和依据出处</span></div>
+              <div class="yes"><span class="mark">✓</span><span>涉及外发、改价、写入业务库，先出待人审清单</span></div>
+              <div class="no"><span class="mark">×</span><span>不替你拍板选供应商、不自动下单</span></div>
+              <div class="no"><span class="mark">×</span><span>缺交期、缺价格基准就标「待确认」，不编数</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 内部对照：只有排障用的实现名，编号已废弃 -->
+      <details class="internal">
+        <summary><span class="chev">›</span>内部对照：排障用的实现名与配置入口（可能过时，业务用户可忽略）</summary>
+        <div class="internal-body">
+          <div class="row">工具实现：<code>purchase</code> / <code>purchase-split</code>（拆 RFQ 内核）· <code>sale.order</code> · <code>stock.picking</code></div>
+          <div class="row">配置入口：高级配置 → 智能体档案；本岗位不启用 <code>mrp_subcontracting</code></div>
+          <div class="row">台账口径：累计数据自 2026-09-27 起，未送达也如实记账（发起任务改为召唤后须改口径）</div>
+          <div class="row">能力编号不在本页任何位置出现——台账会变，编号会漂移；内部对账留在后端。</div>
+        </div>
+      </details>
+
+      <p class="footnote">
+        原页面的「岗位职责 / 擅长能力 / 兼任视角 / 授权与边界 / 执行记录 / 经验沉淀」保留；<br>
+        「发起任务」tab 去掉，改由「叫它来帮忙 / 用它聊这个」召唤到对话（与团队页一致）。<br>
+        台账记账口径待定：目前只有旧表单会记账，去掉后需由对话侧接手，否则台账会断。
+      </p>
+
+    </div>
+  </div>
+</div>
+</body>
+</html>

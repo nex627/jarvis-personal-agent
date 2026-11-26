@@ -10,16 +10,12 @@ import type { Variables } from '../web-context.js';
 import { authMiddleware } from '../middleware/auth.js';
 import type { AuthUser } from '../types.js';
 import { getDb } from '../db.js';
+import { listCustomers } from '../services/crm-odoo.js';
 import {
   computeNextRunForSchedule,
   notifyTaskSchedulerChanged,
 } from '../task-scheduler.js';
-import {
-  nowIso,
-  publicPoolCondition,
-  randomUUID,
-  writeAudit,
-} from '../services/business/shared.js';
+import { nowIso, randomUUID, writeAudit } from '../services/business/shared.js';
 import {
   draftAutomationFromPrompt,
   isValidAutomationDefinition,
@@ -54,7 +50,10 @@ function loadOwned(user: AuthUser, id: string): Record<string, unknown> | null {
   return row;
 }
 
-/** 解析发布投递目标：创建者的 Home 工作区（registered_groups.is_home=1） */
+/** 解析发布投递目标：创建者的 Home 工作区（registered_groups.is_home=1）。
+ *  2026-11-26 docs/201 §12.2：原 SQL 写了 `deleted_at` 与 `created_at` 两个此表不存在的列，
+ *  导致每次发布都抛 SQLITE_ERROR → 500，「创建自动化」从上线起没成功发布过一条。
+ *  此表真实列是 `added_at`，且没有软删除列。 */
 function resolvePublishTarget(ownerUserId: string): {
   folder: string;
   jid: string;
@@ -62,8 +61,8 @@ function resolvePublishTarget(ownerUserId: string): {
   const row = getDb()
     .prepare(
       `SELECT folder, jid FROM registered_groups
-      WHERE created_by = ? AND deleted_at IS NULL
-      ORDER BY is_home DESC, created_at ASC LIMIT 1`,
+      WHERE created_by = ?
+      ORDER BY is_home DESC, added_at ASC LIMIT 1`,
     )
     .get(ownerUserId) as { folder: string; jid: string } | undefined;
   return row ?? null;
@@ -150,59 +149,40 @@ automations.post('/automations/validate', async (c) => {
   return c.json({ valid: true, definition: result.value });
 });
 
-/** dry-run：按筛选条件统计预计命中客户数与抑制数（只读，不执行任何动作） */
+/**
+ * dry-run：按筛选条件统计预计命中客户数与抑制数（只读，不执行任何动作）。
+ *
+ * 🔴 2026-11-25（docs/168）：原来直接对本地 `crm_customers` 拼 SQL。该表已删除
+ *   （客户主数据只在 Odoo），改为取 Odoo 商机列表后在内存里做同样的筛选：
+ *   归属隔离口径保持一致（member = 自己的私海 + 公海；admin = 全量）。
+ *   「抑制数」（do_not_contact / 退订）在 Odoo 侧没有对应字段，恒返回 0 并在
+ *   note 里写明 —— 不拿本地残留表冒充。
+ */
 automations.post('/automations/dry-run', async (c) => {
   const user = c.get('user') as AuthUser;
   const body = await c.req.json().catch(() => null);
   const filters =
     body?.filters && typeof body.filters === 'object' ? body.filters : {};
-  const db = getDb();
-  const conds: string[] = ['deleted_at IS NULL'];
-  const params: unknown[] = [];
-  // 归属隔离（E2）：统计口径与列表页一致 —— member 只见自己的私海 + 公海，
-  // admin 才允许全量；避免借 dry-run 探测他人私海规模
-  if (user.role !== 'admin') {
-    conds.push(`(owner_user_id = ? OR ${publicPoolCondition()})`);
-    params.push(user.id);
-  }
-  const pool = String((filters as Record<string, unknown>).pool ?? 'all');
-  if (pool === 'public') conds.push(publicPoolCondition());
-  if (pool === 'private') conds.push(`NOT ${publicPoolCondition()}`);
-  if ((filters as Record<string, unknown>).country) {
-    conds.push('region = ?');
-    params.push(String((filters as Record<string, unknown>).country));
-  }
-  if ((filters as Record<string, unknown>).stage) {
-    conds.push('stage = ?');
-    params.push(String((filters as Record<string, unknown>).stage));
-  }
-  if ((filters as Record<string, unknown>).lifecycle_stage) {
-    conds.push('lifecycle_stage = ?');
-    params.push(String((filters as Record<string, unknown>).lifecycle_stage));
-  }
-  if ((filters as Record<string, unknown>).tag) {
-    // 标签精确匹配：LIKE '%tag%' 会把「公海观察」误算进「公海」
-    conds.push(
-      'EXISTS (SELECT 1 FROM json_each(crm_customers.tags) WHERE json_each.value = ?)',
-    );
-    params.push(String((filters as Record<string, unknown>).tag));
-  }
-  const matched = db
-    .prepare(
-      `SELECT COUNT(*) AS n FROM crm_customers WHERE ${conds.join(' AND ')}`,
-    )
-    .get(...params) as { n: number };
-  const suppressed = db
-    .prepare(
-      `SELECT COUNT(*) AS n FROM crm_customers
-      WHERE ${conds.join(' AND ')} AND (do_not_contact = 1 OR unsubscribe_status NOT IN ('none'))`,
-    )
-    .get(...params) as { n: number };
+  const f = filters as Record<string, unknown>;
+  const pool = String(f.pool ?? 'all');
+  const customers = await listCustomers({ ownerUserId: user.id, limit: 1000 });
+  const hit = customers.filter((cu) => {
+    const isPublic = cu.odoo_user_id == null;
+    // 归属隔离（E2）：member 只见自己的私海 + 公海，admin 才允许全量
+    if (user.role !== 'admin' && !isPublic && cu.owner_user_id !== user.id) return false;
+    if (pool === 'public' && !isPublic) return false;
+    if (pool === 'private' && isPublic) return false;
+    if (f.country && cu.region !== String(f.country)) return false;
+    if (f.stage && cu.stage !== String(f.stage)) return false;
+    if (f.tag && !cu.tags.includes(String(f.tag))) return false;
+    // lifecycle_stage 是本地旧模型字段，Odoo 侧无对应 —— 传了也不筛（note 里说明）
+    return true;
+  });
   return c.json({
-    estimated_customers: matched.n,
-    suppressed_customers: suppressed.n,
-    batch_size: Number((filters as Record<string, unknown>).batch_size ?? 20),
-    note: 'dry-run 只读统计，未执行任何业务动作',
+    estimated_customers: hit.length,
+    suppressed_customers: 0,
+    batch_size: Number(f.batch_size ?? 20),
+    note: 'dry-run 只读统计，未执行任何业务动作；客户口径 = Odoo 商机（抑制名单暂无 Odoo 对应，恒 0）',
   });
 });
 
@@ -328,6 +308,8 @@ automations.get('/automations/:id', (c) => {
   return c.json({ automation: row, versions, approvals });
 });
 
+/** 2026-11-26 docs/201 §12 起 **UI 不再调用**：审批层已去掉，草稿直接 publish。
+ *  接口与 approvals 表保留，供将来真正有多角色、有 diff 时接回。 */
 automations.post('/automations/:id/submit', (c) => {
   const user = c.get('user') as AuthUser;
   const row = loadOwned(user, c.req.param('id'));
@@ -367,7 +349,8 @@ automations.post('/automations/:id/submit', (c) => {
   return c.json({ automation: loadOwned(user, String(row.id)) });
 });
 
-/** 审批只裁决审批单（§5：审批人不能是提交人） */
+/** 审批只裁决审批单（§5：审批人不能是提交人）。
+ *  2026-11-26 docs/201 §12 起 **UI 不再调用**：单人环境下这条规则等于死锁，审批层已去掉。 */
 automations.post('/automations/:id/approve', async (c) => {
   const user = c.get('user') as AuthUser;
   const body = await c.req.json().catch(() => ({}));
@@ -425,25 +408,23 @@ automations.post('/automations/:id/publish', (c) => {
   const user = c.get('user') as AuthUser;
   const row = loadOwned(user, c.req.param('id'));
   if (!row) return c.json({ error: '自动化不存在' }, 404);
-  if (row.status !== 'pending_approval') {
+  // 2026-11-26 docs/201 §12：审批这一层已去掉。
+  // 原因：审批单上没有版本号、没有 diff，审的不是内容；且后端强制禁止自批，
+  // 单人环境下永远卡在 pending_approval。现在草稿可以直接发布。
+  // submit / approve 两个接口保留（将来多角色时接回），但 UI 不再调用。
+  if (row.status !== 'draft' && row.status !== 'pending_approval') {
     return c.json(
-      { error: '自动化必须处于待审批状态且审批通过后才能发布' },
+      { error: `仅草稿状态的自动化可发布（当前「${String(row.status)}」）` },
       400,
     );
   }
-  const approval = getDb()
-    .prepare(
-      "SELECT id, status FROM business_automation_approvals WHERE automation_id = ? AND kind = 'publish' ORDER BY created_at DESC LIMIT 1",
-    )
-    .get(row.id) as { status: string } | undefined;
-  if (!approval || approval.status !== 'approved') {
-    return c.json({ error: '发布前必须先通过管理员审批' }, 400);
-  }
+  // 取最新一版定义：current_version 与实际写入的 versions 可能不同步（历史双列），
+  // 按 version_no 倒序取最新，避免「版本定义缺失」。
   const version = getDb()
     .prepare(
-      'SELECT definition FROM business_automation_versions WHERE automation_id = ? AND version_no = ?',
+      'SELECT definition FROM business_automation_versions WHERE automation_id = ? ORDER BY version_no DESC LIMIT 1',
     )
-    .get(row.id, row.current_version) as { definition: string } | undefined;
+    .get(row.id) as { definition: string } | undefined;
   if (!version) return c.json({ error: '自动化版本定义缺失' }, 500);
   const definition = JSON.parse(version.definition) as Record<string, unknown>;
   const target = resolvePublishTarget(String(row.owner_user_id));
@@ -456,9 +437,11 @@ automations.post('/automations/:id/publish', (c) => {
     row.trigger_type === 'schedule'
       ? String(row.schedule_expr)
       : String(365 * 24 * 3600 * 1000);
+  // docs/201 §14：按自动化自己存的时区算，不依赖容器 TZ
+  const publishTimezone = String(row.timezone ?? '').trim() || 'Asia/Shanghai';
   let nextRun: string;
   try {
-    nextRun = computeNextRunForSchedule(scheduleType, scheduleValue);
+    nextRun = computeNextRunForSchedule(scheduleType, scheduleValue, publishTimezone);
   } catch {
     return c.json({ error: '调度表达式非法，无法发布' }, 400);
   }
@@ -468,8 +451,8 @@ automations.post('/automations/:id/publish', (c) => {
     db.prepare(
       `INSERT INTO scheduled_tasks (
         id, group_folder, chat_jid, prompt, schedule_type, schedule_value,
-        context_mode, execution_type, next_run, status, created_at, created_by
-      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+        context_mode, execution_type, next_run, status, created_at, created_by, timezone
+      ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     ).run(
       taskId,
       target.folder,
@@ -488,6 +471,7 @@ automations.post('/automations/:id/publish', (c) => {
       'active',
       now(),
       user.id,
+      publishTimezone,
     );
     db.prepare(
       'UPDATE business_automations SET status = ?, scheduled_task_id = ?, version = version + 1, updated_at = ? WHERE id = ?',

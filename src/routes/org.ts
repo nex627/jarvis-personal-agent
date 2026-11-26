@@ -20,7 +20,6 @@ import {
   getCreditWalletByKey,
   listOrgMembers,
   listOrgPlanEvents,
-  setCrmCustomerShared,
 } from '../db.js';
 import {
   resolveUserOrg,
@@ -413,37 +412,10 @@ orgRoutes.patch('/settings', async (c) => {
   return c.json({ ok: true });
 });
 
-/** POST /crm-sharing/:customerId → 共享我的客户到组织池（受组织开关约束）。 */
-orgRoutes.post('/crm-sharing/:customerId', async (c) => {
-  const ctx = requireCtx(c);
-  const user = currentUser(c);
-  const org = getOrgById(ctx.org_id)!;
-  if (org.crm_sharing_enabled !== 1) {
-    return c.json({ error: '组织已关闭客户共享功能' }, 403);
-  }
-  const customer = getDb()
-    .prepare('SELECT * FROM crm_customers WHERE id = ? AND deleted_at IS NULL')
-    .get(c.req.param('customerId')) as Record<string, unknown> | undefined;
-  if (!customer || String(customer.owner_user_id) !== user.id) {
-    return c.json({ error: '客户不存在' }, 404);
-  }
-  setCrmCustomerShared(String(customer.id), true);
-  return c.json({ ok: true, shared: true });
-});
-
-/** DELETE /crm-sharing/:customerId → 取消共享（仅客户 owner 本人）。 */
-orgRoutes.delete('/crm-sharing/:customerId', (c) => {
-  requireCtx(c); // org_owner 域守卫（上下文缺失即 403 语义）
-  const user = currentUser(c);
-  const customer = getDb()
-    .prepare('SELECT * FROM crm_customers WHERE id = ? AND deleted_at IS NULL')
-    .get(c.req.param('customerId')) as Record<string, unknown> | undefined;
-  if (!customer || String(customer.owner_user_id) !== user.id) {
-    return c.json({ error: '客户不存在' }, 404);
-  }
-  setCrmCustomerShared(String(customer.id), false);
-  return c.json({ ok: true, shared: false });
-});
+// 🔴 2026-11-25（docs/168）：原来这里有 `POST/DELETE /crm-sharing/:customerId`
+//   两个端点，读写本地 `crm_customers.org_shared`。客户表已删除、且前端从未调用
+//   （`web/src/api/org.ts` 里的 shareCustomer 只有定义没有调用点），故整段下线。
+//   组织共享开关 `client_orgs.crm_sharing_enabled` 仍在，等 C2 拍板要不要重做。
 
 /** GET /events → 版本操作留痕（开通/变更/续费/状态流转）。 */
 orgRoutes.get('/events', (c) => {
