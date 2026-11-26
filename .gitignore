@@ -60,3 +60,11 @@ web/.tsbuildinfo
 
 # 本地干净构建目录（绕过 prepareOutDir 偶发失败，非产物交付）
 web/dist-fresh*/
+
+# 22:18 发版时本机 vite build 卡死留下的半写入目录（不入库）
+dist-final-bt/
+dist-nomin/
+dist-tf-*/
+dist-pub*/
+dist-watch/
+dist-docker*/
