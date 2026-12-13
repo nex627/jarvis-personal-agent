@@ -1,0 +1,1143 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>贾维斯</title>
+  <style>
+    /* docs/245：参赛原型视觉复刻。色值只在此 :root 定义，老牛已授权本应用偏离 docs/213 颜色红线。 */
+    /* docs/256：数值全部取自原型 app/(tabs)/chat.tsx 样式段 + src/constants/theme.ts。
+       A 套 token，与四域页 app.html 的色板互不影响。 */
+    :root {
+      --stage: #eef2f7;
+      --bg: #f5f7fa;
+      --card: #ffffff;
+      --ink: #1a1a2e;
+      --muted: #5a5f6d;
+      --faint: #9ca3af;
+      --primary: #10b981;
+      --primary-soft: #ecfdf5;
+      --primary-light: #34d399;
+      --primary-deep: #059669;
+      --btn-press: #e6e9ee;
+      --cap-press: #f7f8fa;
+      --border: rgba(0, 0, 0, .06);
+      --border-strong: #f0f2f5;
+      --user-bubble: rgba(16, 185, 129, .14);
+      --primary-a08: rgba(16, 185, 129, .08);
+      --primary-a20: rgba(16, 185, 129, .20);
+      --primary-a35: rgba(16, 185, 129, .35);
+      --user-ink: #1a1a2e;
+      --danger: #a4402f;
+      --panel: #f0f2f5;
+      --radius: 12px;
+      --shadow-xs: 0 1px 2px rgba(17, 19, 24, .04);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body {
+      background: var(--stage);
+      color: var(--ink);
+      font: 15px/1.4 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      display: flex; align-items: center; justify-content: center;
+      height: 100dvh; overscroll-behavior: none;
+    }
+
+    /* ── 手机框（桌面居中 / 移动全宽）───────────────────── */
+    .phone-frame {
+      position: relative;
+      width: 390px; height: min(860px, calc(100dvh - 40px));
+      background: var(--bg);
+      border-radius: 16px; overflow: hidden;
+      box-shadow: 0 12px 42px rgba(30, 41, 59, .14);
+      display: flex; flex-direction: column;
+    }
+
+    /* ── 顶栏（原型 chatHeader：padding 8/20，三段式）────────── */
+    header {
+      flex: 0 0 auto; position: relative; z-index: 3;
+      display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; gap: 8px;
+      padding: 8px 20px;
+      background: var(--card); border-bottom: 1px solid var(--border);
+    }
+    .icon-btn {
+      width: 40px; height: 40px; border-radius: 14px;
+      border: 0; background: var(--border-strong); color: var(--ink); cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      padding: 0;
+    }
+    .icon-btn:active { background: var(--btn-press); }
+    .icon-btn svg { width: 19px; height: 19px; }
+    /* 右上按钮：原型 newChatButton 形态，无底色 */
+    #more-btn { background: transparent; border-radius: 50%; }
+    #more-btn:active { background: var(--border-strong); }
+
+    .brand { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+    .brand-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .brand-logo {
+      width: 28px; height: 28px; border-radius: 8px; flex: 0 0 auto;
+      background: var(--user-bubble); color: var(--primary);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 14px; font-weight: 700;
+    }
+    .brand strong {
+      font-size: 15px; font-weight: 700; line-height: 1.2;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .brand .status {
+      display: flex; align-items: center; gap: 4px; margin-top: 1px;
+      font-size: 11px; font-weight: 500; line-height: 16px; color: var(--primary);
+    }
+    .status-dot {
+      width: 5px; height: 5px; border-radius: 50%; background: var(--primary);
+      display: inline-block; flex: 0 0 auto;
+    }
+
+    /* ── 左上会话抽屉 / 右上快捷入口（docs/252 v2）───────── */
+    #drawer-backdrop {
+      position: absolute; z-index: 4; inset: 0;
+      background: rgba(30, 41, 59, .28);
+    }
+    #drawer {
+      position: absolute; z-index: 5; top: 0; left: 0; bottom: 0;
+      width: 82%; max-width: 310px; padding: 18px 16px;
+      background: var(--card); border-right: 1px solid var(--border);
+      box-shadow: 8px 0 28px rgba(30, 41, 59, .14);
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .drawer-account { display: flex; align-items: center; gap: 10px; }
+    .drawer-avatar {
+      width: 36px; height: 36px; border-radius: 50%; flex: 0 0 auto;
+      background: var(--primary-soft); color: var(--primary);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 15px; font-weight: 600;
+    }
+    .drawer-who { flex: 1; min-width: 0; line-height: 1.35; }
+    .drawer-who b { display: block; font-size: 13px; font-weight: 600; }
+    .drawer-who small {
+      display: block; font-size: 11px; color: var(--muted);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .drawer-set {
+      color: var(--muted); text-decoration: none; font-size: 17px;
+      border: 1px solid var(--border); border-radius: 8px;
+      width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center;
+    }
+    .drawer-label { font-size: 11px; color: var(--faint); letter-spacing: .04em; margin: 4px 0 7px; }
+    .conv-item {
+      padding: 9px 11px; border-radius: 9px; font-size: 13px;
+      border: 1px solid var(--border); color: var(--ink);
+    }
+    .conv-item.active { background: var(--primary-soft); border-color: var(--primary-light); color: var(--primary); }
+    .conv-new {
+      margin-top: 8px; padding: 7px 10px; font: inherit; font-size: 12px; cursor: pointer;
+      background: var(--card); color: var(--muted); border: 1px dashed var(--border); border-radius: 8px;
+    }
+    .drawer-foot { margin-top: auto; border-top: 1px solid var(--border); padding-top: 10px; }
+    .drawer-foot a { color: var(--muted); font-size: 12px; text-decoration: none; }
+    #quick-menu {
+      position: absolute; z-index: 5; top: 56px; right: 12px; width: 168px; padding: 6px;
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); box-shadow: 0 10px 28px rgba(30, 41, 59, .12);
+    }
+    #quick-menu a {
+      display: flex; align-items: center; gap: 9px;
+      padding: 9px 10px; border-radius: 8px; color: var(--ink);
+      text-decoration: none; font-size: 13px;
+    }
+    #quick-menu a:hover { background: var(--panel); }
+    #quick-menu a i { font-style: normal; color: var(--primary); width: 18px; text-align: center; }
+
+    /* ── 消息区（原型 messagesList padding 16 / 间距 10）───── */
+    #scroll {
+      flex: 1 1 auto; min-height: 0; overflow-y: auto;
+      padding: 16px 16px 12px; scroll-behavior: smooth;
+    }
+    #list { display: flex; flex-direction: column; gap: 10px; }
+    .row { display: flex; gap: 0; align-items: flex-end; max-width: 100%; }
+    .row.user { flex-direction: row-reverse; }
+    .avatar { display: none; } /* 参赛原型无头像：助手纯文字，用户气泡 */
+    .bubble-wrap { max-width: 88%; min-width: 0; display: flex; flex-direction: column; }
+    .row.user .bubble-wrap { align-items: flex-end; }
+
+    .bubble {
+      padding: 12px 16px; border-radius: 16px;
+      white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;
+      font-size: 15px; line-height: 21px;
+    }
+    .row.assistant .bubble { background: transparent; padding: 0; }
+    .row.user .bubble {
+      background: var(--user-bubble); color: var(--user-ink);
+      font-weight: 500;
+      border-bottom-right-radius: 4px;
+    }
+    .row.pending .bubble { opacity: .62; }
+
+    /* 气泡内极简 Markdown */
+    .bubble strong { font-weight: 600; }
+    .bubble code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px; background: var(--panel);
+      padding: 1px 5px; border-radius: 4px;
+    }
+    .row.user .bubble code { background: rgba(255, 255, 255, .18); }
+    .bubble pre {
+      margin: 7px 0 3px; padding: 9px 11px; overflow-x: auto;
+      background: var(--panel); border-radius: 8px; border: 1px solid var(--border);
+    }
+    .row.user .bubble pre { background: rgba(255, 255, 255, .12); border-color: transparent; }
+    .bubble pre code { background: none; padding: 0; font-size: 12px; line-height: 1.55; }
+    .bubble .h { font-weight: 600; margin: 6px 0 2px; }
+    .bubble .h:first-child { margin-top: 0; }
+    .bubble .li { padding-left: 12px; position: relative; margin: 1px 0; }
+    .bubble .li::before { content: "·"; position: absolute; left: 3px; opacity: .6; }
+    .bubble a { color: var(--primary); text-decoration: none; }
+
+    /* 时间戳：原型 overline 11/16 600，手机语感「下午 12:17」，不挂账号名 */
+    .meta {
+      margin: 6px 4px 0; font-size: 11px; line-height: 16px;
+      font-weight: 600; letter-spacing: .8px; color: var(--faint);
+    }
+    .meta.plain { font-weight: 400; letter-spacing: 0; }
+
+    /* docs/263 + 264：写入确认卡 + 防幻觉警示。写入事实只认三表回执，不认模型的话。
+       264 起卡挂在助手气泡内部、左对齐；模型回复时才出卡，不再秒出。 */
+    .intent-card {
+      margin: 8px 0 0; max-width: 100%; padding: 11px 12px;
+      background: var(--card); border: 1px solid var(--primary-light);
+      border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,.04);
+    }
+    .intent-card .ic-head { display: flex; align-items: center; gap: 7px; }
+    .intent-card .ic-badge {
+      padding: 2px 8px; border-radius: 999px; font-size: 10px;
+      background: var(--primary-soft); color: var(--primary); flex: 0 0 auto;
+    }
+    .intent-card .ic-title { font-size: 13px; font-weight: 600; word-break: break-word; }
+    .intent-card .ic-meta { margin: 6px 0 9px; font-size: 11px; color: var(--muted); }
+    .intent-card .ic-actions { display: flex; gap: 7px; }
+    .intent-card button {
+      font: inherit; font-size: 11px; cursor: pointer; padding: 6px 12px;
+      border-radius: 8px; border: 1px solid var(--border);
+      background: var(--card); color: var(--muted);
+    }
+    .intent-card button[data-act="confirm"],
+    .intent-card button[data-act="create"] {
+      background: var(--primary); color: var(--card); border-color: var(--primary);
+    }
+    .intent-card button:disabled { opacity: .5; cursor: default; }
+    .intent-card.saved { border-color: var(--border); }
+    .intent-card .ic-saved { font-size: 12px; color: var(--primary); }
+    .intent-card .ic-saved a { margin-left: 8px; color: var(--muted); font-size: 11px; }
+    .intent-card .ic-err { margin: 6px 0 0; font-size: 11px; color: var(--danger); }
+
+    /* docs/266：应用定义卡。字段清单由定义直接渲染，不为任何具体 app 写规则 */
+    .intent-card .ac-ent { margin: 9px 0 3px; font-size: 11px; font-weight: 600; color: var(--ink); }
+    .intent-card .ac-ent em { font-style: normal; font-weight: 400; color: var(--faint); margin-left: 5px; }
+    .intent-card .ac-f {
+      display: flex; align-items: baseline; gap: 6px;
+      font-size: 11px; color: var(--muted); padding: 2px 0 2px 8px;
+    }
+    .intent-card .ac-f b { flex: 1 1 auto; font-weight: 400; color: var(--ink); word-break: break-word; }
+    .intent-card .ac-f i { font-style: normal; font-size: 10px; color: var(--faint); flex: 0 0 auto; }
+    .intent-card .ac-f u { text-decoration: none; font-size: 10px; color: var(--danger); flex: 0 0 auto; }
+
+    .intent-warn {
+      margin: 8px 0 2px; padding: 8px 11px; border-radius: 9px;
+      background: var(--primary-soft); border-left: 3px solid var(--primary);
+      font-size: 11px; line-height: 1.6; color: var(--muted);
+    }
+    .intent-warn a { color: var(--primary); text-decoration: none; }
+
+    /* 「正在输入」三点 */
+    .typing { display: inline-flex; gap: 4px; align-items: center; height: 18px; }
+    .typing i {
+      width: 5px; height: 5px; border-radius: 50%; background: var(--faint);
+      animation: blink 1.3s infinite ease-in-out;
+    }
+    .typing i:nth-child(2) { animation-delay: .18s; }
+    .typing i:nth-child(3) { animation-delay: .36s; }
+    @keyframes blink { 0%, 60%, 100% { opacity: .25; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-2px); } }
+
+    /* ── 空态 / 载入 / 错误 ──────────────────────────────── */
+    .center { margin: 18px 0 4px; text-align: left; color: var(--muted); }
+    .center h2 { font-size: 19px; font-weight: 600; color: var(--ink); margin: 0 0 6px; }
+    .center p { margin: 0 0 12px; font-size: 13px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 7px; }
+    .chip {
+      font: inherit; font-size: 12px; cursor: pointer;
+      background: var(--card); color: var(--ink);
+      border: 1px solid var(--border); border-radius: 999px;
+      padding: 5px 11px;
+    }
+    .chip:hover { border-color: var(--primary); color: var(--primary); }
+
+    /* 参赛原型里的 AnyApp 技能卡 */
+    .skill-card {
+      width: 100%; margin: 6px 0 12px; padding: 11px 12px;
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+      display: flex; align-items: center; gap: 10px; cursor: pointer; text-align: left;
+      color: var(--ink); font: inherit;
+    }
+    .skill-card .sk-icon {
+      width: 34px; height: 34px; border-radius: 8px; flex: 0 0 auto;
+      background: var(--primary-soft); color: var(--primary);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .skill-card .sk-icon svg { width: 18px; height: 18px; }
+    .skill-card .sk-body { flex: 1; min-width: 0; }
+    .skill-card .sk-title { font-size: 13px; font-weight: 600; }
+    .skill-card .sk-title em { font-style: normal; font-size: 11px; color: var(--primary); margin-left: 6px; }
+    .skill-card .sk-sub { font-size: 11px; color: var(--muted); }
+    .skill-card .sk-arrow { color: var(--faint); font-size: 16px; }
+
+    /* 技能面板（胶囊「技能」展开） */
+    #skill-panel {
+      flex: 0 0 auto; margin: 0 15px 8px; padding: 10px 12px;
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+      font-size: 12px; color: var(--muted);
+    }
+    #skill-panel b { color: var(--ink); font-weight: 600; }
+    #skill-panel .sk-line { padding: 2px 0; }
+    #skill-panel .sk-line i { color: var(--primary); font-style: normal; }
+
+    .danger { color: var(--danger); }
+    .retry {
+      font: inherit; font-size: 13px; cursor: pointer; margin-top: 14px;
+      color: var(--primary); background: none; border: 1px solid var(--primary);
+      border-radius: 8px; padding: 6px 16px;
+    }
+
+    /* ── 胶囊 + 输入区（原型 inputContainer：同页面底色，无分隔线）── */
+    .dock {
+      flex: 0 0 auto; background: var(--bg);
+      padding: 8px 20px calc(20px + env(safe-area-inset-bottom));
+    }
+    .caps {
+      display: flex; gap: 8px; padding-bottom: 8px;
+      overflow-x: auto; scrollbar-width: none;
+    }
+    .caps::-webkit-scrollbar { display: none; }
+    .cap {
+      flex: 0 0 auto;
+      font: inherit; font-size: 13px; line-height: 18px; font-weight: 500;
+      cursor: pointer;
+      background: var(--card); color: var(--muted);
+      border: 1px solid var(--border); border-radius: 999px;
+      padding: 7px 13px;
+      display: inline-flex; align-items: center; gap: 4px;
+      box-shadow: var(--shadow-xs);
+    }
+    .cap:active { background: var(--cap-press); }
+    .cap.active {
+      background: var(--primary-a08);
+      color: var(--primary);
+      border-color: var(--primary-a20);
+    }
+    .composer {
+      display: flex; align-items: center;
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 24px; padding-left: 16px; padding-right: 6px;
+      box-shadow: var(--shadow-xs);
+      transition: border-color .15s;
+    }
+    .composer:focus-within { border-color: var(--primary-a35); }
+    #input {
+      flex: 1 1 auto; min-width: 0; border: 0; outline: 0; resize: none;
+      background: transparent; color: var(--ink);
+      font: inherit; font-size: 15px; line-height: 21px; font-weight: 500;
+      max-height: 150px; min-height: 21px; padding: 12px 0;
+    }
+    #input::placeholder { color: var(--faint); }
+    /* 原型是单个 48 圆按钮：空输入为麦克风，有输入为渐变发送 */
+    #send {
+      flex: 0 0 auto; width: 48px; height: 48px; border-radius: 24px; padding: 0;
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
+      border: 0;
+      background: linear-gradient(135deg, var(--primary), var(--primary-deep)); color: var(--card);
+      box-shadow: 0 2px 6px rgba(17, 19, 24, .06);
+      transition: opacity .15s, transform .1s;
+    }
+    #send.voice {
+      background: var(--border-strong); color: var(--faint); box-shadow: none;
+    }
+    #send:active { transform: scale(.94); }
+    #send:disabled { opacity: .35; cursor: default; }
+    #send svg { width: 20px; height: 20px; }
+    #send .ico-send { display: none; }
+    #send:not(.voice) .ico-send { display: block; }
+    #send:not(.voice) .ico-mic { display: none; }
+    /* 页面内提示行（发送失败/超时），不是桌面脚注 */
+    .row-note {
+      font-size: 12px; line-height: 18px; color: var(--faint);
+      text-align: center; margin-top: 6px;
+    }
+
+    #toast {
+      position: absolute; z-index: 8; left: 50%; bottom: 124px; transform: translateX(-50%);
+      max-width: 82%; padding: 7px 13px; border-radius: 8px;
+      background: var(--ink); color: var(--card); font-size: 12px; text-align: center;
+      opacity: 0; pointer-events: none; transition: opacity .18s;
+    }
+    #toast.show { opacity: 1; }
+    .hidden { display: none !important; }
+    /* 视觉不显示、读屏可读：会话名不进视觉（原型头部只有标题+在线态），
+       但保留 DOM 承载，不丢信息。 */
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; margin: -1px;
+      padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+    }
+
+    @media (max-width: 560px) {
+      body { display: block; }
+      .phone-frame { width: 100%; height: 100dvh; border-radius: 0; box-shadow: none; }
+      .bubble-wrap { max-width: 90%; }
+    }
+  </style>
+</head>
+<body>
+  <div class="phone-frame">
+    <header>
+      <button class="icon-btn" id="menu-btn" type="button" aria-label="会话列表" title="会话列表">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+      </button>
+      <div class="brand">
+        <span class="brand-row">
+          <span class="brand-logo" aria-hidden="true">J</span>
+          <strong>贾维斯</strong>
+        </span>
+        <span class="status"><i class="status-dot"></i>在线</span>
+        <span class="sr-only" id="chat-title"></span>
+      </div>
+      <button class="icon-btn" id="more-btn" type="button" aria-label="常用页面" title="常用页面">
+        <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>
+      </button>
+      <div id="quick-menu" class="hidden">
+        <a href="./overview.html" id="nav-overview" data-href="/overview.html"><i>◉</i>概览</a>
+        <a href="./memory.html" id="nav-memory" data-href="/memory.html"><i>▤</i>记忆</a>
+        <a href="./todo.html" id="nav-todo" data-href="/todo.html"><i>☑</i>待办</a>
+        <a href="./tools.html" id="nav-tools" data-href="/tools.html"><i>⚙</i>工具</a>
+        <a href="./skills.html" id="nav-skills" data-href="/skills.html"><i>◇</i>技能</a>
+      </div>
+    </header>
+
+    <div id="drawer-backdrop" class="hidden"></div>
+    <aside id="drawer" class="hidden">
+      <div class="drawer-label">账号</div>
+      <div class="drawer-account">
+        <span class="drawer-avatar" title="账号">贾</span>
+        <span class="drawer-who"><b>贾维斯</b><small id="who"></small></span>
+        <a class="drawer-set" href="./settings.html" id="nav-settings" data-href="/settings.html" title="设置" aria-label="设置">⚙</a>
+      </div>
+      <div>
+        <div class="drawer-label">会话</div>
+        <div class="conv-item active" id="drawer-title">主对话</div>
+        <button class="conv-new" id="conv-new" type="button">＋ 新建对话</button>
+      </div>
+      <div class="drawer-foot"><a href="/logout" id="logout-link" data-href="/logout">退出登录</a></div>
+    </aside>
+
+    <div id="scroll">
+      <div id="loading" class="center"><p>正在载入对话…</p></div>
+
+      <div id="error" class="center hidden">
+        <h2>没连上</h2>
+        <p id="error-msg" class="danger"></p>
+        <button id="retry" class="retry" type="button">重试</button>
+      </div>
+
+      <div id="empty" class="center hidden">
+        <h2>主人，我是贾维斯，你的AI生活副脑 🧠</h2>
+        <p>财富 · 心智 · 健康 · 助理，都能在对话里说。想到什么直接讲。</p>
+        <button class="skill-card" id="skill-card" type="button">
+          <span class="sk-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 3 8l9 5 9-5-9-5Z" /><path d="m3 13 9 5 9-5" /></svg>
+          </span>
+          <span class="sk-body">
+            <span class="sk-title">AnyApp<em>二期扩展</em></span>
+            <span class="sk-sub">自定义 Skill + Tool，无限扩展贾维斯能力</span>
+          </span>
+          <span class="sk-arrow">›</span>
+        </button>
+        <div class="chips">
+          <button class="chip" type="button">报一下今天的日期</button>
+          <button class="chip" type="button">帮我理一下今天要做的事</button>
+          <button class="chip" type="button">我最近有点乱，陪我捋一捋</button>
+        </div>
+      </div>
+
+      <div id="list"></div>
+    </div>
+
+    <div class="dock">
+      <div class="caps">
+        <button class="cap active" id="cap-skill" data-cap="skill" type="button">技能</button>
+        <button class="cap" id="cap-create" data-cap="create" type="button">创建技能</button>
+        <button class="cap" id="cap-brief" data-cap="brief" type="button">今日简报</button>
+        <button class="cap" id="cap-memory" data-cap="memory" type="button">查看记忆</button>
+      </div>
+      <div class="composer">
+        <textarea id="input" rows="1" placeholder="和贾维斯聊聊…" autocomplete="off"></textarea>
+        <button id="send" class="voice" type="button" aria-label="语音输入" title="语音输入（二期）">
+          <svg class="ico-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+          <svg class="ico-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13" /><path d="M22 2 15 22l-4-9-9-4 20-7z" /></svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="toast"></div>
+  </div>
+
+  <script src="./intents.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const POLL_MS = 800;
+    const POLL_MAX_MS = 90_000;
+
+    const state = {
+      messages: [],      // 服务器真值
+      pending: [],       // 本地乐观消息（等服务器确认）
+      polling: false,
+      pollStartedAt: 0,
+      chatJid: null,
+      title: null,
+      brief: null,       // 胶囊「今日简报」本地汇总，不入库、不冒充聊天回复
+      // docs/263 + 264：写入确认卡。key = assistant 消息 id（264 起），写入事实只认三表回执
+      cards: new Map(),
+      // docs/264：只有本轮新回复才允许建卡；历史消息里的旧标签不追溯（消费型集合）
+      cardableIds: new Set(),
+    };
+    const Intents = () => window.JarvisIntents || {
+      parse: () => null, payload: () => null, hasPromise: () => false,
+      extractIntent: (s) => ({ card: null, text: String(s || '') }),
+      extractApp: (s) => ({ app: null, text: String(s || '') }),
+    };
+
+    // ── 工具 ────────────────────────────────────────────────
+    const trimContent = (s) => String(s || '').trim();
+
+    /**
+     * 引擎的 home 会话名是内部形态（`b_sanshi_u_dev_admin Home`、`home-705884ff`），
+     * 直接展示很丑。识别成内部名就显示「主对话」，其余（未来应用专属会话）原样显示。
+     */
+    function prettyTitle(t) {
+      const s = String(t || '').trim();
+      if (!s) return '';
+      if (/^b_[a-z0-9_]+_[a-z0-9_]*home\b/i.test(s) || /^b_[a-z]+_[a-z0-9]+_/i.test(s)) return '主对话';
+      if (/^home-[0-9a-z]{6,}$/i.test(s) || /\bHome$/i.test(s)) return '主对话';
+      return s;
+    }
+
+    /**
+     * 极简 Markdown：先整体转义 HTML，再只放行白名单标签。
+     * 助手回复普遍带 **粗体** / 列表 / 代码块，直接 textContent 会裸露符号。
+     */
+    function mdToHtml(raw) {
+      let s = String(raw ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+      const blocks = [];
+      s = s.replace(/```[a-zA-Z0-9_-]*\n?([\s\S]*?)```/g, (_m, code) => {
+        blocks.push(code.replace(/\n$/, ''));
+        return `\u0000C${blocks.length - 1}\u0000`;
+      });
+
+      s = s
+        .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+        .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g,
+                 '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+        .replace(/^#{1,6}\s+(.+)$/gm, '<div class="h">$1</div>')
+        .replace(/^\s*[-*+]\s+(.+)$/gm, '<div class="li">$1</div>');
+
+      // 列表项/标题是块级元素，自己就会换行；模型又在每项之间留了空行，
+      // pre-wrap 会把这层空行原样渲染，看着像"每个列表项隔一屏"。只裁块级元素周边。
+      s = s
+        .replace(/(<\/div>)\n+(?=<div class="(?:li|h)">)/g, '$1')
+        .replace(/(<\/div>)\n{2,}/g, '$1\n')
+        .replace(/\n{2,}(?=<div class="(?:li|h)">)/g, '\n')
+        .replace(/\n{3,}/g, '\n\n');
+
+      return s.replace(/\u0000C(\d+)\u0000/g,
+        (_m, i) => `<pre><code>${blocks[Number(i)] ?? ''}</code></pre>`);
+    }
+
+    /**
+     * 时间戳用手机语感（原型 chat.tsx:830 formatTime）：`下午 2:17`，12 小时制无前导零。
+     * 跨天补 `12/5` 前缀，避免"下午 2:17"在跨天会话里误导。
+     */
+    function timeLabel(v) {
+      if (!v) return '';
+      const d = new Date(typeof v === 'number' ? v : String(v));
+      if (Number.isNaN(d.getTime())) return '';
+      const h = d.getHours();
+      const ampm = h >= 12 ? '下午' : '上午';
+      const hh = h % 12 || 12;
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      const clock = `${ampm} ${hh}:${mm}`;
+      const today = new Date();
+      return d.toDateString() === today.toDateString()
+        ? clock
+        : `${d.getMonth() + 1}/${d.getDate()} ${clock}`;
+    }
+
+    // docs/240 B5：按当前文档所在目录推导挂载前缀，兼容本地 /、平台 /jarvis/、
+    // 测试服 /base-test/app/jarvis/，避免 '/api/xxx' 打到域名根被网关吃掉。
+    const APP_PREFIX = (() => {
+      const p = location.pathname || '/';
+      if (/\.html$/.test(p)) return p.replace(/\/[^/]+$/, '');
+      return p.replace(/\/+$/, '');
+    })();
+    if (APP_PREFIX) {
+      document.querySelectorAll('[data-href]').forEach((el) => {
+        el.href = APP_PREFIX + el.dataset.href;
+      });
+    }
+
+    async function api(path, init) {
+      const r = await fetch(APP_PREFIX + path, { credentials: 'same-origin', ...(init || {}) });
+      if (r.status === 401) { location.href = APP_PREFIX + '/auth/start'; throw new Error('relogin'); }
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || d.ok === false) {
+        const e = new Error(d.reason || d.error || '请求失败');
+        e.code = d.code;
+        throw e;
+      }
+      return d;
+    }
+
+    // ── 渲染 ────────────────────────────────────────────────
+    function visiblePending() {
+      const srv = new Map();
+      for (const m of state.messages) {
+        if (m.role !== 'user') continue;
+        const k = trimContent(m.content);
+        srv.set(k, (srv.get(k) || 0) + 1);
+      }
+      const seen = new Map();
+      return state.pending.filter((p) => {
+        const k = trimContent(p.content);
+        const n = (seen.get(k) || 0) + 1;
+        seen.set(k, n);
+        return n > (srv.get(k) || 0);
+      });
+    }
+
+    // docs/247：助手署名归一。引擎落库的 ASSISTANT_NAME='三施智造' 与空值
+    // 统一映射为「贾维斯」；特殊来源署名（今日简报）原样保留——它是内容来源标识。
+    // docs/256 C5：聊天页不再逐条显示署名（原型只显示时间），此函数保留为
+    // 多智能体/未来的名称兜底，并由 verify-replica 做代码级断言，不靠 UI 验证。
+    const ASSISTANT_DISPLAY_NAME = '贾维斯';
+    const LEGACY_ASSISTANT_NAME = '三施智造';
+    const displayName = (sender) =>
+      !sender || sender === LEGACY_ASSISTANT_NAME ? ASSISTANT_DISPLAY_NAME : sender;
+
+    function bubble(m, pending) {
+      const mine = m.role === 'user';
+      const row = document.createElement('div');
+      row.className = `row ${mine ? 'user' : 'assistant'}${pending ? ' pending' : ''}`;
+
+      const av = document.createElement('div');
+      av.className = 'avatar';
+      av.textContent = mine ? '我' : 'J';
+
+      const wrap = document.createElement('div');
+      wrap.className = 'bubble-wrap';
+
+      const b = document.createElement('div');
+      b.className = 'bubble';
+      // docs/264：模型回复里若带 JARVIS_INTENT 标签，剥离后再渲染，用户看不到裸标签；
+      // 同时按消息 id 建卡（key = assistant 消息 id），卡随回复一起出现、挂在助手一侧。
+      let body = m.content;
+      if (!mine) {
+        // docs/266：应用定义标签优先。有它就不再解析意图（两者互斥），避免「建应用」和「记一笔」打架。
+        const ea = Intents().extractApp(m.content);
+        body = ea.text;
+        let made = false;
+        if (ea.app && state.cardableIds.has(m.id) && !state.cards.has(m.id)) {
+          state.cards.set(m.id, { kind: 'app', app: ea.app, status: 'pending', error: null });
+          state.cardableIds.delete(m.id);
+          made = true;
+        }
+        if (!made) {
+          const extracted = Intents().extractIntent(body);
+          body = extracted.text;
+          if (extracted.card && state.cardableIds.has(m.id) && !state.cards.has(m.id)) {
+            state.cards.set(m.id, { card: extracted.card, status: 'pending', error: null });
+            state.cardableIds.delete(m.id); // 消费：本轮只建一次，忽略后不复活
+          }
+        }
+      }
+      b.innerHTML = mdToHtml(body);
+      wrap.appendChild(b);
+
+      // docs/256 C5：手机 App 不在每条消息下挂账号名/署名（原型 chat.tsx 只显示时间）
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      const t = pending ? '发送中…' : timeLabel(m.created_at);
+      if (t) {
+        meta.textContent = t;
+        wrap.appendChild(meta);
+      }
+
+      // docs/264：卡挂在助手气泡内部（bubble-wrap 是左对齐列），随回复一起出现
+      if (!mine) {
+        const node = cardNode(m.id);
+        if (node) wrap.appendChild(node);
+      }
+
+      row.append(av, wrap);
+      return row;
+    }
+
+    // ── docs/263：写入确认卡 + 防幻觉警示 ──────────────────────────────
+    const PROMISE_LINK = { task: './todo.html', record: './memory.html', goal: './app.html?domain=wealth' };
+
+    function cardNode(key) {
+      const c = state.cards.get(key);
+      if (!c) return null;
+      if (c.kind === 'app') return appCardNode(key, c);
+      const el = document.createElement('div');
+      el.className = 'intent-card' + (c.status === 'saved' ? ' saved' : '');
+      el.dataset.cardKey = key;
+
+      if (c.status === 'saved') {
+        el.innerHTML = `<div class="ic-saved">✓ 已写入${escHtml(c.card.label)}${c.card.due_at ? ' · ' + escHtml(c.card.time_label || c.card.due_at) : ''}` +
+          `<a href="${PROMISE_LINK[c.card.type] || './index.html'}">查看</a></div>`;
+        return el;
+      }
+
+      const metaParts = [c.card.time_label || '', c.card.domain === 'assistant' ? '助理' : c.card.domain === 'wealth' ? '财富' : c.card.domain]
+        .filter(Boolean);
+      if (c.card.time_unconfirmed) metaParts.push('时间待确认');
+      else if (!c.card.explicit_time) metaParts.push('未指定时间');
+      const meta = metaParts.join(' · ');
+      const busy = c.status === 'saving';
+      el.innerHTML =
+        `<div class="ic-head"><span class="ic-badge">${escHtml(c.card.label)}</span><span class="ic-title">${escHtml(c.card.title)}</span></div>` +
+        `<div class="ic-meta">${escHtml(meta)}</div>` +
+        `<div class="ic-actions">` +
+          `<button type="button" data-act="confirm"${busy ? ' disabled' : ''}>${busy ? '写入中…' : '确认写入'}</button>` +
+          `<button type="button" data-act="dismiss"${busy ? ' disabled' : ''}>忽略</button>` +
+        `</div>` +
+        (c.status === 'failed' ? `<p class="ic-err">写入失败：${escHtml(c.error || '未知错误')}</p>` : '');
+      return el;
+    }
+
+    /**
+     * docs/266：应用定义卡。标题写「将创建应用」——此刻库里零变化，点「创建应用」才落库。
+     * 字段清单直接由模型给的定义渲染；不为任何具体 app 写规则。
+     */
+    function appCardNode(key, c) {
+      const el = document.createElement('div');
+      el.className = 'intent-card' + (c.status === 'saved' ? ' saved' : '');
+      el.dataset.cardKey = key;
+
+      if (c.status === 'saved') {
+        const href = './app-view.html?app=' + encodeURIComponent(c.appId || c.app.id);
+        el.innerHTML = `<div class="ic-saved">✓ 已创建「${escHtml(c.app.title)}」<a href="${href}">打开应用 ›</a></div>`;
+        return el;
+      }
+
+      const ents = c.app.entities || [];
+      const nFields = ents.reduce((n, e) => n + e.fields.length, 0);
+      const rows = ents.map((e) => {
+        const fs = e.fields.map((f) => {
+          const extra = [f.options ? f.options.join(' / ') : '', f.target ? '关联 ' + f.target : '']
+            .filter(Boolean).join(' · ');
+          return `<div class="ac-f"><b>${escHtml(f.label || f.key)}</b>` +
+            `<i>${escHtml(f.type)}${extra ? ' · ' + escHtml(extra) : ''}</i>` +
+            `${f.required ? '<u>必填</u>' : ''}</div>`;
+        }).join('');
+        return `<div class="ac-ent">${escHtml(e.label)}<em>${escHtml(e.key)}</em></div>${fs}`;
+      }).join('');
+
+      const busy = c.status === 'saving';
+      el.innerHTML =
+        `<div class="ic-head"><span class="ic-badge">将创建应用</span><span class="ic-title">${escHtml(c.app.title)}</span></div>` +
+        `<div class="ic-meta">${escHtml(c.app.id)} · ${ents.length} 个实体 · ${nFields} 个字段 · 视图自动生成</div>` +
+        rows +
+        `<div class="ic-actions">` +
+          `<button type="button" data-act="create"${busy ? ' disabled' : ''}>${busy ? '创建中…' : '创建应用'}</button>` +
+          `<button type="button" data-act="dismiss"${busy ? ' disabled' : ''}>忽略</button>` +
+        `</div>` +
+        (c.status === 'failed' ? `<p class="ic-err">创建失败：${escHtml(c.error || '未知错误')}</p>` : '');
+      return el;
+    }
+
+    function warnNode(text) {
+      if (!Intents().hasPromise(text)) return null;
+      const el = document.createElement('div');
+      el.className = 'intent-warn';
+      el.innerHTML = '⚠ 这句话没有写入记录 · 模型无法创建待办或记录，请点上面的「确认写入」，或' +
+        '<a href="./todo.html">去待办页手动记 →</a>';
+      return el;
+    }
+
+    function escHtml(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, (ch) => (
+        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+      ));
+    }
+
+    /** 确认/忽略按钮：事件委托挂在 #list 上，render() 重建 DOM 也不会丢。 */
+    async function handleCardClick(e) {
+      const btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      const el = btn.closest('[data-card-key]');
+      if (!el) return;
+      const key = el.dataset.cardKey;
+      const c = state.cards.get(key);
+      if (!c) return;
+      e.preventDefault();
+      e.stopPropagation();
+
+      if (btn.dataset.act === 'dismiss') {
+        state.cards.delete(key);
+        render();
+        return;
+      }
+
+      // docs/266：应用卡。点「创建应用」才 POST /api/apps；失败把服务端中文原因原样显示。
+      if (c.kind === 'app') {
+        if (btn.dataset.act !== 'create' || c.status === 'saving' || c.status === 'saved') return;
+        c.status = 'saving'; c.error = null; render();
+        try {
+          const d = await api('/api/apps', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(c.app.raw),
+          });
+          c.status = 'saved';
+          c.appId = d && d.app ? d.app.id : c.app.id;
+          toast('已创建「' + ((d && d.app && d.app.title) || c.app.title) + '」');
+        } catch (err) {
+          c.status = 'failed'; c.error = err.message || String(err);
+          toast('创建失败：' + c.error);
+        }
+        render();
+        return;
+      }
+
+      if (btn.dataset.act !== 'confirm' || c.status === 'saving' || c.status === 'saved') return;
+
+      c.status = 'saving'; c.error = null; render();
+      try {
+        const d = await api(c.card.table, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(Intents().payload(c.card)),
+        });
+        c.status = 'saved'; c.rowId = d && d.row && d.row.id;
+        toast('已写入' + c.card.label);
+      } catch (err) {
+        c.status = 'failed'; c.error = err.message || String(err);
+        toast('写入失败：' + c.error);
+      }
+      render();
+    }
+
+    function typingRow() {
+      const row = document.createElement('div');
+      row.className = 'row assistant';
+      row.id = 'typing-row';
+      row.innerHTML = '<div class="avatar">J</div><div class="bubble-wrap"><div class="bubble"><span class="typing"><i></i><i></i><i></i></span></div><div class="meta plain">正在回复</div></div>';
+      return row;
+    }
+
+    function render() {
+      const list = $('list');
+      const atBottom = (() => {
+        const s = $('scroll');
+        return s.scrollHeight - s.scrollTop - s.clientHeight < 90;
+      })();
+
+      const all = [...state.messages, ...visiblePending().map((p) => ({ ...p, __pending: true })),
+                   ...(state.brief ? [{ ...state.brief, __local: true }] : [])]
+        .map((m, i) => ({ m, i }))
+        .sort((a, b) => {
+          const ta = Date.parse(a.m.created_at || '') || 0;
+          const tb = Date.parse(b.m.created_at || '') || 0;
+          if (ta !== tb) return ta - tb;
+          return a.i - b.i;
+        })
+        .map((x) => x.m)
+        // 空内容消息不渲染：否则会留下一条孤立的时间戳，像故障
+        .filter((m) => !!trimContent(m.content));
+
+      list.textContent = '';
+      for (const m of all) {
+        const row = bubble(m, !!m.__pending);
+        list.appendChild(row);
+        // docs/264：空口承诺警示——assistant 说了完成话术，但没有对应的已保存卡时挂出来。
+        // 卡在 bubble() 里按 m.id 建好，这里只读状态；无卡（模型没给标签）也要挂警示。
+        if (m.role === 'assistant' && !m.__local && Intents().hasPromise(m.content)) {
+          const c = state.cards.get(m.id);
+          // docs/266：应用卡自己就是「将创建」的事实，不需要再挂空口承诺警示
+          if (!c || (c.kind !== 'app' && c.status !== 'saved')) {
+            const w = warnNode(m.content);
+            const wrap = w && row.querySelector('.bubble-wrap');
+            if (wrap) wrap.appendChild(w);
+          }
+        }
+      }
+      if (state.polling) list.appendChild(typingRow());
+
+      const empty = all.length === 0 && !state.polling;
+      $('empty').classList.toggle('hidden', !empty);
+
+      if (atBottom || state.polling) {
+        const s = $('scroll');
+        s.scrollTop = s.scrollHeight;
+      }
+    }
+
+    // ── 数据 ────────────────────────────────────────────────
+    async function loadMessages() {
+      const d = await api('/api/chat/messages?limit=60');
+      state.messages = Array.isArray(d.messages) ? d.messages : [];
+      state.chatJid = d.chat_jid || state.chatJid;
+      render();
+      return state.messages;
+    }
+
+    /** docs/264：返回本轮新出现的 assistant 消息 id（历史标签不追溯出卡）。 */
+    function freshAssistantIds(ids, sinceMs) {
+      return state.messages
+        .filter((m) => {
+          if (m.role !== 'assistant' || ids.has(m.id)) return false;
+          const t = Date.parse(m.created_at || '') || 0;
+          return !t || t >= sinceMs - 5_000;
+        })
+        .map((m) => m.id);
+    }
+
+    async function startPolling() {
+      if (state.polling) return;
+      state.polling = true;
+      state.pollStartedAt = Date.now();
+      render();
+
+      const before = await loadMessages().catch(() => []);
+      const known = new Set(before.map((m) => m.id));
+      const t0 = Date.now();
+
+      const tick = async () => {
+        if (!state.polling) return;
+        try { await loadMessages(); } catch (e) {
+          if (e.message === 'relogin') return;
+        }
+        const fresh = freshAssistantIds(known, t0);
+        if (fresh.length) {
+          fresh.forEach((id) => state.cardableIds.add(id));
+          state.polling = false;
+          state.pending = [];
+          render();
+          return;
+        }
+        if (Date.now() - t0 > POLL_MAX_MS) {
+          state.polling = false;
+          render();
+          note('智能体还在生成，稍后刷新页面即可看到。');
+          return;
+        }
+        setTimeout(tick, POLL_MS);
+      };
+      setTimeout(tick, POLL_MS);
+    }
+
+    function note(text) {
+      const d = document.createElement('div');
+      d.className = 'row-note danger';
+      d.textContent = text;
+      $('list').appendChild(d);
+      $('scroll').scrollTop = $('scroll').scrollHeight;
+    }
+
+    let toastTimer = 0;
+    function toast(text) {
+      const el = $('toast');
+      el.textContent = text;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    // ── 发送 ────────────────────────────────────────────────
+    async function send() {
+      const input = $('input');
+      const content = trimContent(input.value);
+      if (!content || state.polling) return;
+
+      input.value = '';
+      autoGrow();
+      $('send').disabled = true;
+
+      const local = { id: `local-${Date.now()}`, role: 'user', content, created_at: new Date().toISOString() };
+      state.pending.push(local);
+
+      // docs/264：发送时不再出卡。卡由模型回复里的 JARVIS_INTENT 标签驱动，
+      // 在 bubble() 渲染 assistant 消息时生成——不再秒出、不再挂右边。
+      render();
+
+      try {
+        await api('/api/chat/send', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ content }),
+        });
+        startPolling();
+      } catch (e) {
+        state.pending = state.pending.filter((p) => p !== local);
+        render();
+        note(e.message === 'relogin' ? '登录已过期，正在重新进入…' : `发送失败：${e.message}`);
+      } finally {
+        $('send').disabled = false;
+        syncSendBtn();
+        input.focus();
+      }
+    }
+
+    function autoGrow() {
+      const el = $('input');
+      el.style.height = 'auto';
+      el.style.height = Math.min(el.scrollHeight, 150) + 'px';
+    }
+
+    /**
+     * 单按钮双态（原型 inputWrapper 右侧只有一个 48 圆按钮）：
+     * 空输入 = 麦克风外观（点击提示二期），有输入 = 渐变发送。
+     */
+    function syncSendBtn() {
+      const has = !!trimContent($('input').value);
+      const btn = $('send');
+      btn.classList.toggle('voice', !has);
+      btn.setAttribute('aria-label', has ? '发送' : '语音输入');
+      btn.title = has ? '发送 (Enter)' : '语音输入（二期）';
+    }
+
+    // ── 胶囊真实行为（docs/245 §4 + docs/252 v2）────────────
+    // 原「技能」胶囊在聊天页内展开静态面板；v2 改为跳独立技能页，
+    // 原 4 行能力说明并入 skills.html，不丢信息（契约 §4.2）。
+    function openSkills() { location.href = APP_PREFIX + '/skills.html'; }
+
+    async function todayBrief() {
+      try {
+        const [rec, task, goal] = await Promise.all([
+          api('/api/records?limit=100'), api('/api/tasks'), api('/api/goals'),
+        ]);
+        const rows = (d) => Array.isArray(d?.rows) ? d.rows : [];
+        const records = rows(rec), tasks = rows(task), goals = rows(goal);
+        const today = new Date().toDateString();
+        const isToday = (r) => {
+          const t = Number(r.created_at);
+          return !!t && new Date(t).toDateString() === today;
+        };
+        const pending = tasks.filter((t) => t.status !== 'done').length;
+        const done = tasks.length - pending;
+        const activeGoals = goals.filter((g) => g.status === 'active').length;
+        state.brief = {
+          id: `brief-${Date.now()}`, role: 'assistant',
+          sender_name: '今日简报（本地汇总）',
+          content: [
+            `今天记了 **${records.filter(isToday).length}** 条（累计 ${records.length} 条）`,
+            `待办 **${pending}** 项，已完成 ${done} 项`,
+            `进行中的目标 **${activeGoals}** 个`,
+            '数据来自你自己的记录，本地汇总，不联网、不编造。',
+          ].join('\n'),
+          created_at: new Date().toISOString(),
+        };
+        render();
+        toast('已生成今日简报');
+      } catch (e) {
+        toast(e.message === 'relogin' ? '登录已过期' : `简报生成失败：${e.message}`);
+      }
+    }
+
+    // ── 启动 ────────────────────────────────────────────────
+    (async () => {
+      $('input').addEventListener('input', () => { autoGrow(); syncSendBtn(); });
+      $('input').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+      });
+      $('send').addEventListener('click', () => {
+        if (!trimContent($('input').value)) {
+          toast('语音输入是二期能力，本期未做');
+          $('input').focus();
+          return;
+        }
+        send();
+      });
+      // docs/263：确认/忽略按钮用事件委托，render() 重建 DOM 不丢监听
+      $('list').addEventListener('click', handleCardClick);
+      $('retry').addEventListener('click', () => boot());
+      document.querySelectorAll('.chip').forEach((c) => {
+        c.addEventListener('click', () => {
+          $('input').value = c.textContent; autoGrow(); syncSendBtn(); $('input').focus();
+        });
+      });
+
+      $('menu-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        $('quick-menu').classList.add('hidden');
+        $('drawer').classList.toggle('hidden');
+        $('drawer-backdrop').classList.toggle('hidden', $('drawer').classList.contains('hidden'));
+      });
+      $('more-btn').addEventListener('click', (e) => {
+        e.stopPropagation();
+        $('drawer').classList.add('hidden');
+        $('drawer-backdrop').classList.add('hidden');
+        $('quick-menu').classList.toggle('hidden');
+      });
+      document.addEventListener('click', (e) => {
+        if (!$('drawer').contains(e.target) && e.target !== $('menu-btn')) {
+          $('drawer').classList.add('hidden');
+          $('drawer-backdrop').classList.add('hidden');
+        }
+        if (!$('quick-menu').contains(e.target) && e.target !== $('more-btn')) {
+          $('quick-menu').classList.add('hidden');
+        }
+      });
+      $('drawer-backdrop').addEventListener('click', () => {
+        $('drawer').classList.add('hidden');
+        $('drawer-backdrop').classList.add('hidden');
+      });
+      $('conv-new').addEventListener('click', () => toast('多会话是二期能力，本期未做'));
+      $('skill-card').addEventListener('click', openSkills);
+      $('cap-skill').addEventListener('click', openSkills);
+      $('cap-create').addEventListener('click', () => toast('创建技能（AnyApp）是二期能力，本期未做'));
+      $('cap-brief').addEventListener('click', todayBrief);
+      $('cap-memory').addEventListener('click', () => { location.href = APP_PREFIX + '/memory.html'; });
+
+      boot();
+    })();
+
+    async function boot() {
+      $('loading').classList.remove('hidden');
+      $('error').classList.add('hidden');
+      $('empty').classList.add('hidden');
+      try {
+        const me = await api('/api/me');
+        $('who').textContent = me.org_id || me.user_id || '';
+        const info = await api('/api/chat/info');
+        state.chatJid = info.chat_jid;
+        state.title = info.title || '';
+        const pretty = prettyTitle(state.title);
+        // 头部视觉不再挂会话名（原型只有标题+在线态）；会话名留在抽屉 #drawer-title，
+        // 这里只给读屏留一份无前缀的可读文本。
+        $('chat-title').textContent = pretty || '';
+        $('drawer-title').textContent = pretty || '主对话';
+        await loadMessages();
+        $('loading').classList.add('hidden');
+        render();
+        syncSendBtn();
+        $('input').focus();
+      } catch (e) {
+        $('loading').classList.add('hidden');
+        if (e.message === 'relogin') return;
+        $('error-msg').textContent = e.message || '请求失败';
+        $('error').classList.remove('hidden');
+      }
+    }
+  </script>
+</body>
+</html>

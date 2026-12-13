@@ -9,6 +9,10 @@ import './styles/neo-operations.css';
 import './styles/neo-collaboration.css';
 import { shouldUseHashRouter } from './utils/url';
 import { cleanupLegacyPwaArtifacts } from './utils/legacyPwaCleanup';
+// 工具调试开关：必须在 React 挂载前读 URL —— 路由会把 ?debug=1 重写掉
+import { syncToolDebugFromUrl } from './utils/toolDebugFlag';
+
+syncToolDebugFromUrl();
 
 if (typeof window !== 'undefined') {
   window.__HAPPYCLAW_HASH_ROUTER__ = shouldUseHashRouter();

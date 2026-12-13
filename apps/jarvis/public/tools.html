@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>工具 · 贾维斯</title>
+  <link rel="stylesheet" href="./tabs.css" />
+  <style>
+    .tool-item { cursor: pointer; }
+    .tool-item:active { background: var(--bg); }
+    .tool-item .glyph { background: var(--primary-soft); color: var(--primary); }
+    .tool-item.disabled .glyph { background: var(--panel); color: var(--faint); }
+    .tool-item .tag {
+      flex: 0 0 auto; font-size: 10px; padding: 2px 6px; border-radius: 5px;
+      background: var(--panel); color: var(--faint);
+    }
+    .tool-item.ready .tag { background: var(--primary-soft); color: var(--primary); }
+    .sub { color: var(--faint); font-size: 11px; margin: 6px 2px 0; }
+  </style>
+</head>
+<body>
+  <div class="phone-frame">
+    <header>
+      <a class="icon-btn plain" href="./index.html" title="返回对话" aria-label="返回对话">←</a>
+      <h1>工具</h1>
+      <div class="spacer"></div>
+      <button class="icon-btn" id="nav-btn" type="button" title="页面切换" aria-label="页面切换">⋯</button>
+      <div id="nav-menu" class="hidden"></div>
+    </header>
+
+    <div class="scroll tight hidden" id="wrap" data-auth-hide>
+      <p class="sub" id="count"></p>
+      <div class="search" style="margin-top:8px">
+        <span>⌕</span><input id="search" type="search" placeholder="搜索工具..." autocomplete="off" />
+      </div>
+      <div class="chips" id="cats"></div>
+      <div class="card" id="rows" style="margin-top:10px"></div>
+      <p class="sub" id="foot"></p>
+    </div>
+    <div id="toast"></div>
+  </div>
+
+  <script src="./tabs.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const { toast, esc, boot } = window.JarvisTabs;
+      // 一期真能力 = 三表页面能力 + MCP 两工具；其余保留参赛分类结构但标二期。
+      const TOOLS = [
+        ['添加任务', '任务管理', '添加一个待办事项，适合一次性完成的事情。', 'ready', './todo.html'],
+        ['查看任务', '任务管理', '查看待办任务列表，可按状态筛选。', 'ready', './todo.html'],
+        ['完成任务', '任务管理', '勾选一个任务为已完成。', 'ready', './todo.html'],
+        ['删除任务', '任务管理', '删除一个待办任务。', 'later'],
+        ['创建计划', '计划规划', '创建一个多步骤计划。', 'later'],
+        ['查看计划', '计划规划', '查看已有计划的详情和进度。', 'later'],
+        ['设定目标', '目标追踪', '设定一个可追踪的目标。', 'ready', './app.html'],
+        ['记录进度', '目标追踪', '记录目标的完成进度。', 'later'],
+        ['保存记录', '数据记录', '保存一条数据记录，如消费记录。', 'ready', './app.html'],
+        ['搜索记录', '数据记录', '搜索已保存的数据记录。', 'ready', './memory.html'],
+        ['提问确认', '交互引导', '向用户提问以获取更多信息。', 'later'],
+        ['展示消息', '交互引导', '展示一条格式化消息。', 'later'],
+        ['获取上下文', '系统能力', '获取当前用户的上下文信息。', 'later'],
+        ['列出技能', '系统能力', '列出所有可用的技能。', 'later'],
+        ['切换技能', '系统能力', '切换到指定的技能模式。', 'later'],
+        ['查询记录', '系统能力', 'MCP 工具 query，按用户与组织隔离查询三表。', 'ready', null],
+        ['日期信息', '系统能力', 'MCP 工具 getDateInfo，返回当前日期与时间。', 'ready', null],
+        ['设置提醒', '计时器', '设置一个定时提醒。', 'later'],
+        ['开始计时', '计时器', '开始倒计时或番茄钟。', 'later'],
+        ['搜索地点', '地图出行', '在地图上搜索指定地点。', 'later'],
+        ['查询天气', '天气查询', '查询指定城市的天气信息。', 'later'],
+      ];
+      const CATS = ['全部', ...new Set(TOOLS.map((t) => t[1]))];
+      let state = { cat: '全部', q: '' };
+      const ready = TOOLS.filter((t) => t[3] === 'ready').length;
+
+      function render() {
+        document.getElementById('count').textContent = `${ready} 个可用工具 · ${TOOLS.length - ready} 个二期能力`;
+        document.getElementById('cats').innerHTML = CATS.map((c) => {
+          const n = c === '全部' ? ready : TOOLS.filter((t) => t[1] === c && t[3] === 'ready').length;
+          return `<button type="button" class="chip${c === state.cat ? ' active' : ''}" data-cat="${esc(c)}">${esc(c)}<em>${n}</em></button>`;
+        }).join('');
+        document.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => {
+          state.cat = b.dataset.cat; render();
+        }));
+
+        const list = TOOLS.filter((t) => (state.cat === '全部' || t[1] === state.cat) &&
+          (!state.q || (t[0] + t[2]).toLowerCase().includes(state.q.toLowerCase())));
+        document.getElementById('rows').innerHTML = list.length
+          ? list.map(([name, cat, desc, status, href]) => `<div class="card-row tool-item ${status === 'ready' ? 'ready' : 'disabled'}"
+              data-href="${href ? esc(href) : ''}" data-status="${status}">
+              <span class="glyph">${status === 'ready' ? '✓' : '·'}</span>
+              <span class="body"><b>${esc(name)}</b><small>${esc(desc)}</small></span>
+              <span class="tag">${status === 'ready' ? '可用' : '二期'}</span>
+              ${status === 'ready' ? '<span class="arrow">›</span>' : ''}
+            </div>`).join('')
+          : `<div class="empty"><div class="emblem">⚙</div><h2>没有匹配的工具</h2><p>换个关键词或分类看看。</p></div>`;
+        document.getElementById('foot').textContent =
+          `一期只开放 ${ready} 项真实能力；其余为参赛原型里的规划项，未标「可用」的不可点。`;
+        document.querySelectorAll('[data-status]').forEach((row) => row.addEventListener('click', () => {
+          if (row.dataset.status !== 'ready') { toast('这是二期能力，本期未做'); return; }
+          if (row.dataset.href) location.href = row.dataset.href;
+          else toast('在对话里直接说「查一下记录」或「今天几号」即可调用');
+        }));
+      }
+
+      boot('tools').then((ok) => {
+        if (!ok) return;
+        document.getElementById('wrap').classList.remove('hidden');
+        document.getElementById('search').addEventListener('input', (e) => {
+          state.q = (e.target.value || '').trim(); render();
+        });
+        render();
+      });
+    })();
+  </script>
+</body>
+</html>

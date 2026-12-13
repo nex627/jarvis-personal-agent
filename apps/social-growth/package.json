@@ -1,0 +1,9 @@
+{
+  "name": "social-growth-app",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "社媒运营 · 独立智能应用（零依赖，docs/207）",
+  "engines": { "node": ">=22" },
+  "scripts": { "start": "node server.mjs" }
+}

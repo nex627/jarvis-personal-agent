@@ -1,0 +1,294 @@
+/* Phase 3: presentation only. Every rule is scoped to the new interface. */
+[data-ui-style="neo"] [data-neo-phase3] { min-width: 0; background: var(--background); color: var(--foreground); }
+[data-ui-style="neo"] [data-neo-phase3] > .sticky:first-child,
+[data-ui-style="neo"] [data-neo-phase3] > header { background: var(--card); padding: 26px 30px; border-bottom: 1px solid var(--border); backdrop-filter: none; }
+[data-ui-style="neo"] [data-neo-phase3] > .sticky:first-child > div > span.text-sm,
+[data-ui-style="neo"] [data-neo-phase3] > .sticky:first-child > div > div:first-child > span,
+[data-ui-style="neo"] [data-neo-phase3] > header h1 { font-size: 24px; line-height: 1.4; font-weight: 600; letter-spacing: -.4px; }
+[data-ui-style="neo"] .nc-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+[data-ui-style="neo"] .nc-header p { margin-top: 7px; font-size: 12px; color: var(--muted-foreground); line-height: 1.8; }
+[data-ui-style="neo"] .nc-eyebrow { display: block; font-size: 10px; letter-spacing: 1.3px; color: var(--muted-foreground); margin-bottom: 6px; }
+[data-ui-style="neo"] .nc-actions { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; }
+[data-ui-style="neo"] .nc-actions input { width: 220px; }
+[data-ui-style="neo"] .nc-actions select { border: 1px solid var(--border); padding: 9px 12px; background: var(--card); border-radius: 6px; font-size: 12px; }
+[data-ui-style="neo"] .nc-view-switch { display: flex; align-items: center; gap: 26px; padding: 0 30px; background: var(--card); border-bottom: 1px solid var(--border); }
+[data-ui-style="neo"] .nc-view-switch > button { padding: 16px 0; border-bottom: 2px solid transparent; font-size: 13px; white-space: nowrap; }
+[data-ui-style="neo"] .nc-view-switch > button[aria-pressed="true"] { border-color: var(--primary); color: var(--primary); font-weight: 600; }
+[data-ui-style="neo"] .nc-view-switch > a { display: flex; align-items: center; gap: 7px; margin-left: auto; color: var(--muted-foreground); font-size: 12px; }
+[data-ui-style="neo"] .nc-team-layout { display: grid; grid-template-columns: 184px minmax(0,1fr); }
+[data-ui-style="neo"] .nc-rail { padding: 26px 15px; border-right: 1px solid var(--border); background: var(--card); }
+[data-ui-style="neo"] .nc-rail h2 { font-size: 11px; color: var(--muted-foreground); padding: 0 10px 14px; }
+[data-ui-style="neo"] .nc-rail button { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; padding: 12px 10px; border-radius: 6px; font-size: 12px; text-align: left; margin-bottom: 4px; cursor: pointer; position: relative; transition: background 0.15s ease, color 0.15s ease; }
+[data-ui-style="neo"] .nc-rail button:hover { background: var(--muted); }
+[data-ui-style="neo"] .nc-rail button[aria-current="page"] { background: var(--accent); color: var(--primary); font-weight: 600; }
+/* 选中项左侧竖条：只靠背景色在浅色卡片上几乎看不出，加一根 3px 指示条 */
+[data-ui-style="neo"] .nc-rail button[aria-current="page"]::before { content: ''; position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 3px; height: 18px; border-radius: 2px; background: var(--primary); }
+[data-ui-style="neo"] .nc-rail small { color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+[data-ui-style="neo"] .nc-rail > p { margin: 24px 10px 0; padding-top: 16px; border-top: 1px solid var(--border); font-size: 11px; line-height: 1.9; color: var(--muted-foreground); }
+[data-ui-style="neo"] .nc-team-content { padding: 24px; min-width: 0; }
+/* ── 专家团（用户需求：场景团组一键召唤）── */
+[data-ui-style="neo"] .nc-expert-teams { margin-bottom: 24px; }
+[data-ui-style="neo"] .nc-expert-teams-heading { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+[data-ui-style="neo"] .nc-expert-teams-heading h2 { font-size: 17px; font-weight: 600; }
+[data-ui-style="neo"] .nc-expert-teams-heading p { font-size: 11px; color: var(--muted-foreground); }
+[data-ui-style="neo"] .nc-expert-team-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+[data-ui-style="neo"] .nc-expert-team-card { display: flex; flex-direction: column; gap: 6px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 14px; min-width: 0; }
+[data-ui-style="neo"] .nc-expert-team-card h3 { font-size: 13px; font-weight: 600; }
+[data-ui-style="neo"] .nc-expert-team-card p { font-size: 11px; color: var(--muted-foreground); line-height: 1.5; }
+[data-ui-style="neo"] .nc-expert-team-members { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+[data-ui-style="neo"] .nc-expert-team-avatars { display: flex; }
+[data-ui-style="neo"] .nc-expert-team-avatars img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; object-position: top; border: 1.5px solid var(--card); margin-left: -6px; }
+[data-ui-style="neo"] .nc-expert-team-avatars img:first-child { margin-left: 0; }
+[data-ui-style="neo"] .nc-expert-team-members small { font-size: 10px; color: var(--muted-foreground); }
+[data-ui-style="neo"] .nc-expert-team-card button { margin-top: auto; align-self: flex-start; }
+
+[data-ui-style="neo"] .nc-chief { display: flex; gap: 20px; align-items: center; background: var(--card); border: 1px solid var(--border); border-left: 3px solid var(--primary); border-radius: 8px; padding: 22px; margin-bottom: 28px; }
+[data-ui-style="neo"] .nc-chief > img { width: 64px; height: 78px; object-fit: cover; object-position: top; border-radius: 6px; }
+[data-ui-style="neo"] .nc-chief > div:nth-child(2) { flex: 1; min-width: 0; }
+[data-ui-style="neo"] .nc-chief h2 { font-size: 19px; font-weight: 600; }
+[data-ui-style="neo"] .nc-chief p { max-width: 550px; font-size: 12px; line-height: 1.9; color: var(--muted-foreground); margin-top: 7px; }
+[data-ui-style="neo"] .nc-chief-actions { display: flex; flex-direction: column; gap: 12px; align-items: center; flex-shrink: 0; }
+[data-ui-style="neo"] .nc-chief-actions a { font-size: 11px; color: var(--muted-foreground); }
+[data-ui-style="neo"] .nc-list-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; margin-bottom: 20px; }
+[data-ui-style="neo"] .nc-list-heading h2, [data-ui-style="neo"] .nc-match-heading h2 { font-size: 17px; font-weight: 600; }
+[data-ui-style="neo"] .nc-list-heading p, [data-ui-style="neo"] .nc-match-heading p { font-size: 12px; color: var(--muted-foreground); line-height: 1.9; margin-top: 5px; }
+[data-ui-style="neo"] .nc-search { position: relative; width: 280px; max-width: 100%; }
+[data-ui-style="neo"] .nc-search > svg { position: absolute; top: 10px; left: 11px; color: var(--muted-foreground); }
+[data-ui-style="neo"] .nc-search input { padding-left: 34px; background: var(--card); }
+[data-ui-style="neo"] .nc-team-cards { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+[data-ui-style="neo"] .nc-employee { border: 1px solid var(--border); border-radius: 12px; background: var(--card); padding: 16px 16px 0; display: flex; flex-direction: column; min-height: 280px; }
+[data-ui-style="neo"] .nc-employee-heading { display: flex; gap: 12px; align-items: flex-start; padding-top: 2px; }
+[data-ui-style="neo"] .nc-employee-heading img { height: 112px; width: 112px; object-fit: cover; object-position: top; border-radius: 999px; }
+[data-ui-style="neo"] .nc-employee-heading small { font-size: 10px; color: var(--muted-foreground); }
+[data-ui-style="neo"] .nc-employee-heading h3 { font-size: 15px; font-weight: 600; margin: 2px 0; line-height: 1.35; }
+[data-ui-style="neo"] .nc-employee-heading p { font-size: 11.5px; color: var(--muted-foreground); }
+[data-ui-style="neo"] .nc-employee-duty { font-size: 12px; line-height: 1.7; margin: 12px 0 0; color: var(--muted-foreground); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+[data-ui-style="neo"] .nc-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: auto; padding: 12px 0 14px; }
+[data-ui-style="neo"] .nc-tags span { font-size: 10.5px; padding: 3px 7px; background: var(--muted); border-radius: 4px; }
+[data-ui-style="neo"] .nc-employee footer { padding: 10px 0; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11px; color: var(--muted-foreground); }
+[data-ui-style="neo"] .nc-employee footer a [data-visual="button"], [data-ui-style="neo"] .nc-employee footer a { display: inline-flex; align-items: center; gap: 4px; color: var(--primary); font-size: 10.5px; line-height: 1; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); }
+[data-ui-style="neo"] .nc-empty { border: 1px dashed var(--border); border-radius: 8px; padding: 50px 20px; text-align: center; color: var(--muted-foreground); font-size: 13px; }
+[data-ui-style="neo"] .nc-scene { padding: 24px; }
+[data-ui-style="neo"] .nc-source-note { padding: 12px 16px; background: var(--accent); color: var(--muted-foreground); border-radius: 6px; font-size: 11px; line-height: 1.8; }
+[data-ui-style="neo"] .nc-library-layout { display: grid; grid-template-columns: 185px minmax(0,1fr); gap: 0; align-items: start; }
+[data-ui-style="neo"] .nc-library-layout > .nb-module-rail { align-self: stretch; background: var(--card); padding: 22px 14px; }
+[data-ui-style="neo"] .nc-library-layout > .nb-module-content { padding: 24px; min-width: 0; }
+[data-ui-style="neo"] [data-neo-phase3="knowledge"] > div:last-of-type { padding: 0; }
+[data-ui-style="neo"] [data-neo-phase3="knowledge"] > div:last-of-type > div { max-width: none; }
+[data-ui-style="neo"] [data-neo-phase3="knowledge"] article { padding: 20px; border-radius: 8px; box-shadow: none; }
+[data-ui-style="neo"] [data-neo-phase3="knowledge"] article h3 { font-size: 14px; }
+[data-ui-style="neo"] .nc-todo-summary { padding: 24px 30px 0; }
+[data-ui-style="neo"] .nc-todo-summary .nb-metric-strip { margin-bottom: 24px; }
+[data-ui-style="neo"] .nc-todo-summary .nb-module-tools,
+[data-ui-style="neo"] [data-neo-phase3="users"] .nb-module-tools { display: none; }
+[data-ui-style="neo"] [data-todo-content] { padding: 24px 30px; }
+[data-ui-style="neo"] [data-todo-row] { padding: 20px; border-radius: 7px; box-shadow: none; }
+[data-ui-style="neo"] [data-neo-phase3="proposals"] { display: grid; grid-template-columns: minmax(0,1fr) 295px; align-content: start; }
+[data-ui-style="neo"] [data-neo-phase3="proposals"] > div:first-child { grid-column: 1 / -1; }
+[data-ui-style="neo"] [data-proposal-list] { grid-column: 1; grid-row: 2; padding: 26px 30px; min-width: 0; }
+[data-ui-style="neo"] [data-proposal-list] > .grid { grid-template-columns: 1fr; gap: 14px; }
+[data-ui-style="neo"] [data-proposal-row] { border-radius: 8px; padding: 21px; box-shadow: none; }
+[data-ui-style="neo"] [data-proposal-row] > div:first-child span.text-sm { font-size: 16px; }
+[data-ui-style="neo"] [data-proposal-row] > div:last-child { border-top: 1px solid var(--border); padding-top: 13px; margin-top: 17px; }
+[data-ui-style="neo"] [data-proposal-match] { grid-column: 2; grid-row: 2; align-self: start; margin: 26px 24px 26px 0; padding: 20px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); }
+[data-ui-style="neo"] [data-proposal-match] > .flex { display: block; }
+[data-ui-style="neo"] [data-proposal-match] > .flex > span { display: block; padding: 18px 0; margin: 18px 0; border-block: 1px solid var(--border); line-height: 1.9; }
+[data-ui-style="neo"] [data-proposal-match] > .flex > div { margin: 0; flex-wrap: wrap; }
+[data-ui-style="neo"] [data-proposal-match] [data-slot="select-trigger"] { width: 100%; height: 36px; }
+[data-ui-style="neo"] [data-proposal-match] button:last-child { margin-top: 8px; width: 100%; height: 36px; }
+[data-ui-style="neo"] [data-neo-phase3="capabilities"] { display: grid; grid-template-columns: 190px minmax(0,1fr); grid-template-rows: auto auto 1fr; }
+[data-ui-style="neo"] [data-neo-phase3="capabilities"] > header { grid-column: 1 / -1; }
+[data-ui-style="neo"] [data-neo-phase3="capabilities"] > .sticky { grid-column: 1; grid-row: 2 / 4; position: static; padding: 22px 14px; border-right: 1px solid var(--border); background: var(--card); }
+[data-ui-style="neo"] [data-neo-phase3="capabilities"] > .sticky > div { display: flex; flex-direction: column; align-items: stretch; }
+[data-ui-style="neo"] [data-neo-phase3="capabilities"] > .sticky span { font-size: 11px; margin: 0 0 10px 10px; color: var(--muted-foreground); }
+[data-ui-style="neo"] [data-neo-phase3="capabilities"] > .sticky a { min-height: 43px; font-size: 12px; }
+[data-ui-style="neo"] [data-neo-phase3="capabilities"] > div:not(.sticky) { grid-column: 2; min-width: 0; }
+[data-ui-style="neo"] [data-neo-phase3="capabilities"] > div:not(.sticky) > div { max-width: none; }
+[data-ui-style="neo"] .nc-settings-brand { padding: 0 12px 25px; }
+[data-ui-style="neo"] .nc-settings-brand h2 { font-size: 20px; font-weight: 600; }
+[data-ui-style="neo"] .nc-settings-brand p { font-size: 11px; color: var(--muted-foreground); margin-top: 8px; }
+[data-ui-style="neo"] [data-neo-phase3="settings"] > nav { width: 210px; padding: 26px 14px; height: auto; min-height: calc(100dvh - 65px); }
+[data-ui-style="neo"] [data-neo-phase3="settings"] > nav button { font-size: 12px; min-height: 40px; }
+[data-ui-style="neo"] [data-neo-phase3="settings"] > nav button[aria-current="page"] { background: var(--accent); color: var(--primary); }
+[data-ui-style="neo"] .nc-settings-context { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 20px 30px; background: var(--card); border-bottom: 1px solid var(--border); font-size: 11px; color: var(--muted-foreground); }
+[data-ui-style="neo"] .nc-settings-context strong { font-weight: 500; color: var(--foreground); }
+[data-ui-style="neo"] .nc-settings-context small { margin-left: auto; }
+[data-ui-style="neo"] [data-neo-phase3="settings"] [data-settings-content] > div:not(.nc-settings-context) { padding: 26px 30px; }
+[data-ui-style="neo"] [data-neo-phase3="settings"] [data-slot="card"] { border-radius: 8px; box-shadow: none; }
+[data-ui-style="neo"] [data-neo-phase3="users"] .nb-module-groups { grid-template-columns: repeat(auto-fit,minmax(120px,1fr)); }
+[data-ui-style="neo"] [data-neo-phase3="employee-detail"] main { max-width: none; padding: 24px 30px; }
+[data-ui-style="neo"] [data-neo-phase3="employee-detail"] main > section { gap: 0; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 8px 0; }
+[data-ui-style="neo"] [data-neo-phase3="employee-detail"] main > section > div { border: 0; border-right: 1px solid var(--border); border-radius: 0; background: transparent; }
+[data-ui-style="neo"] [data-neo-phase3="employee-detail"] main > section > div:last-child { border: 0; }
+[data-ui-style="neo"] [data-neo-phase3="employee-detail"] [data-slot="tabs-content"] > section { border-color: var(--border); border-radius: 8px; }
+[data-ui-style="neo"] [data-neo-phase3="employee-detail"] [class*="text-[#"] { color: var(--foreground); }
+[data-ui-style="neo"] [data-neo-phase3="employee-detail"] p[class*="text-[#"], [data-ui-style="neo"] [data-neo-phase3="employee-detail"] ul[class*="text-[#"] { color: var(--muted-foreground); }
+[data-ui-style="neo"] [data-neo-phase3="employee-detail"] [class*="bg-[#faf8f3]"] { background: var(--muted); }
+[data-ui-style="neo"] [data-neo-dialog="collaboration"] { padding: 26px; border-radius: 10px; box-shadow: 0 16px 60px #122f2826; }
+[data-ui-style="neo"] [data-neo-dialog="collaboration"] [data-slot="dialog-header"] { padding-bottom: 16px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
+[data-ui-style="neo"] [data-neo-phase3] button:focus-visible, [data-ui-style="neo"] [data-neo-phase3] a:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+@media (max-width: 1200px) {
+  [data-ui-style="neo"] .nc-chief { flex-wrap: wrap; }
+  [data-ui-style="neo"] .nc-chief-actions { flex-direction: row; flex-wrap: wrap; width: 100%; }
+  [data-ui-style="neo"] [data-neo-phase3="proposals"] { grid-template-columns: minmax(0,1fr) 250px; }
+}
+@media (max-width: 767px) {
+  [data-ui-style="neo"] [data-neo-phase3] > .sticky:first-child, [data-ui-style="neo"] [data-neo-phase3] > header { padding: 20px 16px; }
+  [data-ui-style="neo"] .nc-header { align-items: flex-start; flex-direction: column; }
+  [data-ui-style="neo"] .nc-view-switch { padding-inline: 16px; gap: 18px; }
+  [data-ui-style="neo"] .nc-view-switch > a { font-size: 10px; }
+  [data-ui-style="neo"] .nc-team-layout, [data-ui-style="neo"] .nc-library-layout { display: block; }
+  [data-ui-style="neo"] .nc-team-content, [data-ui-style="neo"] .nc-scene, [data-ui-style="neo"] .nc-library-layout > .nb-module-content { padding: 20px 16px; }
+  [data-ui-style="neo"] .nc-rail { display: flex; gap: 6px; overflow-x: auto; padding: 14px 16px; border-right: 0; border-bottom: 1px solid var(--border); }
+  [data-ui-style="neo"] .nc-rail h2, [data-ui-style="neo"] .nc-rail > p { display: none; }
+  [data-ui-style="neo"] .nc-rail button { width: auto; white-space: nowrap; margin: 0; flex-shrink: 0; }
+  [data-ui-style="neo"] .nc-team-cards { grid-template-columns: 1fr; }
+  [data-ui-style="neo"] .nc-chief { padding: 17px; gap: 14px; }
+  [data-ui-style="neo"] .nc-chief > img { width: 48px; height: 62px; }
+  [data-ui-style="neo"] .nc-list-heading { align-items: stretch; flex-direction: column; }
+  [data-ui-style="neo"] .nc-search { width: 100%; }
+  [data-ui-style="neo"] .nc-actions input { width: 100%; }
+  [data-ui-style="neo"] .nc-todo-summary { padding: 20px 16px 0; }
+  [data-ui-style="neo"] .nc-todo-summary .nb-metric-strip { padding-block: 16px; row-gap: 15px; }
+  [data-ui-style="neo"] .nc-todo-summary .nb-metric-strip strong { font-size: 23px; margin-block: 5px; }
+  [data-ui-style="neo"] [data-todo-content] { padding: 20px 16px; }
+  [data-ui-style="neo"] [data-neo-phase3="proposals"] { display: flex; flex-direction: column; }
+  [data-ui-style="neo"] [data-proposal-list] { order: 1; padding: 20px 16px; }
+  [data-ui-style="neo"] [data-proposal-match] { order: 2; margin: 0 16px 24px; width: calc(100% - 32px); }
+  [data-ui-style="neo"] [data-neo-phase3="capabilities"] { display: block; }
+  [data-ui-style="neo"] [data-neo-phase3="capabilities"] > .sticky { padding: 12px 16px; }
+  [data-ui-style="neo"] [data-neo-phase3="capabilities"] > .sticky > div { flex-direction: row; overflow-x: auto; }
+  [data-ui-style="neo"] [data-neo-phase3="capabilities"] > .sticky span { display: none; }
+  [data-ui-style="neo"] [data-neo-phase3="capabilities"] > .sticky a { flex-shrink: 0; }
+  [data-ui-style="neo"] .nc-settings-context { padding: 14px 16px; }
+  [data-ui-style="neo"] .nc-settings-context small { width: 100%; margin: 0; }
+  [data-ui-style="neo"] [data-neo-phase3="settings"] [data-settings-content] > div:not(.nc-settings-context) { padding: 20px 16px; }
+  [data-ui-style="neo"] [data-neo-phase3="employee-detail"] main { padding: 20px 16px; }
+  [data-ui-style="neo"] [data-neo-dialog="collaboration"] { padding: 20px; max-width: calc(100vw - 24px); }
+}
+
+/* ── 2026-11-05：智能体页去掉左侧「业务团队」副导航后的分组筛选行 ──
+   原实现是 nc-rail 竖排（184px 占一列），改成一行胶囊；
+   视图切换（智能体 / 智能体团队 / 智能场景）也升为一级 tab。 */
+[data-ui-style="neo"] .nc-filter-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin: 0 0 14px;
+}
+[data-ui-style="neo"] .nc-filter-row > button {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 11px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--card); font-size: 12px; color: var(--foreground);
+  cursor: pointer; transition: background .15s ease, border-color .15s ease;
+}
+[data-ui-style="neo"] .nc-filter-row > button:hover { background: var(--secondary); }
+[data-ui-style="neo"] .nc-filter-row > button[aria-selected="true"] {
+  border-color: var(--primary); color: var(--primary); font-weight: 600;
+  background: color-mix(in srgb, var(--primary) 8%, var(--card));
+}
+[data-ui-style="neo"] .nc-filter-row > button small {
+  font-size: 10.5px; color: var(--muted-foreground); font-variant-numeric: tabular-nums;
+}
+[data-ui-style="neo"] .nc-filter-row > button[aria-selected="true"] small { color: var(--primary); }
+
+/* ── 2026-11-26：列表页按原型重做（docs/194 §4 / prototype/staff-list-redesign.html）──
+   环节从「筛选」改成「分区 + 锚点条」：39 位一屏能滑完，不用点 9 次筛选。
+   卡片只回答「找谁」——状态角标 / 承接 N 项 / 关键词 chips / 会议标签全部删除，
+   能不能用只在详情页按能力卡说（docs/190）。 */
+[data-ui-style="neo"] .nc-roster-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  flex-wrap: wrap; gap: 16px; padding: 24px 30px 0;
+}
+[data-ui-style="neo"] .nc-roster-head h1 { font-size: 20px; font-weight: 600; letter-spacing: -.3px; }
+[data-ui-style="neo"] .nc-roster-head p { margin-top: 5px; font-size: 12px; line-height: 1.8; color: var(--muted-foreground); }
+[data-ui-style="neo"] .nc-roster-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+[data-ui-style="neo"] .nc-roster-tools > a {
+  display: inline-flex; align-items: center; gap: 5px; height: 36px; padding: 0 13px;
+  border: 1px solid var(--border); border-radius: 10px; background: var(--card);
+  font-size: 12.5px; color: var(--foreground); white-space: nowrap;
+}
+[data-ui-style="neo"] .nc-roster-tools > a:hover { border-color: var(--primary); color: var(--primary); }
+
+[data-ui-style="neo"] .nc-roster-anchors {
+  position: sticky; top: 0; z-index: 6;
+  display: flex; flex-wrap: wrap; gap: 6px;
+  padding: 14px 30px 12px;
+  background: color-mix(in srgb, var(--background) 94%, transparent);
+  backdrop-filter: blur(6px);
+}
+[data-ui-style="neo"] .nc-roster-anchors > button {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 11px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--card); font-size: 12px; color: var(--foreground); cursor: pointer;
+}
+[data-ui-style="neo"] .nc-roster-anchors > button:hover { border-color: var(--primary); }
+[data-ui-style="neo"] .nc-roster-anchors > button[aria-current="true"] {
+  border-color: var(--primary); color: var(--primary); font-weight: 600;
+  background: color-mix(in srgb, var(--primary) 9%, var(--card));
+}
+[data-ui-style="neo"] .nc-roster-anchors small {
+  font-size: 10.5px; color: var(--muted-foreground); font-variant-numeric: tabular-nums;
+}
+[data-ui-style="neo"] .nc-roster-anchors > button[aria-current="true"] small { color: var(--primary); }
+
+[data-ui-style="neo"] .nc-roster-body { padding: 0 30px 30px; }
+[data-ui-style="neo"] .nc-roster-section { padding-top: 18px; scroll-margin-top: 72px; }
+[data-ui-style="neo"] .nc-roster-section + .nc-roster-section { margin-top: 18px; border-top: 1px solid var(--border); }
+[data-ui-style="neo"] .nc-roster-section > header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+[data-ui-style="neo"] .nc-roster-section h2 { font-size: 14.5px; font-weight: 600; }
+[data-ui-style="neo"] .nc-roster-section .hint { font-size: 11.5px; color: var(--muted-foreground); }
+[data-ui-style="neo"] .nc-roster-section .count { margin-left: auto; font-size: 11px; color: var(--muted-foreground); }
+[data-ui-style="neo"] .nc-roster-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; }
+
+[data-ui-style="neo"] .nc-roster-card {
+  display: grid; grid-template-columns: 96px minmax(0,1fr);
+  grid-template-rows: auto 1fr auto; column-gap: 11px; row-gap: 8px;
+  padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card);
+  transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+[data-ui-style="neo"] .nc-roster-card:hover {
+  border-color: var(--primary); box-shadow: 0 4px 16px rgba(90,65,35,.07); transform: translateY(-1px);
+}
+[data-ui-style="neo"] .nc-roster-card.is-self { border-style: dashed; background: var(--accent); }
+[data-ui-style="neo"] .nc-roster-ava {
+  grid-row: 1; align-self: center; position: relative; width: 96px; height: 96px; border-radius: 20px; overflow: hidden;
+  display: grid; place-items: center; background: var(--secondary);
+  border: 1px solid var(--border); font-size: 44px;
+}
+/* 头像必须填满方框：只写 width/height:100% 时，grid item 的百分比高度在
+   Chrome 里会退化按图片原比例算（62×93 溢出、再被 overflow 裁掉），改用绝对定位。 */
+[data-ui-style="neo"] .nc-roster-ava img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+[data-ui-style="neo"] .nc-roster-who { min-width: 0; align-self: center; }
+[data-ui-style="neo"] .nc-roster-who h3 { font-size: 15px; font-weight: 600; line-height: 1.4; }
+[data-ui-style="neo"] .nc-roster-who p {
+  margin-top: 2px; font-size: 12px; color: var(--muted-foreground);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-ui-style="neo"] .nc-roster-blurb {
+  grid-column: 1 / 3; margin: 0; font-size: 12px; line-height: 1.65;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+[data-ui-style="neo"] .nc-roster-acts { grid-column: 1 / 3; display: flex; align-items: center; gap: 10px; padding-top: 2px; }
+[data-ui-style="neo"] .nc-roster-acts .summon {
+  display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 12px;
+  border-radius: 8px; border: 1px solid var(--primary); cursor: pointer;
+  background: color-mix(in srgb, var(--primary) 12%, var(--card));
+  color: var(--primary); font-size: 11.5px; font-weight: 600;
+}
+[data-ui-style="neo"] .nc-roster-acts .summon:hover { background: color-mix(in srgb, var(--primary) 20%, var(--card)); }
+[data-ui-style="neo"] .nc-roster-acts .more {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 3px;
+  background: none; border: 0; cursor: pointer;
+  font-size: 11.5px; color: var(--muted-foreground);
+}
+[data-ui-style="neo"] .nc-roster-acts .more:hover { color: var(--primary); }
+
+@media (max-width: 1100px) {
+  [data-ui-style="neo"] .nc-roster-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+@media (max-width: 720px) {
+  [data-ui-style="neo"] .nc-roster-head { padding: 20px 16px 0; }
+  [data-ui-style="neo"] .nc-roster-anchors { padding: 12px 16px 10px; }
+  [data-ui-style="neo"] .nc-roster-body { padding: 0 16px 24px; }
+  [data-ui-style="neo"] .nc-roster-grid { grid-template-columns: 1fr; }
+  [data-ui-style="neo"] .nc-roster-tools .nc-search { width: 100%; }
+}

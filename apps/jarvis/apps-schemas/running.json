@@ -1,0 +1,22 @@
+{
+  "id": "running",
+  "title": "跑步",
+  "icon": null,
+  "entities": {
+    "run": {
+      "label": "跑步记录",
+      "fields": [
+        { "key": "day", "label": "日期", "type": "date", "required": true, "primary": true },
+        { "key": "distance", "label": "距离(km)", "type": "number", "required": true },
+        { "key": "duration", "label": "时长(分钟)", "type": "number" },
+        { "key": "route", "label": "路线", "type": "text" },
+        { "key": "feel", "label": "感受", "type": "select", "options": ["轻松", "正常", "吃力"] }
+      ]
+    }
+  },
+  "views": [
+    { "key": "runs", "label": "跑步记录", "type": "list", "entity": "run", "fields": ["day", "distance", "duration", "route", "feel"] },
+    { "key": "run_detail", "type": "detail", "entity": "run", "fields": ["day", "distance", "duration", "route", "feel"] }
+  ],
+  "home": "runs"
+}

@@ -54,6 +54,12 @@ services:
       # 「知识库 → 文件」页签永远是 0 篇（2026-11-26 实测：宿主机有 27 篇，容器里读不到）。
       # 正式环境（测试服）按实际地址覆盖即可。
       KB_SERVICE_URL: "http://host.docker.internal:8765"
+      # 219 §9：内部应用反代目标。容器网络里 localhost 是容器自己，必须用服务名。
+      # 宿主机调试时不设这项 —— appProxy 会退回库里的 entry_url（localhost:8903）。
+      APP_PROXY_TARGETS: '{"social-growth":"http://social-growth:8903/","jarvis":"http://jarvis:8904"}'
+      # 221 S3：下发给引擎的 MCP URL 必须是引擎容器能访问到的地址。
+      # 引擎在容器网络里，127.0.0.1:8787 指向它自己 —— 必须用服务名。
+      APP_MCP_BASE: "http://sanshi-base-server:8787"
     volumes:
       # 本地 DEV：直接共享主机 data/，开发与运行同一份库，避免两套库漂移。
       # （注：Windows 主机文件经 WSL2 挂进容器，单用户低并发下 SQLite 稳定；
@@ -61,6 +67,7 @@ services:
       - ./data:/app/data
     depends_on:
       - sanshi-engine
+      - social-growth
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/dev/whoami').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
@@ -130,4 +137,68 @@ services:
       interval: 30s
       timeout: 5s
       start_period: 40s
+      retries: 3
+
+  # 社媒运营应用（219 §9）：浏览器不直连，只从平台 /app/social-growth/ 进来。
+  # 宿主机 8903 仍可单独跑 node server 调试 —— 两者互不影响。
+  social-growth:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.social-growth
+    image: social-growth:dev
+    container_name: social-growth
+    # APP_ID / APP_SECRET 等沿用应用自己的 .env（已在 .gitignore 内）
+    env_file:
+      - apps/social-growth/.env
+    environment:
+      # 容器内平台 = 服务名，不是 localhost；PORT 用 env_file 的 8903
+      PLATFORM_BASE: "http://sanshi-base-server:8787"
+      # 浏览器侧地址：反集成入口，用于 OAuth 回调与 relogin
+      PUBLIC_URL: "http://127.0.0.1:8787/app/social-growth"
+      APP_ORIGIN: "http://127.0.0.1:8787/app/social-growth"
+    # 不映射端口到宿主 —— 对外只有 8787，宿主机 8903 留给开发调试
+    volumes:
+      - ./apps/social-growth/data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8903/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+  # 贾维斯应用（docs/251）：零 node_modules，只装 4 个 .mjs + public/。
+  # 浏览器仍直连 localhost:8904（平台 origin_allow / entry_url 都指向它），
+  # 服务端调底座改走 compose 服务名；底座反代目标在 APP_PROXY_TARGETS 里配。
+  jarvis:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.jarvis
+    image: jarvis:dev
+    container_name: jarvis
+    # 含 APP_ID / APP_SECRET；不进镜像，只在进程环境里存在
+    env_file:
+      - apps/jarvis/.env
+    ports:
+      - "127.0.0.1:8904:8904"
+    environment:
+      # 容器内 localhost 是自己：服务端 fetch 底座必须走服务名
+      PLATFORM_BASE: "http://sanshi-base-server:8787"
+      # 浏览器侧地址不能改：平台 apps.origin_allow 写死 http://localhost:8904
+      APP_ORIGIN: "http://localhost:8904"
+      PUBLIC_URL: "http://localhost:8904"
+      # 直连 8904 时浏览器要跳平台授权；不设会退回 PLATFORM_BASE（容器服务名）→ 502
+      PLATFORM_PUBLIC: "http://localhost:8787"
+      TZ: "Asia/Shanghai"
+    volumes:
+      # 宿主与容器共用同一份库（含 jarvis.db-wal）；切换前须停掉宿主机 node
+      - ./apps/jarvis/data:/app/data
+    depends_on:
+      - sanshi-base-server
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8904/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
       retries: 3

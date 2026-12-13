@@ -1,12 +1,11 @@
 // @vitest-environment happy-dom
 
 /**
- * 数字员工页「召唤」= 只把意图投进 store + 跳 /chat，**不再直接调 agent-bridge 开对话**。
- *
- * 这是产品口径变化（用户明确要求「落到输入框」），用 mock 钉住：
+ * 数字员工页「叫它来帮忙」= 跳新建对话页并带 profile 参数（docs/228，纯前端）。
+ * 用 mock 钉住：
  *   ① invokeDigitalEmployee 未被调用；
- *   ② summon 意图被写入，内容是 employee + 真实 roleId/name/title；
- *   ③ navigate('/chat')。
+ *   ② 不再写 summon-intent（旧的输入框 chip 链路已不在本入口使用）；
+ *   ③ navigate('/chat/new?profile=<真实 profile_id>')。
  */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -123,8 +122,8 @@ afterEach(() => {
   root = null;
 });
 
-describe('数字员工页召唤 → 输入框', () => {
-  test('点员工卡「召唤」：写意图 + 跳 /chat，不调用 invokeDigitalEmployee', async () => {
+describe('数字员工页叫它来帮忙 → 新建对话页', () => {
+  test('点员工卡按钮：跳 /chat/new?profile=…，不写意图、不调用 invokeDigitalEmployee', async () => {
     await act(async () => {
       root?.render(<DigitalStaffPage />);
     });
@@ -141,16 +140,10 @@ describe('数字员工页召唤 → 输入框', () => {
       (summonBtn as HTMLButtonElement).click();
     });
 
-    const intent = useSummonIntentStore.getState().intent;
-    expect(intent).toMatchObject({
-      kind: 'employee',
-      id: 'u1::expert-technical',
-      roleId: 'expert-technical',
-      name: '工艺/技术',
-      title: '专家角色',
-      avatar: '/experts/expert_technical.jpg',
-    });
+    expect(useSummonIntentStore.getState().intent).toBeNull();
     expect(mocks.invokeDigitalEmployee).not.toHaveBeenCalled();
-    expect(mocks.navigate).toHaveBeenCalledWith('/chat');
+    expect(mocks.navigate).toHaveBeenCalledWith(
+      '/chat/new?profile=' + encodeURIComponent('u1::expert-technical'),
+    );
   });
 });

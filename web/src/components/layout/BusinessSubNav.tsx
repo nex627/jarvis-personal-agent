@@ -220,7 +220,8 @@ const PAGE_ACTIONS: Record<string, ActionDef[]> = {
     { key: 'new-campaign', label: '新建邮件活动', icon: Plus, variant: 'primary', to: '/email-business' },
   ],
   finance: [
-    { key: 'open-expenses', label: '报销单', icon: ClipboardList, variant: 'outline', hint: '报销单：打开 ERP 报销模块' },
+    // docs/227 D1/D2：报销办理留在平台内，不再跳 Odoo 原生报销页。
+    { key: 'open-expenses', label: '报销单', icon: ClipboardList, variant: 'outline', to: '/expense' },
     { key: 'export-ar-aging', label: '导出应收账龄', icon: Download, variant: 'outline', hint: '应收账龄：数据加载中，请稍候' },
     { key: 'export-ap-payables', label: '导出应付未结清', icon: Download, variant: 'outline', hint: '应付：数据加载中，请稍候' },
     { key: 'new-payment', label: '登记收款', icon: Plus, variant: 'primary', hint: '登记收款：请到发票台账选择发票' },

@@ -2021,3 +2021,183 @@ html:not(.theme-orange):not(.theme-neutral):not([data-ui-style='neo'])
 .console-theme {
   background-image: none;
 }
+
+/* =====================================================================
+   .mat-lg — 演示模块字级重定标（2026-12-10，老牛拍板方案 A）
+   ---------------------------------------------------------------------
+   背景：ModuleUI 现行密度（表格 12px / 表头 11px / 注释 10px）是「密集监控
+   屏」档位，客户演示投屏偏小。参考 bigmodel 文档站（正文 16px）与主流 B 端
+   （AntD/Semi/Arco 表格默认 14px）重定标为 v2 档，原型
+   experiments/materials-font-proto.html 已由老牛确认。
+
+   方案：作用域映射层，不是改 ModuleUI 默认值。
+   - 伙伴管理/费用/HR/线索 四页不挂 .mat-lg，computed style 逐字不变，
+     「total diffs: 0」验收继续有效。
+   - 材料页根节点挂 .mat-lg，下列未分层规则以选择器特异性压过 utilities
+     layer 里的 text-[11px]/text-xs 等原子类（同 data-ui-style 的既有手法，
+     见本文件 1480 行注释——未分层规则在级联中始终优先于任何 @layer）。
+   - 弹层（Sheet/Dialog/Popover）渲染在 portal 里、不在 .mat-lg 子树内，
+     需要跟着变大字级的，在组件里单独挂 .mat-lg-pop 类。
+   - 其他页后续轮到改版时挂同一个类即可，规范逐步迁移，不必一次动四页。
+   ===================================================================== */
+.mat-lg {
+  font-size: 14px;
+}
+/* 表格：12 → 14，表头 11 → 12 */
+.mat-lg table {
+  font-size: 14px;
+}
+.mat-lg thead th {
+  font-size: 12px;
+  padding: 12px 16px;
+}
+.mat-lg tbody td {
+  padding: 12px 16px;
+}
+/* KPI：数字 22 → 26，标签 11 → 12，注释 10 → 11 */
+.mat-lg .mat-kpi-num {
+  font-size: 26px;
+}
+.mat-lg .mat-kpi-label {
+  font-size: 12px;
+}
+.mat-lg .mat-kpi-meta {
+  font-size: 11px;
+}
+/* 通用档位映射（未分层，特异性压过原子类）
+   ★ 2026-12-10 20:20 二次修正：老牛实测「原型 15 线上 14、原型小字 13 线上 12、间隔太小」。
+   两个根因：① 之前按类名归并（12/13→14、10/11→12），压平了原型的语义档位；
+   ② 只覆盖 font-size 没覆盖 line-height —— text-xs 自带 16px 行高，14px 字
+   挤在 1.14 倍行距里，这正是「间隔太小」的主因（GLM 官网正文 16px/24px = 1.5）。
+   现按原型逐语义对齐 + 全部补行高。 */
+.mat-lg .text-xs {
+  font-size: 14px;
+  line-height: 20px;
+}
+.mat-lg .text-\[12px\],
+.mat-lg .text-\[13px\] {
+  font-size: 14px;
+  line-height: 20px;
+}
+.mat-lg .text-\[10px\],
+.mat-lg .text-\[11px\] {
+  font-size: 12px;
+  line-height: 17px;
+}
+.mat-lg .text-\[15px\] {
+  font-size: 17px;
+  line-height: 24px;
+}
+/* 表格内按原型语义特化（结构区分，不改组件）：
+   项目名 text-[13px]/600 → 15px（原型 .pname）、副行 text-[11px] → 13px（原型 .psub）、
+   行内小标 text-[10px] → 11px（原型 .tag-sm） */
+.mat-lg tbody .text-\[13px\] {
+  font-size: 15px;
+  line-height: 22px;
+}
+.mat-lg tbody .text-\[11px\] {
+  font-size: 13px;
+  line-height: 18px;
+}
+.mat-lg tbody .text-\[10px\] {
+  font-size: 11px;
+  line-height: 16px;
+}
+/* KPI 数字/标签/注释行高同步 */
+.mat-lg .mat-kpi-num {
+  line-height: 1.2;
+}
+.mat-lg .mat-kpi-label {
+  line-height: 17px;
+}
+.mat-lg .mat-kpi-meta {
+  line-height: 16px;
+}
+/* 正文语义档（2026-12-10 20:22 老牛点名：抽屉里「铜 xx×x 米 = kg」这类算式明细
+   是正文不是注释，至少 14px）。mat-body 标记在组件里，优先级高于通用映射。 */
+.mat-lg .mat-body {
+  font-size: 14px;
+  line-height: 22px;
+}
+.mat-lg-pop .mat-body {
+  font-size: 14px;
+  line-height: 22px;
+}
+/* 项目名/标题这类 600 字重的保持相对突出 */
+.mat-lg .mat-page-title {
+  font-size: 17px;
+}
+/* 弹层挂点：portal 渲染的 Sheet/Dialog/Popover 不在 .mat-lg 子树内 */
+.mat-lg-pop {
+  font-size: 14px;
+}
+.mat-lg-pop .text-\[10px\],
+.mat-lg-pop .text-\[11px\] {
+  font-size: 12px;
+}
+.mat-lg-pop .text-xs {
+  font-size: 14px;
+}
+.mat-lg-pop .text-\[12px\],
+.mat-lg-pop .text-\[13px\] {
+  font-size: 14px;
+}
+.mat-lg-pop .text-\[15px\] {
+  font-size: 17px;
+}
+
+/* 筛选 Tabs 放宽（老牛 20:43：线上筛选项按钮太挤）。
+   平台 TabsTrigger 默认 px-1.5 py-0.5（6px），原型档是 14px 水平内边距；
+   TabsList 默认强 h-8 会把 trigger 裁矮。仅 .mat-lg 页生效，其他页不动。 */
+.mat-lg [data-slot='tabs-list'] {
+  height: 36px;
+  padding: 4px;
+}
+.mat-lg [data-slot='tabs-trigger'] {
+  padding: 5px 14px;
+  height: 28px;
+}
+/* 未选中不要边线（老牛 21:41）：border-transparent 会被 shadcn base 层的
+   * { border-color: var(--border) } 覆盖，必须显式压回 transparent；
+   选中态只靠白底 + 阴影区分，无边线。 */
+.mat-lg [data-slot='tabs-trigger'] {
+  border-color: transparent;
+}
+.mat-lg [data-slot='tabs-trigger'][data-state='active'] {
+  border-color: transparent;
+  box-shadow:
+    0 1px 2px rgba(22, 41, 63, 0.1),
+    0 0 0 1px rgba(22, 41, 63, 0.04);
+}
+
+/* 抽屉（.mat-lg-pop）字号对齐列表页（老牛 20:43：详情页参考列表页字体大小）。
+   说明/描述/辅助行 11px → 13px（列表页副行档），正文叙述 text-xs → 14px；
+   KPI 标注、小胶囊保持 12px 档（通用映射已给）。 */
+.mat-lg-pop .text-\[11px\] {
+  font-size: 13px;
+  line-height: 19px;
+}
+/* 抽屉标题 15px → 17px（页头同档） */
+.mat-lg-pop .text-\[15px\] {
+  font-size: 17px;
+  line-height: 24px;
+}
+/* 算式正文最终裁决（真·文件最末）：p.mat-body 用元素选择器提权 0,2,1 > 0,2,0，
+   且排在所有映射之后——顺序与特异性双保险，任何映射都不能盖过它。
+   算式明细是正文（老牛 20:22 点名），14px/lh22 不随说明档变化。 */
+.mat-lg p.mat-body,
+.mat-lg-pop p.mat-body {
+  font-size: 14px;
+  line-height: 22px;
+}
+
+/* 选中 tab 阴影的最终裁决（2026-12-11 leads 接入时发现）：
+   [data-ui-style=neo] [data-slot=tabs-trigger][data-state=active] { box-shadow:none }
+   与 .mat-lg 规则同特异性 (0,4,0) 且源顺序在后 → 线上把阴影盖没了（materials 也一样，
+   只不过选中白底差异仍在，视觉上没人看出来）。这里用 .mat-lg 提到 5 类（0,5,0）压回。 */
+.mat-lg [data-ui-style='neo'] [data-slot='tabs-trigger'][data-state='active'],
+[data-ui-style='neo'] .mat-lg [data-slot='tabs-trigger'][data-state='active'] {
+  box-shadow:
+    0 1px 2px rgba(22, 41, 63, 0.1),
+    0 0 0 1px rgba(22, 41, 63, 0.04);
+}

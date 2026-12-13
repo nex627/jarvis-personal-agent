@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { UserCog, KeyRound, LogOut, ChevronsUpDown, Coins, Ticket, CheckSquare, Palette, GraduationCap, Zap, Bug, Timer } from 'lucide-react';
+import { UserCog, KeyRound, LogOut, Coins, Ticket, CheckSquare, Palette, GraduationCap, Zap, Bug, Timer } from 'lucide-react';
 import { EmojiAvatar } from '../common/EmojiAvatar';
 import { useAuthStore } from '../../stores/auth';
 import { useOrgStore } from '../../stores/org';
@@ -83,7 +83,8 @@ export function UserCard() {
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="flex w-full items-center gap-2.5 rounded-xl border border-navy-900/[0.08] bg-white/60 px-2.5 py-2 text-left transition-colors hover:bg-accent/70 cursor-pointer dark:bg-white/5"
+          title={subtitle}
+          className="flex h-8 w-full items-center gap-2 rounded-lg border border-navy-900/[0.08] bg-white/60 px-1.5 text-left transition-colors hover:bg-accent/70 cursor-pointer dark:bg-white/5"
         >
           <EmojiAvatar
             imageUrl={user?.avatar_url}
@@ -91,17 +92,13 @@ export function UserCard() {
             color={user?.avatar_color}
             fallbackChar={userInitial}
             size="md"
-            className="w-8 h-8 shrink-0"
+            className="w-7 h-7 shrink-0"
           />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-semibold leading-tight text-navy-900">
+            <span className="block truncate text-[13px] font-semibold leading-tight text-navy-900">
               {user?.display_name || user?.username}
             </span>
-            <span className="block truncate text-xs leading-tight text-muted-foreground">
-              {subtitle}
-            </span>
           </span>
-          <ChevronsUpDown className="w-3.5 h-3.5 shrink-0 text-muted-foreground/70" />
         </button>
       </PopoverTrigger>
       <PopoverContent side="top" align="start" className="w-72 p-1.5">

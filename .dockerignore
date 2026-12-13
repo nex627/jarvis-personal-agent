@@ -2,6 +2,7 @@
 # 目标：密钥、数据库、生产数据、复制来的旧代码一律不进镜像上下文。
 
 data/
+apps/jarvis/.env
 *.db
 *.db-journal
 *.sqlite

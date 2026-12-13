@@ -68,3 +68,15 @@ dist-tf-*/
 dist-pub*/
 dist-watch/
 dist-docker*/
+
+# 构建产物备份目录（dist.keep0-5 / dist.prev2 / dist.bak-* / dist-deploy-* 等）
+# 一律可重建，体积大；2026-12-13 推 GitHub 前统一排除
+web/dist.*/
+web/dist-*/
+dist-*/
+snapshots/
+
+# 手工备份快照目录（*.bak-YYYYMMDD-*、.backups、.tmp-diff）
+.bak*/
+.backups/
+.tmp-diff/

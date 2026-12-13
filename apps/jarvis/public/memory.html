@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>记忆 · 贾维斯</title>
+  <link rel="stylesheet" href="./tabs.css" />
+  <style>
+    .mem-item { display: flex; gap: 10px; padding: 12px 13px; border-bottom: 1px solid var(--border); }
+    .mem-item:last-child { border-bottom: 0; }
+    .mem-item .kind {
+      flex: 0 0 auto; height: 20px; padding: 0 8px; border-radius: 999px;
+      background: var(--violet-soft); color: var(--violet); font-size: 11px; line-height: 20px;
+    }
+    .mem-item .body { flex: 1; min-width: 0; }
+    .mem-item .body b { display: block; font-size: 13px; font-weight: 500; word-break: break-word; }
+    .mem-item .body small { color: var(--faint); font-size: 11px; }
+    .note-foot { margin-top: 14px; text-align: center; color: var(--faint); font-size: 11px; }
+
+    /* docs/255 §2.2：长期画像卡（三统计 + 标签云），色值只用 token */
+    .profile { margin-bottom: 10px; }
+    .profile .pf-body { padding: 0 13px 13px; }
+    .tagcloud { display: flex; flex-wrap: wrap; gap: 6px; }
+    .tagcloud span {
+      padding: 4px 9px; border-radius: 999px;
+      background: var(--violet-soft); color: var(--violet); font-size: 11px;
+    }
+    .tagcloud span em { font-style: normal; opacity: .65; margin-left: 4px; font-size: 10px; }
+    .pf-note { margin: 0; font-size: 11px; color: var(--faint); line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <div class="phone-frame">
+    <header>
+      <a class="icon-btn" href="./index.html" title="返回对话" aria-label="返回对话">←</a>
+      <div class="search" style="flex:1 1 auto">
+        <span>⌕</span><input id="search" type="search" placeholder="搜索记忆..." autocomplete="off" />
+      </div>
+      <button class="icon-btn" id="nav-btn" type="button" title="页面切换" aria-label="页面切换">⋯</button>
+      <div id="nav-menu" class="hidden"></div>
+    </header>
+
+    <div class="scroll tight hidden" id="wrap" data-auth-hide>
+      <div class="group-title">长期画像</div>
+      <div class="card profile" id="profile" data-block="profile">
+        <div class="stats">
+          <div class="stat"><b id="p-mem">0</b><small>记录</small></div>
+          <div class="stat"><b id="p-dom">0</b><small>覆盖领域</small></div>
+          <div class="stat"><b id="p-goal">0</b><small>目标</small></div>
+        </div>
+        <div class="pf-body">
+          <div class="tagcloud" id="tagcloud"></div>
+          <p class="pf-note" id="pf-note"></p>
+        </div>
+      </div>
+      <div class="chips" id="chips"></div>
+      <div class="card" id="rows" style="margin-top:10px"></div>
+      <p class="note-foot" id="foot"></p>
+    </div>
+    <div id="toast"></div>
+  </div>
+
+  <script src="./tabs.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const { api, toast, esc, fmt, boot } = window.JarvisTabs;
+      const CATS = ['全部', '偏好', '事实', '目标', '项目', '关系', '习惯'];
+      // 库里 kind 存英文枚举，界面显示中文（docs/255 §2.2）
+      // docs/260 §4.1：健身复用 records.kind，不建新表
+      const KIND_LABEL = { expense: '支出', income: '收入', fact: '事实', note: '随记', plant: '植物', plant_log: '养护', fitness: '健身' };
+      const kindName = (k) => KIND_LABEL[k] || (String(k || '').trim() || '事实');
+      let state = { records: [], goals: [], cat: '全部', q: '' };
+
+      const bookIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 5c-2-1.6-5-2-8-1.2v14c3-.8 6-.4 8 1.2 2-1.6 5-2 8-1.2v-14c-3-.8-6-.4-8 1.2Z"/><path d="M12 5v14"/></svg>';
+
+      function items() {
+        const fromRecords = state.records.map((r) => ({
+          kind: kindName(r.kind), text: r.content, ts: r.created_at, from: '记录',
+        }));
+        const fromGoals = state.goals.map((g) => ({
+          kind: '目标', text: g.title, ts: g.created_at, from: '目标',
+        }));
+        return [...fromRecords, ...fromGoals]
+          .filter((x) => state.cat === '全部' || x.kind === state.cat || (state.cat === '目标' && x.from === '目标'))
+          .filter((x) => !state.q || x.text.toLowerCase().includes(state.q.toLowerCase()))
+          .sort((a, b) => Number(b.ts) - Number(a.ts));
+      }
+
+      // docs/255 §2.2：长期画像 = 三统计 + 标签云（从 records.kind 聚合，不新建表）
+      function renderProfile() {
+        const kinds = new Map();
+        for (const r of state.records) {
+          const k = kindName(r.kind);
+          kinds.set(k, (kinds.get(k) || 0) + 1);
+        }
+        const tags = [...kinds.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12);
+        const domains = new Set();
+        for (const r of state.records) domains.add(r.domain || 'wealth');
+        for (const g of state.goals) domains.add(g.domain || 'wealth');
+
+        document.getElementById('p-mem').textContent = String(state.records.length);
+        document.getElementById('p-dom').textContent = String(domains.size);
+        document.getElementById('p-goal').textContent = String(state.goals.length);
+
+        const cloud = document.getElementById('tagcloud');
+        const note = document.getElementById('pf-note');
+        if (!tags.length) {
+          cloud.innerHTML = '';
+          note.textContent = '还没有可归纳的画像 · 记录带上分类标签后，这里会自动长出来。';
+        } else {
+          cloud.innerHTML = tags.map(([k, n]) =>
+            `<span>${esc(k)}<em>${n}</em></span>`).join('');
+          note.textContent = '画像是按你已有的记录自动汇总的，不是模型推测。';
+        }
+      }
+
+      function render() {
+        renderProfile();
+        document.getElementById('chips').innerHTML = CATS.map((c) =>
+          `<button type="button" class="chip${c === state.cat ? ' active' : ''}" data-cat="${c}">${esc(c)}</button>`
+        ).join('');
+        document.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => {
+          state.cat = b.dataset.cat; render();
+        }));
+
+        const list = items();
+        const rows = document.getElementById('rows');
+        if (!list.length) {
+          const noWrite = state.cat !== '全部' && state.cat !== '目标';
+          rows.innerHTML = `<div class="empty">
+            <div class="emblem">${bookIcon}</div>
+            <h2>还没有记录</h2>
+            <p>${noWrite
+              ? '「' + esc(state.cat) + '」类记忆一期没有写入口，对话自动记录是二期能力。'
+              : '到四域页记一笔或定个目标，这里就能看到。'}</p>
+            <p class="note">参赛原型写的「和贾维斯聊天，自动记录重要信息」在本期尚未实现。</p>
+          </div>`;
+        } else {
+          rows.innerHTML = list.slice(0, 200).map((x) => `<div class="mem-item">
+            <span class="kind">${esc(x.kind)}</span>
+            <span class="body"><b>${esc(x.text)}</b><small>${esc(x.from)} · ${esc(fmt(x.ts))}</small></span>
+          </div>`).join('');
+        }
+        document.getElementById('foot').textContent =
+          `共 ${list.length} 条 · 只显示最近 200 条 · 数据来自你自己的记录与目标`;
+      }
+
+      boot('memory').then((ok) => {
+        if (!ok) return;
+        document.getElementById('wrap').classList.remove('hidden');
+        document.getElementById('search').addEventListener('input', (e) => {
+          state.q = (e.target.value || '').trim(); render();
+        });
+        Promise.all([
+          api('/api/records?limit=200').catch((e) => { toast('记录读取失败：' + e.message); return { rows: [] }; }),
+          api('/api/goals?limit=200').catch((e) => { toast('目标读取失败：' + e.message); return { rows: [] }; }),
+        ]).then(([rec, goals]) => {
+          state.records = rec.rows || []; state.goals = goals.rows || []; render();
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

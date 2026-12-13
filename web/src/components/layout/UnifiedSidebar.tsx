@@ -555,28 +555,32 @@ export function UnifiedSidebar() {
           </div>
 
           }
-          {/* 底部区（T23）：设置入口 + 用户卡。
-              2026-11-14：「系统设置」从主导航移到此处 —— 它本就是「我的」范畴，
-              放在用户卡紧邻位置；主导航里再放一项会与用户菜单里的
-              个人资料/修改密码/外观偏好重复。 */}
-          <div className="flex-shrink-0 border-t border-navy-900/[0.06] px-3 pb-2 pt-2 space-y-1">
-            {(!settingsNavItem.adminOnly || isAdmin) && (
-              <NavLink
-                to={settingsNavItem.path}
-                className={({ isActive }) =>
-                  cn(
-                    'relative flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] leading-[1.5] transition-colors',
-                    isActive
-                      ? 'bg-bronze-100/50 font-bold text-navy-900'
-                      : 'font-semibold text-foreground/75 hover:bg-accent/60',
-                  )
-                }
-              >
-                <SettingsIcon className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-                <span className="truncate">{settingsNavItem.label}</span>
-              </NavLink>
-            )}
-            <UserCard />
+          {/* 底部区（T23）：设置入口 + 用户卡同一行（2026-11-29 用户要求）。
+              133px 窄栏放不下「设置」文字 + 完整账号卡，设置收成图标按钮，
+              账号占剩余宽度；账号卡不再显示上下箭头。 */}
+          <div className="flex-shrink-0 border-t border-navy-900/[0.06] px-2 pb-2 pt-2">
+            <div className="flex items-center gap-1">
+              <div className="min-w-0 flex-1">
+                <UserCard />
+              </div>
+              {(!settingsNavItem.adminOnly || isAdmin) && (
+                <NavLink
+                  to={settingsNavItem.path}
+                  title={settingsNavItem.label}
+                  aria-label={settingsNavItem.label}
+                  className={({ isActive }) =>
+                    cn(
+                      'relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors',
+                      isActive
+                        ? 'bg-bronze-100/50 text-navy-900'
+                        : 'text-foreground/75 hover:bg-accent/60',
+                    )
+                  }
+                >
+                  <SettingsIcon className="w-4 h-4" strokeWidth={1.75} />
+                </NavLink>
+              )}
+            </div>
           </div>
         </nav>
       </div>

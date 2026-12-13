@@ -88,9 +88,11 @@ function ChatHomeRoute() {
   if (roomV2) return <WorkbenchPage />;
 
   if (layout === 'classic') {
-    // 经典版没有「未创建的草稿对话」这个概念：新建对话由当前工作区的
-    // 对话列表「+」完成。深链落到 /chat/new 时回工作区列表，不落到空页。
-    if (groupFolder === 'new') return <Navigate to="/chat" replace />;
+    // docs/228：经典版原本把 /chat/new 重定向回 /chat，导致「叫它来帮忙」
+    // 弹回已有会话、看不到新对话页。现在显式 /chat/new 交给 WorkbenchPage
+    // （它支持 isNewConversation，左侧列表常驻），只对这条深链生效；
+    // 经典版日常 /chat 仍走 ChatPage，不变。
+    if (groupFolder === 'new') return <WorkbenchPage />;
     return <ChatPage />;
   }
 
@@ -354,6 +356,24 @@ const FinancePage = lazy(() =>
   import('./pages/FinancePage').then((m) => ({
     default: m.default,
   })),
+);
+/** 新增业务模块（docs/226 §19）：报销 / 人事 / 伙伴管理，前端自包含、不接后端。 */
+const ExpensePage = lazy(() =>
+  import('./modules/ExpensePage').then((m) => ({ default: m.default })),
+);
+const HrPage = lazy(() =>
+  import('./modules/HrPage').then((m) => ({ default: m.default })),
+);
+const PartnerPage = lazy(() =>
+  import('./modules/PartnerPage').then((m) => ({ default: m.default })),
+);
+/** 标书线索（2026-12-10 海江演示）：与伙伴管理同级，同一套 ModuleUI 壳。 */
+const LeadsPage = lazy(() =>
+  import('./modules/LeadsPage').then((m) => ({ default: m.default })),
+);
+/** 核算项目（2026-12-10 海江演示）：与标书线索同壳，一行一个待核算项目。 */
+const MaterialsPage = lazy(() =>
+  import('./modules/MaterialsPage').then((m) => ({ default: m.default })),
 );
 const GrowthPage = lazy(() =>
   import('./pages/GrowthPage').then((m) => ({
@@ -978,6 +998,49 @@ const appRoutes = createRoutesFromElements(
         element={
           <Suspense fallback={<ShellFallback />}>
             <ReceivableDetailPage />
+          </Suspense>
+        }
+      />
+      {/* 【docs/226 §19】报销 / 人事 / 伙伴管理：前端页面，含顶栏与本地交互。 */}
+      <Route
+        path="/expense"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <ExpensePage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/hr"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <HrPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/partners"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <PartnerPage />
+          </Suspense>
+        }
+      />
+      {/* 标书线索：平台内页面（左侧主导航照常在），数据来自每天 08:30 的采集脚本 */}
+      <Route
+        path="/leads"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <LeadsPage />
+          </Suspense>
+        }
+      />
+      {/* 核算项目：与标书线索同壳同密度（海江演示），数据先用静态 JSON */}
+      <Route
+        path="/materials"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <MaterialsPage />
           </Suspense>
         }
       />

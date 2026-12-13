@@ -38,6 +38,19 @@ export const one = (sql, ...args) => db.prepare(sql).get(...args);
 export const all = (sql, ...args) => db.prepare(sql).all(...args);
 export const run = (sql, ...args) => db.prepare(sql).run(...args);
 
+/**
+ * 表存在与否（带缓存）。
+ * 用途：embed.mjs 会在启动时补建 org_app_enables，而 db.mjs 的判定函数可能
+ * 在首次请求前就被调用。缺表时应当"判为不可用"而不是抛异常把整个请求打挂。
+ */
+const _tableCache = new Map();
+export function tableExists(name) {
+  if (_tableCache.has(name)) return _tableCache.get(name);
+  const hit = !!one("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", name);
+  _tableCache.set(name, hit);
+  return hit;
+}
+
 export function parseJson(text, fallback) {
   if (!text) return fallback;
   try { return JSON.parse(text); } catch { return fallback; }
@@ -72,9 +85,55 @@ export function readableResource(orgId, resourceId, types, user) {
     `SELECT id, org_id, type, product_id, owner_id, name, summary, endpoint,
             visibility, shared_with, price, origin, status, created_at
        FROM resources
-      WHERE org_id = ? AND id = ? AND type IN (${placeholders}) AND status = 'active'`,
-    orgId, resourceId, ...types
+      WHERE id = ? AND type IN (${placeholders}) AND status = 'active'`,
+    resourceId, ...types
   );
   if (!row) return null;
-  return visible(row, user) ? row : null;
+  // 本组织自有：老规则不变（docs/214 §2）。
+  if (row.org_id === orgId) return visible(row, user) ? row : null;
+  // 跨组织的唯一放行口：应用内置智能体 + 本组织已启用该应用（docs/214 §3）。
+  // 这里不是"放宽 org 边界"——org 边界仍是默认值，只有这一条显式例外。
+  return appAgentUsable(orgId, row) ? row : null;
 }
+
+// ---------------------------------------------------------------- 应用内置智能体
+/**
+ * 这行是不是"应用内置智能体"（docs/214 §2）。
+ * 判据只有一条：它的 product_id 上有 app 行。没有 app 的产品资源一律不算，
+ * 于是存量 16 条组织智能体的行为一字不变。
+ */
+export function appOfAgent(row) {
+  if (!row || row.type !== 'agent' || !row.product_id) return null;
+  if (!tableExists('apps')) return null;
+  return one('SELECT id, slug, name, status FROM apps WHERE product_id = ?', row.product_id) || null;
+}
+
+/**
+ * 「本组织能不能用这个应用内置智能体」——全项目唯一的判定口（docs/214 §3）。
+ * 刻意不落状态、不读 agent_bindings：唯一真相是 org_app_enables，
+ * 于是"关掉应用"立刻生效，不存在第二次写入漏掉导致的残留权限。
+ */
+export function appAgentUsable(orgId, row) {
+  const app = appOfAgent(row);
+  if (!app || app.status !== 'active') return false;
+  if (!tableExists('org_app_enables')) return false;
+  return !!one(
+    "SELECT 1 FROM org_app_enables WHERE org_id = ? AND app_id = ? AND status = 'active'",
+    orgId, app.id,
+  );
+}
+
+/** 本组织可用的应用内置智能体 id 集合，供列表 SQL / 批量过滤共用。 */
+export function appAgentIdsForOrg(orgId) {
+  if (!tableExists('apps') || !tableExists('org_app_enables')) return new Set();
+  const rows = all(
+    `SELECT r.id
+       FROM resources r
+       JOIN apps a ON a.product_id = r.product_id AND a.status = 'active'
+       JOIN org_app_enables e ON e.app_id = a.id AND e.org_id = ? AND e.status = 'active'
+      WHERE r.type = 'agent' AND r.status = 'active'`,
+    orgId,
+  );
+  return new Set(rows.map((r) => r.id));
+}
+

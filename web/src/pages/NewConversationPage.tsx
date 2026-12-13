@@ -94,6 +94,12 @@ export function NewConversationPage({
 
   /** 从 URL `?ws=<folder>` 预选工作区（列表页点某工作区「新建」时带过来） */
   const presetFolder = searchParams.get('ws');
+  /**
+   * 从 URL `?profile=<profile_id>` 预选专家（docs/228）：
+   * 数字员工页「叫它来帮忙」带过来，让「专家」chip 显示这位员工。
+   * 只影响标签显示；不改工作区绑定、不建会话（纯前端）。
+   */
+  const presetProfileId = searchParams.get('profile');
   const home = workspaces.find((w) => w.isHome) ?? workspaces[0] ?? null;
   const [pickedJid, setPickedJid] = useState<string | null>(null);
 
@@ -111,8 +117,16 @@ export function NewConversationPage({
 
   const picked = workspaces.find((w) => w.jid === pickedJid) ?? null;
 
-  /** 当前工作区绑的专家（显示在 chip 上；未绑定则显示「未绑定」） */
+  /**
+   * chip 上显示的专家：URL 预选优先，其次工作区绑定。
+   * 用户点下拉手动选过后，manualProfileId 覆盖 URL 预选。
+   */
+  const [manualProfileId, setManualProfileId] = useState<string | null>(null);
+  const shownProfileId = manualProfileId ?? presetProfileId;
+  const presetExpert = profiles.find((p) => p.id === shownProfileId);
+  /** 当前工作区绑的专家（URL 未预选时显示在 chip 上） */
   const pickedExpert = profiles.find((p) => p.id === picked?.profileId);
+  const shownExpert = presetExpert ?? pickedExpert;
 
   /**
    * 选专家（主操作）：切到该专家自己的工位。
@@ -121,6 +135,7 @@ export function NewConversationPage({
    * 不会动到别人工作区的上下文。
    */
   const handlePickProfile = (profileId: string) => {
+    setManualProfileId(profileId);
     const own = workspaces.find((w) => w.profileId === profileId);
     if (own) {
       setPickedJid(own.jid);
@@ -277,7 +292,7 @@ export function NewConversationPage({
               <Bot className="h-3 w-3 shrink-0 opacity-70" />
               <span className="opacity-60">专家</span>
               <span className="min-w-0 truncate font-medium text-foreground/90">
-                {pickedExpert?.name ?? picked?.expertName ?? '未绑定'}
+                {shownExpert?.name ?? picked?.expertName ?? '未绑定'}
               </span>
               <ChevronDown className="h-3 w-3 shrink-0 opacity-60" />
             </button>
@@ -286,7 +301,7 @@ export function NewConversationPage({
             <div className="max-h-64 overflow-y-auto">
               {profiles.map((p) => {
                 const own = workspaces.find((w) => w.profileId === p.id);
-                const isCurrent = picked?.profileId === p.id;
+                const isCurrent = (shownProfileId ?? picked?.profileId) === p.id;
                 return (
                   <button
                     key={p.id}

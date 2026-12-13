@@ -11,6 +11,7 @@ import {
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ChatLayoutToggle } from './ChatLayoutToggle';
+import { currentToolApp, ToolDebugBar } from './ToolDebugBar';
 import { RoomStrip } from './RoomStrip';
 import { useFeatureFlag } from '../../hooks/useFeatureFlag';
 import {
@@ -575,9 +576,15 @@ export function ChatView({ groupJid, onBack, headerLeft, localDocumentSlot, hide
     attachments?: Array<{ data: string; mimeType: string }>,
     followUpBehavior?: FollowUpMode,
   ) => {
+    // 221 S5：工具调试模式 —— 同一条对话链，只在消息前注入工具上下文。
+    // MCP server 已由平台在桥接后下发到引擎（S3），工具清单来自平台登记（S1）。
+    const toolApp = currentToolApp();
+    const wireContent = toolApp
+      ? `[工具调试：请使用 ${toolApp} 应用的工具来完成以下任务]\n${content}`
+      : content;
     const ok = await sendMessage(
       groupJid,
-      content,
+      wireContent,
       attachments,
       followUpBehavior,
     );
@@ -813,8 +820,12 @@ export function ChatView({ groupJid, onBack, headerLeft, localDocumentSlot, hide
     <div
       ref={containerRef}
       data-hc-chat-view
-      className="h-full flex bg-surface dark:bg-background max-md:rounded-none md:rounded-t-2xl md:rounded-b-none md:mr-5 md:ml-3 md:overflow-hidden"
+      className="relative h-full flex bg-surface dark:bg-background max-md:rounded-none md:rounded-t-2xl md:rounded-b-none md:mr-5 md:ml-3 md:overflow-hidden"
     >
+      {/* 221 S5：工具调试条（绝对定位置顶，不改原有 flex 布局） */}
+      <div className="absolute inset-x-0 top-0 z-20">
+        <ToolDebugBar />
+      </div>
       {/* 直接对话会话面板 — 由左侧栏顶部按钮经 store 控制显隐。
           hideSessionSidebar=true（v5 式工作台）时整块不渲染：
           外层列表已摊平全部子会话，这里再列一遍是重复展示。 */}

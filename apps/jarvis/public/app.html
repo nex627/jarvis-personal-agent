@@ -1,0 +1,788 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>财富技能 · 贾维斯</title>
+<link rel="stylesheet" href="./tabs.css">
+<style>
+  /* docs/257：四域页并入统一视觉（tabs.css token），不再自带色板。
+     本页只写布局与局部尺寸，不出现任何 hex 色值。 */
+  header h1 { font-size: 19px; }
+  .hdr-badge {
+    flex: 0 0 auto; font-size: 10px; padding: 2px 7px; border-radius: 999px;
+    background: var(--primary-soft); color: var(--primary); border: 1px solid var(--primary-light);
+  }
+  .icon-btn.add.primary {
+    background: var(--primary); border-color: var(--primary); color: var(--card); font-size: 20px;
+  }
+  .icon-btn.add.primary:active { background: var(--primary-light); }
+
+  .lede { margin: 4px 2px 0; font-size: 11px; color: var(--faint); }
+
+  /* 域切换：与概览 / 记忆页同一套 chips 语言 */
+  #domain-chips { padding: 14px 0 10px; }
+  #domain-chips .chip { font-size: 12px; }
+  #domain-chips .chip em { margin-left: 4px; }
+
+  /* 卡片：单列卡片流 */
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .card + .card { margin-top: 10px; }
+  .card-head {
+    display: flex; align-items: baseline; gap: 8px; padding: 13px 13px 0;
+  }
+  .card-head h3 { margin: 0; font-size: 13px; font-weight: 600; }
+  .card-body { padding: 0 13px 13px; }
+  .tag {
+    margin-left: auto; flex: 0 0 auto; font-size: 10px; color: var(--muted);
+    border: 1px solid var(--border); border-radius: 999px; padding: 1px 7px;
+  }
+
+  /* 行 */
+  .row { display: flex; align-items: center; gap: 9px; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+  .row:last-child { border-bottom: 0; padding-bottom: 2px; }
+  .row .txt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .ts { flex: 0 0 auto; font-size: 10px; color: var(--faint); }
+  .row .amt { flex: 0 0 auto; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); flex: 0 0 auto; }
+  .dot.alt { background: var(--primary-light); }
+  .dot.warn { background: var(--danger); }
+
+  /* 数字 */
+  .metric { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.3; }
+  .metric small { font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 4px; }
+  .desc { margin: 6px 0 0; font-size: 11px; color: var(--faint); }
+
+  /* 双条（收支）：收入绿、支出灰 */
+  .bar-row { display: flex; align-items: center; gap: 8px; font-size: 11px; margin: 9px 0; }
+  .bar-row .label { width: 28px; flex: none; color: var(--muted); }
+  .bar-track { flex: 1; height: 6px; border-radius: 999px; background: var(--panel); overflow: hidden; }
+  .bar-fill { display: block; height: 100%; border-radius: 999px; background: var(--primary); }
+  .bar-fill.alt { background: var(--faint); }
+  .bar-row .val { width: 62px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* 柱状 */
+  .chart { display: flex; align-items: flex-end; gap: 7px; height: 76px; padding-top: 4px; }
+  .chart .col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+  .chart .col i { display: block; width: 100%; max-width: 22px; min-height: 2px; border-radius: 4px 4px 0 0; background: var(--primary); }
+  .chart .col i.zero { background: var(--border); }
+  .chart .col span { font-size: 10px; color: var(--faint); margin-top: 5px; }
+
+  /* 待办 */
+  .todo { display: flex; align-items: center; gap: 9px; flex: 1 1 auto; min-width: 0; }
+  .todo input { width: 15px; height: 15px; flex: 0 0 auto; margin: 0; accent-color: var(--primary); }
+  .todo label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  .row.done .todo label { color: var(--faint); text-decoration: line-through; }
+
+  /* 空态：为什么没有 + 下一步（两段文案一字不改，只是换形态） */
+  .empty-box { padding: 12px 0 4px; text-align: center; }
+  .empty-box .emblem {
+    width: 52px; height: 52px; margin: 0 auto 10px; border-radius: 50%;
+    background: var(--panel); color: var(--faint);
+    display: flex; align-items: center; justify-content: center; font-size: 19px;
+  }
+  .empty-box .etitle { font-size: 14px; font-weight: 600; }
+  .empty-box .why { margin: 6px 0 0; font-size: 12px; color: var(--muted); line-height: 1.7; }
+  .empty-box .next { margin: 8px 0 0; font-size: 12px; color: var(--primary); }
+
+  /* 这一期不做 */
+  .not-do { padding: 12px 13px; }
+  .not-do .nd-head { display: flex; align-items: center; gap: 8px; }
+  .not-do h3 { margin: 0; font-size: 12px; font-weight: 600; }
+  .not-do .why { margin: 6px 0 0; font-size: 11px; color: var(--muted); line-height: 1.7; }
+  .not-do .next { margin: 4px 0 0; font-size: 11px; color: var(--faint); line-height: 1.7; }
+
+  /* 表单 */
+  .form { display: none; }
+  .form.open { display: block; }
+  .form.card { margin-bottom: 10px; }
+  .form label { display: block; margin: 10px 0 5px; font-size: 11px; color: var(--muted); }
+  .form input, .form select {
+    width: 100%; padding: 9px 10px; border: 1px solid var(--border);
+    border-radius: 9px; background: var(--bg); color: var(--ink); font: inherit; font-size: 13px;
+  }
+  .form input:focus, .form select:focus {
+    outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft);
+  }
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .form-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+  .form-actions button {
+    font: inherit; font-size: 12px; padding: 8px 16px; border-radius: 9px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--card); color: var(--muted);
+  }
+  .form-actions button.primary { background: var(--primary); border-color: var(--primary); color: var(--card); }
+  .hint { margin: 10px 0 0; font-size: 11px; color: var(--faint); line-height: 1.6; }
+  .err { margin: 8px 0 0; font-size: 11px; color: var(--danger); }
+
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .actions button {
+    font: inherit; font-size: 12px; padding: 8px 14px; border-radius: 9px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--card); color: var(--ink);
+  }
+
+  .foot { margin: 16px 2px 0; text-align: center; font-size: 10px; color: var(--faint); line-height: 1.8; }
+  .skel { color: var(--faint); font-size: 12px; padding: 6px 2px; }
+</style>
+</head>
+<body>
+<div class="phone-frame">
+  <header>
+    <a class="icon-btn" href="./skills.html" id="back-skill" title="回技能页" aria-label="回技能页">←</a>
+    <h1 id="skill-title">财富</h1>
+    <span class="hdr-badge" id="skill-badge">技能</span>
+    <span class="spacer"></span>
+    <button class="icon-btn add primary" id="btn-add" type="button" title="记一笔" aria-label="记一笔">＋</button>
+    <button class="icon-btn" id="nav-btn" type="button" title="页面切换" aria-label="页面切换">⋯</button>
+    <div id="nav-menu" class="hidden"></div>
+  </header>
+
+  <div class="scroll hidden" id="wrap" data-auth-hide>
+    <p class="lede">一屏看清今天，随手记下这一笔。</p>
+
+    <nav class="chips green" id="domain-chips" role="tablist">
+      <button type="button" class="chip active" data-tab="wealth" role="tab">财富<em data-count="wealth">0</em></button>
+      <button type="button" class="chip" data-tab="mind" role="tab">心智<em data-count="mind">0</em></button>
+      <button type="button" class="chip" data-tab="health" role="tab">健康<em data-count="health">0</em></button>
+      <button type="button" class="chip" data-tab="assistant" role="tab">助理<em data-count="assistant">0</em></button>
+    </nav>
+
+    <!-- 记一笔 -->
+    <form class="card form" id="record-form" autocomplete="off">
+      <label for="r-content">记什么</label>
+      <input type="text" id="r-content" placeholder="例如：午餐 38 元" maxlength="200">
+      <div class="form-grid">
+        <div><label for="r-kind">类型</label>
+          <select id="r-kind"><option value="expense">支出</option><option value="income">收入</option></select>
+        </div>
+        <div><label for="r-amount">金额</label>
+          <input type="text" id="r-amount" placeholder="可留空" inputmode="decimal">
+        </div>
+        <div><label for="r-domain">域</label>
+          <select id="r-domain">
+            <option value="wealth">财富</option><option value="mind">心智</option>
+            <option value="health">健康</option><option value="assistant">助理</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="ghost" id="r-cancel">取消</button>
+        <button type="submit" class="primary" id="r-save">保存</button>
+      </div>
+      <p class="hint">金额可留空（非金钱记录）。保存后列表与趋势会立即刷新。</p>
+      <p class="err" id="r-err" hidden></p>
+    </form>
+
+    <!-- 加待办 -->
+    <form class="card form" id="task-form" autocomplete="off">
+      <label for="t-title">要做什么</label>
+      <input type="text" id="t-title" placeholder="例如：交周报" maxlength="200">
+      <label for="t-due">截止日期（可留空）</label>
+      <input type="date" id="t-due">
+      <div class="form-actions">
+        <button type="button" class="ghost" id="t-cancel">取消</button>
+        <button type="submit" class="primary" id="t-save">加到待办</button>
+      </div>
+      <p class="err" id="t-err" hidden></p>
+    </form>
+
+    <!-- 定目标 -->
+    <form class="card form" id="goal-form" autocomplete="off">
+      <label for="g-title">目标</label>
+      <input type="text" id="g-title" placeholder="例如：年底存下 5 万" maxlength="200">
+      <div class="form-grid">
+        <div><label for="g-domain">域</label>
+          <select id="g-domain">
+            <option value="wealth">财富</option><option value="mind">心智</option>
+            <option value="health">健康</option><option value="assistant">助理</option>
+          </select>
+        </div>
+        <div style="grid-column: 2 / -1"><label for="g-date">目标日期</label>
+          <input type="date" id="g-date">
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="ghost" id="g-cancel">取消</button>
+        <button type="submit" class="primary" id="g-save">定下目标</button>
+      </div>
+      <p class="err" id="g-err" hidden></p>
+    </form>
+
+    <section class="panel active" data-panel="wealth" id="panel-wealth"><p class="skel">正在载入…</p></section>
+    <section class="panel" data-panel="mind" id="panel-mind"><p class="skel">正在载入…</p></section>
+    <section class="panel" data-panel="health" id="panel-health"><p class="skel">正在载入…</p></section>
+    <section class="panel" data-panel="assistant" id="panel-assistant"><p class="skel">正在载入…</p></section>
+
+    <p class="foot" id="foot-scope">数据只属于当前账号 · 记录只增不改，用于回溯</p>
+  </div>
+  <div id="toast"></div>
+</div>
+
+<script src="./tabs.js"></script>
+<script>
+/* ═══ 基础工具 ═══════════════════════════════════════════════ */
+const $ = (id) => document.getElementById(id);
+const { api, toast, esc } = window.JarvisTabs;
+const APP_PREFIX = window.JarvisTabs.APP_PREFIX;
+
+function h(tag, attrs, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === 'class') n.className = v;
+    else if (k === 'text') n.textContent = v;
+    else if (k.startsWith('on') && typeof v === 'function') n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v);
+  }
+  for (const kid of kids.flat()) {
+    if (kid === null || kid === undefined || kid === false) continue;
+    n.appendChild(typeof kid === 'string' || typeof kid === 'number'
+      ? document.createTextNode(String(kid)) : kid);
+  }
+  return n;
+}
+
+const pad = (n) => String(n).padStart(2, '0');
+const money = (n) => (Math.round(Number(n) * 100) / 100).toLocaleString('zh-CN');
+const dayKey = (ts) => { const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const shortTime = (ts) => {
+  if (!ts) return '';
+  const d = new Date(Number(ts));
+  if (Number.isNaN(d.getTime())) return '';
+  const now = new Date();
+  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return d.getFullYear() === now.getFullYear() ? `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${hm}`
+                                               : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+/** 只有日期没有时刻的值（due_at / target_date）：2026-12-06 → 12-06 */
+const shortDate = (s) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || ''));
+  return m ? `${Number(m[2])}-${m[3]}` : '';
+};
+
+const state = { records: [], goals: [], tasks: [], me: null, tab: 'wealth', busy: false };
+
+/* ═══ 数据访问 ═══════════════════════════════════════════════ */
+async function loadAll() {
+  const [rec, goal, task] = await Promise.all([
+    api('/api/records?limit=500'),
+    api('/api/goals?limit=200'),
+    api('/api/tasks?limit=500'),
+  ]);
+  state.records = rec.rows || [];
+  state.goals = goal.rows || [];
+  state.tasks = task.rows || [];
+}
+
+/* ═══ 视图零件 ═══════════════════════════════════════════════ */
+function card(title, opts, ...body) {
+  const o = opts || {};
+  return h('section', { class: 'card' },
+    h('div', { class: 'card-head' }, h('h3', { text: title }),
+      o.tag ? h('span', { class: 'tag', text: o.tag }) : null),
+    h('div', { class: 'card-body' }, ...body));
+}
+
+function emptyBox(opts) {
+  return h('div', { class: 'empty-box' },
+    h('div', { class: 'emblem', text: opts.glyph || '·' }),
+    h('div', { class: 'etitle', text: opts.title }),
+    opts.why ? h('p', { class: 'why', text: opts.why }) : null,
+    opts.next ? h('p', { class: 'next', text: opts.next }) : null);
+}
+
+/** docs/257：一期不做的六项保留解释，放在页尾分组，不删也不假装能点 */
+function notDo(title, why, next) {
+  return h('section', { class: 'card not-do' },
+    h('div', { class: 'nd-head' }, h('h3', { text: title }), h('span', { class: 'tag', text: '这一期不做' })),
+    h('p', { class: 'why', text: why }),
+    h('p', { class: 'next', text: next }));
+}
+
+function rowsBox(rows) {
+  return h('div', { class: 'rows' }, rows);
+}
+
+function recordRows(records, limit) {
+  const items = records.slice(0, limit || 8);
+  if (!items.length) return null;
+  return rowsBox(items.map((r, i) => h('div', { class: 'row' },
+    h('span', { class: 'dot' + (i % 2 ? ' alt' : '') }),
+    h('span', { class: 'txt', text: r.content }),
+    h('span', { class: 'ts', text: shortTime(r.created_at) }),
+    r.amount !== null && r.amount !== undefined
+      ? h('span', { class: 'amt', text: (r.kind === 'income' ? '+' : '−') + money(r.amount) })
+      : null)));
+}
+
+function bar(label, val, max, opts) {
+  const o = opts || {};
+  const pct = max > 0 ? Math.max(2, Math.round((val / max) * 100)) : 0;
+  return h('div', { class: 'bar-row' },
+    h('span', { class: 'label', text: label }),
+    h('span', { class: 'bar-track' }, h('span', { class: 'bar-fill' + (o.alt ? ' alt' : ''), style: `width:${pct}%` })),
+    h('span', { class: 'val', text: o.text ?? String(val) }));
+}
+
+function chart(cols) {
+  const max = Math.max(...cols.map((c) => c.value), 0);
+  return h('div', { class: 'chart' }, cols.map((c) => {
+    const pct = max > 0 ? Math.max(3, Math.round((c.value / max) * 100)) : 3;
+    return h('div', { class: 'col' },
+      h('i', { class: c.value ? '' : 'zero', style: `height:${pct}%`, title: c.hint || '' }),
+      h('span', { text: c.label }));
+  }));
+}
+
+const inDomains = (d) => state.records.filter((r) => r.domain === d);
+const monthStart = (offset) => {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth() + offset, 1).getTime();
+};
+const sumBy = (rows, kind) => rows.filter((r) => r.kind === kind && r.amount != null)
+  .reduce((s, r) => s + Number(r.amount), 0);
+
+/* ═══ 财富 ═══════════════════════════════════════════════════ */
+function renderWealth() {
+  const rows = inDomains('wealth');
+  const thisMonth = rows.filter((r) => r.created_at >= monthStart(0));
+  const income = sumBy(thisMonth, 'income');
+  const expense = sumBy(thisMonth, 'expense');
+  const net = income - expense;
+
+  const monthCard = (income || expense)
+    ? card('本月收支', {},
+        h('div', { class: 'metric' },
+          net < 0 ? `−¥ ${money(Math.abs(net))}` : `¥ ${money(net)}`,
+          h('small', { text: '结余' })),
+        bar('收入', income, Math.max(income, expense, 1), { text: money(income) }),
+        bar('支出', expense, Math.max(income, expense, 1), { text: money(expense), alt: true }),
+        h('p', { class: 'desc', text: `本月 ${thisMonth.length} 笔记录` }))
+    : card('本月收支', {},
+        emptyBox({
+          glyph: '¥',
+          title: '这个月还没有一笔进账或支出',
+          why: '收支由你记下的每一条金额汇总而来，现在没有可算的数。',
+          next: '点右上角「记一笔」，选「支出」或「收入」写第一条。',
+        }));
+
+  const cols = [];
+  for (let i = 5; i >= 0; i--) {
+    const from = monthStart(-i), to = monthStart(-i + 1);
+    const m = rows.filter((r) => r.created_at >= from && r.created_at < to);
+    const v = sumBy(m, 'income') - sumBy(m, 'expense');
+    const d = new Date(from);
+    cols.push({ label: `${d.getMonth() + 1}月`, value: Math.abs(v), hint: `净流入 ${money(v)}` });
+  }
+  const trendCard = card('近 6 个月净流入', { tag: '按月汇总' },
+    cols.some((c) => c.value) ? chart(cols)
+      : emptyBox({ glyph: '↗', title: '还没有跨月的记录', why: '趋势要按月汇总，至少需要一个月的记录才看得出来。', next: '先记几笔，下个月这条线就有形了。' }));
+
+  const latest = recordRows(rows, 8);
+  const listCard = card('最近记录', {},
+    latest || emptyBox({
+      glyph: '✎',
+      title: '财富域还是空的',
+      why: '这里只显示你亲手记下的条目，没有数据就不编。',
+      next: '记一笔，金额填上，本月收支会立刻有数。',
+    }));
+
+  const goals = state.goals.filter((g) => g.domain === 'wealth' && g.status === 'active');
+  const goalCard = card('在追的目标', {},
+    goals.length
+      ? rowsBox(goals.slice(0, 5).map((g) => {
+          const left = g.target_date ? Math.ceil((new Date(g.target_date + 'T00:00:00').getTime() - Date.now()) / 86400000) : null;
+          return h('div', { class: 'row' },
+            h('span', { class: 'dot alt' }),
+            h('span', { class: 'txt', text: g.title }),
+            h('span', { class: 'ts', text: left === null ? '未设期限' : (left >= 0 ? `剩 ${left} 天` : `已逾期 ${-left} 天`) }));
+        }))
+      : emptyBox({ glyph: '◎', title: '还没有设过财富目标', why: '没有目标就没有「还差多少」的判断基准。', next: '去「助理」页点「定目标」，填名称和日期。' }));
+
+  return [
+    monthCard, trendCard, listCard, goalCard,
+    h('div', { class: 'group-title' }, '这一期不做'),
+    notDo('资产总览',
+      '资产总额必须接银行或记账账户的余额快照；一期没有这个数据源，硬算出来的数会骗人。',
+      '一期先用「本月收支 + 近 6 个月净流入」看现金流走向。'),
+    notDo('预警信号',
+      '判断「餐饮支出连续三周上升」需要连续完整的历史和周维度对比；一期数据量不够，不做自动判断。',
+      '自己看「最近记录」，发现异常就记一条备注。'),
+  ];
+}
+
+/* ═══ 心智 ═══════════════════════════════════════════════════ */
+function renderMind() {
+  const rows = inDomains('mind');
+  const latest = recordRows(rows, 8);
+  const listCard = card('最近记录', {},
+    latest || emptyBox({
+      glyph: '✎',
+      title: '心智域还是空的',
+      why: '读书、复盘、想法都记在这里，没记过就没有内容。',
+      next: '点「记一笔」，域选「心智」，金额留空即可。',
+    }));
+
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i);
+    const k = dayKey(d.getTime());
+    const n = rows.filter((r) => dayKey(r.created_at) === k).length;
+    days.push({ label: '日一二三四五六'[d.getDay()], value: n, hint: `${k} · ${n} 条` });
+  }
+  const rhythmCard = card('近 7 天记录节奏', {},
+    days.some((d) => d.value)
+      ? chart(days)
+      : emptyBox({ glyph: '▤', title: '这 7 天一条都没记', why: '节奏图只统计你实际记下的天数，不猜。', next: '今天先记一条，柱子上就有第一根了。' }));
+
+  return [
+    listCard, rhythmCard,
+    h('div', { class: 'group-title' }, '这一期不做'),
+    notDo('学习进度',
+      '「Python 75%」这类百分比要有章节总数和已完成章节；一期只有自由文本记录，算不出可信进度。',
+      '用「记一笔」写下今天学到什么，进度自己心里有数。'),
+    notDo('偏差检测',
+      '判断确认偏误、沉没成本需要读完全部记录并做语义推理；这属于对话能力，不该硬编码在页面里。',
+      '想复盘时去「对话」页，直接让助手帮你挑反例。'),
+  ];
+}
+
+/* ═══ 健康 ═══════════════════════════════════════════════════ */
+function renderHealth() {
+  const rows = inDomains('health');
+  const latest = recordRows(rows, 8);
+  const listCard = card('最近记录', {},
+    latest || emptyBox({
+      glyph: '✎',
+      title: '健康域还是空的',
+      why: '体重、睡眠、训练、情绪都记在这里，没记过就没有内容。',
+      next: '点「记一笔」，域选「健康」，写下今天的状态。',
+    }));
+
+  const meds = state.tasks.filter((t) => t.domain === 'health' && t.status !== 'done');
+  const medCard = card('用药与健康提醒', {},
+    meds.length
+      ? rowsBox(meds.slice(0, 6).map((t) => h('div', { class: 'row' },
+          h('span', { class: 'dot alt' }),
+          h('span', { class: 'txt', text: t.title }),
+          h('span', { class: 'ts', text: t.due_at || shortTime(t.created_at) }))))
+      : emptyBox({
+          glyph: '☾',
+          title: '没有设置用药或健康提醒',
+          why: '提醒存在待办里，域选「健康」就会出现在这里。',
+          next: '去「助理」页点「加待办」，标题写「维生素 D」，域选健康。',
+        }));
+
+  return [
+    listCard, medCard,
+    h('div', { class: 'group-title' }, '这一期不做'),
+    notDo('睡眠与体能',
+      '手环或体脂秤的原始数据没有接入，页面无法凭空算出评分和趋势。',
+      '一期用「记一笔」写「睡了 7.5 小时」，作为文字留痕。'),
+    notDo('情绪状态',
+      '没有统一的评分口径，不同天的自评没法比较，画成曲线会误导。',
+      '先用文字记「今天压力 3/10」，等口径定了再谈曲线。'),
+  ];
+}
+
+/* ═══ 助理 ═══════════════════════════════════════════════════ */
+/** 待办按标题折叠：同一标题取最新一条的状态（append-only 行的读模型）。 */
+function foldTasks(rows) {
+  const map = new Map();
+  for (const t of rows) {
+    const prev = map.get(t.title);
+    if (!prev || t.created_at >= prev.created_at) map.set(t.title, t);
+  }
+  return [...map.values()].sort((a, b) => b.created_at - a.created_at);
+}
+
+async function markDone(task) {
+  if (state.busy) return;
+  state.busy = true;
+  try {
+    await api('/api/tasks', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title: task.title, domain: task.domain || 'assistant', status: 'done' }),
+    });
+    await loadAll();
+    renderAll();
+  } catch (e) {
+    toast('标记失败：' + e.message);
+  } finally {
+    state.busy = false;
+  }
+}
+
+function renderAssistant() {
+  const folded = foldTasks(state.tasks.filter((t) => t.domain !== 'health'));
+  const pending = folded.filter((t) => t.status !== 'done');
+  const done = folded.filter((t) => t.status === 'done');
+
+  const todoCard = card('待办', {},
+    pending.length
+      ? rowsBox(pending.map((t) => h('div', { class: 'row' },
+          h('span', { class: 'todo' },
+            h('input', { type: 'checkbox', onchange: () => markDone(t), 'aria-label': t.title }),
+            h('label', { text: t.title, onclick: () => markDone(t) })),
+          h('span', { class: 'ts', text: t.due_at ? shortDate(t.due_at) : shortTime(t.created_at) }))))
+      : emptyBox(done.length
+          ? {
+              glyph: '✓',
+              title: '待办都做完了',
+              why: '今天没有未完成的待办，完成的都在下面「已完成」里。',
+              next: '点下面「加待办」再添一件，或者今天就到这儿。',
+            }
+          : {
+              glyph: '☑',
+              title: '今天没有待办',
+              why: '待办是你自己加的，应用不会替你生成任务。',
+              next: '点下面「加待办」，写一件今天真要干的事。',
+            }));
+
+  const dueSoon = folded.filter((t) => t.status !== 'done' && t.due_at);
+  const dueCard = card('有日期的待办', {},
+    dueSoon.length
+      ? rowsBox(dueSoon.slice(0, 6).map((t) => {
+          const left = Math.ceil((new Date(t.due_at + 'T00:00:00').getTime() - Date.now()) / 86400000);
+          return h('div', { class: 'row' },
+            h('span', { class: 'dot' + (left < 0 ? ' warn' : left <= 1 ? ' warn' : ' alt') }),
+            h('span', { class: 'txt', text: t.title }),
+            h('span', { class: 'ts', text: left < 0 ? `逾期 ${-left} 天` : left === 0 ? '今天' : `剩 ${left} 天` }));
+        }))
+      : emptyBox({
+          glyph: '◷',
+          title: '没有带日期的待办',
+          why: '只有填了截止日期的待办才会出现在这里。',
+          next: '加待办时填上日期，就有了时间压力。',
+        }));
+
+  const goals = state.goals.filter((g) => g.status === 'active');
+  const goalCard = card('目标', {},
+    goals.length
+      ? rowsBox(goals.slice(0, 8).map((g) => h('div', { class: 'row' },
+          h('span', { class: 'dot alt' }),
+          h('span', { class: 'txt', text: g.title }),
+          h('span', { class: 'ts', text: shortDate(g.target_date) || '未设期限' }))))
+      : emptyBox({
+          glyph: '◎',
+          title: '还没有定过目标',
+          why: '目标是可衡量的方向，不是待办；这里只显示你自己设的。',
+          next: '点「定目标」，写一句能验证的目标和一个日期。',
+        }));
+
+  const doneCard = card('已完成', done.length ? { tag: `${done.length} 项` } : {},
+    done.length
+      ? rowsBox(done.slice(0, 6).map((t) => h('div', { class: 'row' },
+          h('span', { class: 'dot' }),
+          h('span', { class: 'txt', text: t.title }),
+          h('span', { class: 'ts', text: shortTime(t.created_at) }))))
+      : emptyBox({ glyph: '✓', title: '还没有完成任何待办', why: '完成的待办会留在这里，作为这一天的证据。', next: '勾掉一条，这里就有第一条。' }));
+
+  const quickCard = card('快速动作', {},
+    h('div', { class: 'actions' },
+      h('button', { type: 'button', onclick: () => openForm('task-form') }, '加待办'),
+      h('button', { type: 'button', onclick: () => openForm('goal-form') }, '定目标')),
+    h('p', { class: 'desc', text: '页头只有一个实底按钮（＋ 记一笔），这里的动作都是描边态。' }));
+
+  return [todoCard, dueCard, goalCard, doneCard, quickCard];
+}
+
+/* ═══ 渲染调度 ═══════════════════════════════════════════════ */
+const RENDERERS = { wealth: renderWealth, mind: renderMind, health: renderHealth, assistant: renderAssistant };
+const SKILL_NAMES = { wealth: '财富', mind: '心智', health: '健康', assistant: '助理' };
+
+function countOf(tab) {
+  return tab === 'assistant'
+    ? foldTasks(state.tasks.filter((t) => t.domain !== 'health')).filter((t) => t.status !== 'done').length
+    : inDomains(tab).length;
+}
+
+function renderPanel(tab) {
+  const panel = $('panel-' + tab);
+  panel.textContent = '';
+  for (const node of RENDERERS[tab]()) panel.appendChild(node);
+  const badge = document.querySelector(`[data-count="${tab}"]`);
+  if (badge) badge.textContent = String(countOf(tab));
+}
+
+function renderAll() {
+  for (const tab of Object.keys(RENDERERS)) renderPanel(tab);
+  $('foot-scope').textContent = state.me
+    ? `${state.me.org_id} · ${state.me.user_id} 的数据 · 只增不改，用于回溯`
+    : '数据只属于当前账号 · 记录只增不改，用于回溯';
+}
+
+/* ═══ 交互 ═══════════════════════════════════════════════════ */
+function openForm(id) {
+  for (const f of document.querySelectorAll('.form')) {
+    if (f.id !== id) f.classList.remove('open');
+  }
+  const form = $(id);
+  form.classList.add('open');
+  const first = form.querySelector('input[type="text"]');
+  if (first) first.focus();
+  // 一屏只留一个实底按钮：表单打开时隐藏页头那个
+  $('btn-add').style.visibility = 'hidden';
+  form.scrollIntoView({ block: 'nearest' });
+}
+
+function closeForms() {
+  for (const f of document.querySelectorAll('.form')) {
+    f.classList.remove('open');
+    const err = f.querySelector('.err');
+    if (err) { err.hidden = true; err.textContent = ''; }
+  }
+  $('btn-add').style.visibility = '';
+}
+
+function showErr(id, msg) {
+  const el = $(id);
+  el.textContent = msg;
+  el.hidden = false;
+}
+
+function switchTab(tab) {
+  if (!RENDERERS[tab]) tab = 'wealth';
+  state.tab = tab;
+  for (const t of document.querySelectorAll('#domain-chips .chip')) {
+    t.classList.toggle('active', t.dataset.tab === tab);
+  }
+  for (const p of document.querySelectorAll('.panel')) p.classList.toggle('active', p.dataset.panel === tab);
+  $('skill-title').textContent = SKILL_NAMES[tab];
+  document.title = SKILL_NAMES[tab] + '技能 · 贾维斯';
+  history.replaceState(null, '', '#' + tab);
+}
+
+async function submitRecord(e) {
+  e.preventDefault();
+  const content = $('r-content').value.trim();
+  const amountRaw = $('r-amount').value.trim();
+  if (!content) return showErr('r-err', '写点内容再保存');
+  const payload = {
+    content,
+    kind: $('r-kind').value,
+    domain: $('r-domain').value,
+  };
+  if (amountRaw) {
+    const n = Number(amountRaw.replace(/[,\s¥￥]/g, ''));
+    if (!Number.isFinite(n)) return showErr('r-err', '金额要填数字，或者留空');
+    payload.amount = n;
+  }
+  $('r-save').disabled = true;
+  try {
+    await api('/api/records', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    $('r-content').value = '';
+    $('r-amount').value = '';
+    await loadAll();
+    renderAll();
+    switchTab(RENDERERS[payload.domain] ? payload.domain : 'wealth');
+    closeForms();
+  } catch (err) {
+    showErr('r-err', '没存上：' + err.message);
+  } finally {
+    $('r-save').disabled = false;
+  }
+}
+
+async function submitTask(e) {
+  e.preventDefault();
+  const title = $('t-title').value.trim();
+  if (!title) return showErr('t-err', '待办得有个名字');
+  $('t-save').disabled = true;
+  try {
+    await api('/api/tasks', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title, domain: 'assistant', due_at: $('t-due').value || null }),
+    });
+    $('t-title').value = '';
+    $('t-due').value = '';
+    await loadAll();
+    renderAll();
+    switchTab('assistant');
+    closeForms();
+  } catch (err) {
+    showErr('t-err', '没加上：' + err.message);
+  } finally {
+    $('t-save').disabled = false;
+  }
+}
+
+async function submitGoal(e) {
+  e.preventDefault();
+  const title = $('g-title').value.trim();
+  if (!title) return showErr('g-err', '目标得有个名字');
+  $('g-save').disabled = true;
+  try {
+    await api('/api/goals', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title, domain: $('g-domain').value, target_date: $('g-date').value || null }),
+    });
+    $('g-title').value = '';
+    $('g-date').value = '';
+    await loadAll();
+    renderAll();
+    switchTab('assistant');
+    closeForms();
+  } catch (err) {
+    showErr('g-err', '没定上：' + err.message);
+  } finally {
+    $('g-save').disabled = false;
+  }
+}
+
+/* ═══ 启动 ═══════════════════════════════════════════════════ */
+(async function boot() {
+  window.JarvisTabs.setupNav('board');
+
+  for (const chip of document.querySelectorAll('#domain-chips .chip')) {
+    chip.addEventListener('click', () => switchTab(chip.dataset.tab));
+  }
+  $('btn-add').addEventListener('click', () => openForm('record-form'));
+  for (const id of ['r', 't', 'g']) $(id + '-cancel').addEventListener('click', closeForms);
+  $('record-form').addEventListener('submit', submitRecord);
+  $('task-form').addEventListener('submit', submitTask);
+  $('goal-form').addEventListener('submit', submitGoal);
+
+  // docs/252 v2：技能页跳 ?domain=xxx 时打开对应域；hash 同效；无参数默认财富。
+  const queryDomain = new URLSearchParams(location.search).get('domain');
+  const hashDomain = (location.hash || '').replace('#', '');
+  const requested = queryDomain || hashDomain;
+  switchTab(RENDERERS[requested] ? requested : 'wealth');
+
+  const ok = await window.JarvisTabs.boot('board');
+  if (!ok) return;
+  $('wrap').classList.remove('hidden');
+
+  // docs/255 §2.3：概览「快捷操作」直达表单 —— ?form=record|task|goal
+  const FORM_MAP = { record: 'record-form', task: 'task-form', goal: 'goal-form' };
+  const queryForm = new URLSearchParams(location.search).get('form');
+  if (FORM_MAP[queryForm]) openForm(FORM_MAP[queryForm]);
+
+  try {
+    state.me = await api('/api/me');
+    await loadAll();
+    renderAll();
+  } catch (e) {
+    for (const tab of Object.keys(RENDERERS)) {
+      const panel = $('panel-' + tab);
+      panel.textContent = '';
+      panel.appendChild(card('没连上数据', {},
+        emptyBox({
+          glyph: '!',
+          title: '读不到你的记录',
+          why: e.message || '请求失败',
+          next: '刷新页面；还不行就从工作台重新进入。',
+        })));
+    }
+  }
+})();
+</script>
+</body>
+</html>

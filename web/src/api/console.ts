@@ -433,6 +433,9 @@ export const consoleAdmin = {
   /** 组织视角：市场目录 + 本组织的启用状态（none/pending/active/revoked）。 */
   listAppMarket: () =>
     consoleFetch<{ ok: boolean; items: MarketApp[]; org_id: string }>('/admin/v1/market'),
+  /** 219 §9.10：普通成员可读的本组织应用入口（只含 active + 有 entry_url）。 */
+  listMyApps: () =>
+    consoleFetch<{ ok: boolean; items: MarketApp[] }>('/base-sdk/v1/my/apps'),
   /** 组织发起启用申请，等平台审批。 */
   requestAppEnable: (slug: string, note?: string) =>
     consoleFetch<{ ok: boolean; enable: AppEnable; note: string }>(

@@ -267,6 +267,19 @@
   grid-column: 1 / 3; margin: 0; font-size: 12px; line-height: 1.65;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
+[data-ui-style="neo"] .nc-roster-tool-row {
+  grid-column: 1 / 3; display: flex; flex-wrap: wrap; gap: 5px; margin: 0;
+}
+[data-ui-style="neo"] .nc-roster-tool {
+  margin: 0; padding: 0 6px; border-radius: 4px;
+  font-size: 10px; line-height: 16px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--primary) 6%, var(--card));
+  color: var(--primary);
+}
+[data-ui-style="neo"] .nc-roster-tool.is-fallback {
+  border-style: dashed; color: var(--muted-foreground); opacity: .75;
+}
 [data-ui-style="neo"] .nc-roster-acts { grid-column: 1 / 3; display: flex; align-items: center; gap: 10px; padding-top: 2px; }
 [data-ui-style="neo"] .nc-roster-acts .summon {
   display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 12px;

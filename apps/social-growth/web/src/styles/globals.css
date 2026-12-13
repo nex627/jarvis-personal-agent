@@ -1,0 +1,2023 @@
+@import 'tailwindcss';
+@import 'shadcn/tailwind.css';
+/* DM Sans is the primary UI font — loaded locally below (no CDN dependency) */
+@plugin "tailwindcss-animate";
+
+@custom-variant dark (&:is(.dark *));
+
+/* DM Sans — primary UI font (local, no CDN dependency) */
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('../fonts/DMSans-latin.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('../fonts/DMSans-latin-ext.woff2') format('woff2');
+  unicode-range:
+    U+0100-02AF, U+0304, U+0308, U+0329, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
+    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* Alibaba PuHuiTi 3.0 — last-resort Chinese fallback.
+   Keep one regular face and let browsers synthesize occasional 500/600 text;
+   shipping three full CJK fonts added more than 15MB to every deployment. */
+@font-face {
+  font-family: 'Alibaba PuHuiTi 3';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/AlibabaPuHuiTi-3-55-Regular.woff2') format('woff2');
+  unicode-range:
+    U+4E00-9FFF, U+3400-4DBF, U+3000-303F, U+FF00-FFEF, U+2E80-2EFF,
+    U+3100-312F, U+FE30-FE4F, U+F900-FAFF, U+2F800-2FA1F;
+}
+
+/* =====================================================
+   Tailwind CSS 4 Theme — shadcn/ui CSS variable mapping
+   Maps semantic CSS variables → Tailwind utility classes
+   e.g. --color-primary → bg-primary, text-primary, etc.
+   ===================================================== */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar-background);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Brand color scale — available as bg-brand-500, text-brand-300, etc. */
+  --color-brand-50: var(--brand-50);
+  --color-brand-100: var(--brand-100);
+  --color-brand-200: var(--brand-200);
+  --color-brand-300: var(--brand-300);
+  --color-brand-400: var(--brand-400);
+  --color-brand-500: var(--brand-500);
+  --color-brand-600: var(--brand-600);
+  --color-brand-700: var(--brand-700);
+
+  /* Bronze 强调色板（任务4：全局强调色统一青铜） */
+  --color-bronze-50: #faf5ea;
+  --color-bronze-100: #f2e6cd;
+  --color-bronze-200: #e4cc9f;
+  --color-bronze-300: #d4b072;
+  --color-bronze-400: #c99b5f;
+  --color-bronze-500: #a1743a;
+  --color-bronze-600: #8a5f2e;
+  --color-bronze-700: #6b4a24;
+
+  /* Navy 标题色板 */
+  --color-navy-700: #2c4d78;
+  --color-navy-800: #1e3a5f;
+  --color-navy-900: #16293f;
+  --color-navy-950: #0e1b2c;
+
+  /* Feedback semantic colors — bg-success, text-warning, etc. */
+  --color-success: var(--success);
+  --color-success-bg: var(--success-bg);
+  --color-warning: var(--warning);
+  --color-warning-bg: var(--warning-bg);
+  --color-error: var(--error);
+  --color-error-bg: var(--error-bg);
+  --color-surface: var(--surface);
+  --shadow-card: var(--card-shadow);
+
+  /* Border radius tokens */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  /* CJK order matters: the self-hosted PuHuiTi fallback is still large, so
+     system CJK fonts (PingFang/YaHei) must win on platforms that have them.
+     PuHuiTi stays as the last resort for devices with no CJK font at all —
+     @font-face only downloads when a glyph actually falls through to it. */
+  --font-sans:
+    'DM Sans', -apple-system, 'PingFang SC', 'Microsoft YaHei',
+    'Noto Sans CJK SC', 'Alibaba PuHuiTi 3', sans-serif;
+  --font-serif:
+    'DM Sans', -apple-system, 'PingFang SC', 'Microsoft YaHei',
+    'Noto Sans CJK SC', 'Alibaba PuHuiTi 3', sans-serif;
+  --font-mono:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
+    'Courier New', monospace;
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* =====================================================
+   Design Token values — Teal theme (classic HappyClaw)
+   Primary: #0d9488 (Teal) | Base: Slate
+   ===================================================== */
+:root {
+  /* Sanshi AI 欧工业风 — Navy 深蓝 / Ivory 象牙白 / Bronze 青铜 */
+  --background: #faf8f2; /* Ivory */
+  --foreground: #1c2b3a; /* Navy ink */
+  --card: #ffffff;
+  --card-foreground: #1c2b3a;
+  --popover: #ffffff;
+  --popover-foreground: #1c2b3a;
+  --primary: #1e3a5f; /* Navy */
+  --primary-foreground: #faf8f2;
+  --secondary: #eee9dd;
+  --secondary-foreground: #1c2b3a;
+  --muted: #f0ece2;
+  --muted-foreground: #6d7686;
+  --accent: #f5efe2; /* Bronze tint */
+  --accent-foreground: #6b4f2a;
+  --destructive: #b3402a;
+  --destructive-foreground: #ffffff;
+  --border: #e3ddcf;
+  --input: #d8d1bf;
+  --ring: #a1743a; /* Bronze */
+  --radius: 0.5rem;
+
+  /* Brand color scale (Navy→Bronze industrial ramp) */
+  --brand-50: #f2f4f8;
+  --brand-100: #e2e8f1;
+  --brand-200: #c3cfe0;
+  --brand-300: #94accb;
+  --brand-400: #5f81ad;
+  --brand-500: #2c4d78; /* Navy core */
+  --brand-600: #1e3a5f;
+  --brand-700: #16293f;
+
+  /* Chart colors — navy/bronze industrial palette */
+  --chart-1: #1e3a5f;
+  --chart-2: #a1743a;
+  --chart-3: #5f81ad;
+  --chart-4: #c99b5f;
+  --chart-5: #8a5a3b;
+
+  /* Sidebar */
+  --sidebar-background: #16293f; /* deep navy */
+  --sidebar-foreground: #e8e4d8;
+  --sidebar-primary: #c99b5f; /* bronze highlight */
+  --sidebar-primary-foreground: #16293f;
+  --sidebar-accent: #1e3a5f;
+  --sidebar-accent-foreground: #e8e4d8;
+  --sidebar-border: #2c4d78;
+  --sidebar-ring: #c99b5f;
+
+  /* Feedback colors */
+  --success: #4a7c59;
+  --success-bg: #e6efe7;
+  --warning: #a1743a;
+  --warning-bg: #f5efe2;
+  --error: #b3402a;
+  --error-bg: #f6e6e0;
+
+  /* Elevated surface — cards that need to stand out from page background */
+  --surface: #ffffff;
+
+  /* Code colors */
+  --code-block-bg: #f4f1e8;
+  --inline-code-bg: rgba(161, 116, 58, 0.12);
+  --inline-code-text: #6b4f2a;
+
+  /* AI message card shadow */
+  --card-shadow: 0 1px 3px rgba(28, 43, 58, 0.06);
+
+  /* iOS keyboard height */
+  --keyboard-height: 0px;
+
+  /* Liquid Glass design tokens */
+  --glass-blur: 20px;
+  --glass-saturate: 1.8;
+  --glass-bg: rgba(250, 248, 242, 0.55);
+  --glass-bg-heavy: rgba(250, 248, 242, 0.75);
+  --glass-border: rgba(227, 221, 207, 0.35);
+  --glass-shadow: 0 8px 32px rgba(28, 43, 58, 0.08);
+  --glass-highlight: linear-gradient(135deg, rgba(255,255,255,0.5) 0%, rgba(255,255,255,0) 60%);
+  --glass-inner-shadow: inset 0 1px 1px rgba(255,255,255,0.6);
+  --sidebar: #16293f;
+}
+
+/* =====================================================
+   Neutral theme — white/gray based design system
+   html prefix ensures specificity beats :root (0,1,0)
+   ===================================================== */
+html.theme-neutral {
+  --background: #ffffff;
+  --foreground: #18181b;
+  --card: #f4f4f5;
+  --card-foreground: #18181b;
+  --popover: #ffffff;
+  --popover-foreground: #18181b;
+  --primary: #52525b;
+  --primary-foreground: #ffffff;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #18181b;
+  --muted: #f4f4f5;
+  --muted-foreground: #71717a;
+  --accent: #f4f4f5;
+  --accent-foreground: #18181b;
+  --border: #e4e4e7;
+  --input: #e4e4e7;
+  --ring: #a1a1aa;
+  --brand-50: #fafafa;
+  --brand-100: #f4f4f5;
+  --brand-200: #e4e4e7;
+  --brand-300: #d4d4d8;
+  --brand-400: #a1a1aa;
+  --brand-500: #71717a;
+  --brand-600: #52525b;
+  --brand-700: #3f3f46;
+  --surface: #ffffff;
+  --sidebar-background: #fafafa;
+  --sidebar-foreground: #18181b;
+  --sidebar-primary: #52525b;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f4f4f5;
+  --sidebar-accent-foreground: #18181b;
+  --sidebar-border: #e4e4e7;
+  --sidebar-ring: #a1a1aa;
+  --sidebar: #fafafa;
+  --glass-bg: rgba(255, 255, 255, 0.65);
+  --glass-bg-heavy: rgba(255, 255, 255, 0.85);
+  --glass-border: rgba(228, 228, 231, 0.5);
+}
+
+html.dark.theme-neutral {
+  --background: #09090b;
+  --foreground: #fafafa;
+  --card: #18181b;
+  --card-foreground: #fafafa;
+  --popover: #18181b;
+  --popover-foreground: #fafafa;
+  --primary: #a1a1aa;
+  --primary-foreground: #09090b;
+  --secondary: #27272a;
+  --secondary-foreground: #fafafa;
+  --muted: #27272a;
+  --muted-foreground: #a1a1aa;
+  --accent: #27272a;
+  --accent-foreground: #fafafa;
+  --border: #27272a;
+  --input: #27272a;
+  --ring: #52525b;
+  --brand-50: #18181b;
+  --brand-100: #27272a;
+  --brand-200: #3f3f46;
+  --brand-300: #52525b;
+  --brand-400: #71717a;
+  --brand-500: #a1a1aa;
+  --brand-600: #d4d4d8;
+  --brand-700: #e4e4e7;
+  --surface: #18181b;
+  --sidebar-background: #09090b;
+  --sidebar-foreground: #fafafa;
+  --sidebar-primary: #a1a1aa;
+  --sidebar-primary-foreground: #09090b;
+  --sidebar-accent: #27272a;
+  --sidebar-accent-foreground: #fafafa;
+  --sidebar-border: #27272a;
+  --sidebar-ring: #52525b;
+  --sidebar: #09090b;
+  --glass-bg: rgba(9, 9, 11, 0.55);
+  --glass-bg-heavy: rgba(9, 9, 11, 0.8);
+  --glass-border: rgba(255, 255, 255, 0.08);
+}
+
+/* =====================================================
+   Orange theme — warm orange accent
+   Primary: Orange | Base: Warm Neutral
+   ===================================================== */
+html.theme-orange {
+  --background: #faf9f5;
+  --foreground: #141413;
+  --card: #f0eee6;
+  --card-foreground: #141413;
+  --popover: #f0eee6;
+  --popover-foreground: #141413;
+  --primary: oklch(0.553 0.195 38.402);
+  --primary-foreground: oklch(0.98 0.016 73.684);
+  --secondary: #f0eee6;
+  --secondary-foreground: #141413;
+  --muted: #f0eee6;
+  --muted-foreground: #8b857d;
+  --accent: #f0eee6;
+  --accent-foreground: #141413;
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: #ffffff;
+  --border: #dad9d5;
+  --input: #dad9d5;
+  --ring: oklch(0.708 0 0);
+  --brand-50: #fff7ed;
+  --brand-100: #ffedd5;
+  --brand-200: #fed7aa;
+  --brand-300: #fdba74;
+  --brand-400: #fb923c;
+  --brand-500: #f97316;
+  --brand-600: #ea580c;
+  --brand-700: #c2410c;
+  --chart-1: oklch(0.837 0.128 66.29);
+  --chart-2: oklch(0.705 0.213 47.604);
+  --chart-3: oklch(0.646 0.222 41.116);
+  --chart-4: oklch(0.553 0.195 38.402);
+  --chart-5: oklch(0.47 0.157 37.304);
+  --surface: #fdfcfa;
+  --sidebar-background: #faf9f6;
+  --sidebar-foreground: #141413;
+  --sidebar-primary: oklch(0.646 0.222 41.116);
+  --sidebar-primary-foreground: oklch(0.98 0.016 73.684);
+  --sidebar-accent: #f0eee6;
+  --sidebar-accent-foreground: #141413;
+  --sidebar-border: #dad9d5;
+  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar: oklch(0.985 0 0);
+  --code-block-bg: rgba(61, 61, 58, 0.05);
+  --inline-code-bg: rgba(61, 61, 58, 0.05);
+  --inline-code-text: rgb(138, 36, 36);
+  --glass-bg: rgba(250, 249, 245, 0.65);
+  --glass-bg-heavy: rgba(250, 249, 245, 0.85);
+  --glass-border: rgba(218, 217, 213, 0.5);
+}
+
+html.dark.theme-orange {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.47 0.157 37.304);
+  --primary-foreground: oklch(0.98 0.016 73.684);
+  --secondary: oklch(0.274 0.006 286.033);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --destructive-foreground: #ffffff;
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --sidebar-background: #0f172a;
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.705 0.213 47.604);
+  --sidebar-primary-foreground: oklch(0.98 0.016 73.684);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+  --surface: oklch(0.205 0 0);
+  --code-block-bg: rgba(200, 200, 195, 0.08);
+  --inline-code-bg: rgba(200, 200, 195, 0.1);
+  --inline-code-text: rgb(220, 140, 140);
+  --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  /* Brand color scale (Orange) — inverted for dark mode */
+  --brand-50: #431407;
+  --brand-100: #7c2d12;
+  --brand-200: #9a3412;
+  --brand-300: #c2410c;
+  --brand-400: #ea580c;
+  --brand-500: #f97316;
+  --brand-600: #fb923c;
+  --brand-700: #fdba74;
+
+  --chart-1: oklch(0.837 0.128 66.29);
+  --chart-2: oklch(0.705 0.213 47.604);
+  --chart-3: oklch(0.646 0.222 41.116);
+  --chart-4: oklch(0.553 0.195 38.402);
+  --chart-5: oklch(0.47 0.157 37.304);
+  --sidebar: oklch(0.205 0 0);
+  --glass-bg: rgba(15, 23, 42, 0.55);
+  --glass-bg-heavy: rgba(15, 23, 42, 0.8);
+  --glass-border: rgba(255, 255, 255, 0.08);
+}
+
+/* Orange floating nav active state */
+html.theme-orange .floating-nav-item.active {
+  background: rgba(249, 115, 22, 0.15);
+  box-shadow:
+    0 2px 8px rgba(249, 115, 22, 0.15),
+    var(--glass-inner-shadow);
+}
+html.theme-orange .floating-nav-item.active::before {
+  background: radial-gradient(
+    circle,
+    rgba(249, 115, 22, 0.2) 0%,
+    transparent 70%
+  );
+}
+
+/* =====================================================
+   Cream — 奶油蓝金（原型《业务经营工作台》配色）
+   奶油底 + 深海军蓝 + 古铜金。仅映射语义变量，不改组件结构。
+   ===================================================== */
+html.theme-cream {
+  --background: #f5f2ea;
+  --foreground: #1c2b3a;
+  --card: #fffdf8;
+  --card-foreground: #1c2b3a;
+  --popover: #fffdf8;
+  --popover-foreground: #1c2b3a;
+  --primary: #16293f;
+  --primary-foreground: #fffdf8;
+  --secondary: #fbf8f1;
+  --secondary-foreground: #1c2b3a;
+  --muted: #f2ede4;
+  --muted-foreground: #6d7686;
+  --accent: #f2e6cd;
+  --accent-foreground: #6b4a24;
+  --destructive: #b3402a;
+  --destructive-foreground: #fffdf8;
+  --border: #e4ddcf;
+  --input: #e4ddcf;
+  --ring: #a1743a;
+  --brand-50: #faf5ea;
+  --brand-100: #f2e6cd;
+  --brand-200: #e4cc9f;
+  --brand-300: #d4b072;
+  --brand-400: #c99b5f;
+  --brand-500: #a1743a;
+  --brand-600: #8a5f2e;
+  --brand-700: #6b4a24;
+  --chart-1: #16293f;
+  --chart-2: #a1743a;
+  --chart-3: #3f7a58;
+  --chart-4: #2f5d86;
+  --chart-5: #9a6c2f;
+  --success: #3f7a58;
+  --success-bg: #e6efe8;
+  --warning: #9a6c2f;
+  --warning-bg: #f6e8cf;
+  --error: #b3402a;
+  --error-bg: #f7e5df;
+  --surface: #fffdf8;
+  --sidebar-background: #fbf8f1;
+  --sidebar-foreground: #1c2b3a;
+  --sidebar-primary: #16293f;
+  --sidebar-primary-foreground: #fffdf8;
+  --sidebar-accent: #f2e6cd;
+  --sidebar-accent-foreground: #6b4a24;
+  --sidebar-border: #e4ddcf;
+  --sidebar-ring: #a1743a;
+  --sidebar: #fbf8f1;
+  --card-shadow: 0 5px 24px rgba(28, 43, 58, 0.055);
+  --code-block-bg: rgba(28, 43, 58, 0.04);
+  --inline-code-bg: rgba(28, 43, 58, 0.05);
+  --inline-code-text: #8a5f2e;
+  --glass-bg: rgba(245, 242, 234, 0.65);
+  --glass-bg-heavy: rgba(245, 242, 234, 0.85);
+  --glass-border: rgba(228, 221, 207, 0.5);
+}
+
+html.theme-cream .floating-nav-item.active {
+  background: rgba(161, 116, 58, 0.14);
+  box-shadow:
+    0 2px 8px rgba(161, 116, 58, 0.14),
+    var(--glass-inner-shadow);
+}
+html.theme-cream .floating-nav-item.active::before {
+  background: radial-gradient(
+    circle,
+    rgba(161, 116, 58, 0.18) 0%,
+    transparent 70%
+  );
+}
+
+/* =====================================================
+   Anthropic font style — serif AI responses
+   Uses direct font-family overrides because @theme inline
+   bakes values into utilities at build time.
+   ===================================================== */
+html.font-anthropic body,
+html.font-anthropic input,
+html.font-anthropic textarea,
+html.font-anthropic button {
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC',
+    'Microsoft YaHei', 'Noto Sans CJK SC', 'Alibaba PuHuiTi 3', system-ui,
+    sans-serif;
+}
+html.font-anthropic .font-serif {
+  font-family: Georgia, 'Noto Serif SC', 'Times New Roman', serif;
+}
+html.font-anthropic code,
+html.font-anthropic pre,
+html.font-anthropic .font-mono {
+  font-family: 'Fira Code', ui-monospace, monospace;
+}
+
+/* AI response typography: semibold (600) instead of bold (700) for cleaner readability */
+.font-serif strong,
+.font-serif b {
+  font-weight: 600;
+}
+
+/* =====================================================
+   Dark mode token overrides
+   ===================================================== */
+.dark {
+  /* 欧工业风暗色 — 深海军蓝底 / 青铜点缀 */
+  --background: #101a26; /* deep navy */
+  --foreground: #e5e0d3;
+  --card: #172433;
+  --card-foreground: #e5e0d3;
+  --popover: #172433;
+  --popover-foreground: #e5e0d3;
+  --primary: #c99b5f; /* bronze */
+  --primary-foreground: #101a26;
+  --secondary: #1e2f42;
+  --secondary-foreground: #e5e0d3;
+  --muted: #1a2838;
+  --muted-foreground: #9aa5b1;
+  --accent: #2c3a4d;
+  --accent-foreground: #d9b98a;
+  --destructive: #d96a52;
+  --destructive-foreground: #ffffff;
+  --border: #2a3a4d;
+  --input: #2f4257;
+  --ring: #c99b5f;
+
+  --sidebar-background: #0c1420;
+  --sidebar-foreground: #cfc9ba;
+  --sidebar-primary: #c99b5f;
+  --sidebar-primary-foreground: #0c1420;
+  --sidebar-accent: #172433;
+  --sidebar-accent-foreground: #e5e0d3;
+  --sidebar-border: #1e2f42;
+  --sidebar-ring: #c99b5f;
+
+  --success: #7dbb8e;
+  --success-bg: #1c3326;
+  --warning: #d9b98a;
+  --warning-bg: #3a2f1e;
+  --error: #d96a52;
+  --error-bg: #3d221b;
+
+  --surface: #172433;
+
+  --code-block-bg: #1a2431;
+  --inline-code-bg: rgba(201, 155, 95, 0.15);
+  --inline-code-text: #d9b98a;
+
+  --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+
+  --glass-bg: rgba(16, 26, 38, 0.55);
+  --glass-bg-heavy: rgba(16, 26, 38, 0.80);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  --glass-highlight: linear-gradient(135deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0) 60%);
+  --glass-inner-shadow: inset 0 1px 1px rgba(255,255,255,0.06);
+  /* Brand color scale (Navy/Bronze) — inverted for dark mode */
+  --brand-50: #101a26;  --brand-100: #172433;  --brand-200: #1e2f42;
+  --brand-300: #2c4d78;  --brand-400: #5f81ad;  --brand-500: #94accb;
+  --brand-600: #c99b5f;  --brand-700: #d9b98a;
+
+  --chart-1: #c99b5f;
+  --chart-2: #94accb;
+  --chart-3: #d9b98a;
+  --chart-4: #5f81ad;
+  --chart-5: #d96a52;
+  --sidebar: #0c1420;
+}
+
+/* =====================================================
+   Base styles
+   ===================================================== */
+
+/* Tailwind v4 默认 border 使用 currentColor（黑色），
+   覆盖为设计系统的 border 色 */
+*,
+::after,
+::before,
+::backdrop,
+::file-selector-button {
+  border-color: var(--border, #e2e8f0);
+}
+
+/* Lucide icons: nav items set strokeWidth inline (1.75 default, 2 active).
+   No global CSS override — it would conflict with inline SVG attributes. */
+
+/* Welcome avatar animations */
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.4;
+  }
+  50% {
+    transform: scale(1.25);
+    opacity: 0.15;
+  }
+}
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-\[breathe_3s_ease-in-out_infinite\],
+  .animate-\[float_4s_ease-in-out_infinite\],
+  .animate-\[orbit_6s_linear_infinite\] {
+    animation: none !important;
+  }
+}
+
+html {
+  height: 100%;
+  overflow: hidden;
+  /* 声明式禁双指缩放（替代全局非 passive touchmove 监听）：
+     允许单指平移滚动，pinch-zoom 不在允许列表内即被浏览器拦截。 */
+  touch-action: pan-x pan-y;
+}
+
+body {
+  height: 100%;
+  overflow: hidden;
+  margin: 0;
+  font-family: var(--font-sans);
+  background: var(--background);
+  color: var(--foreground);
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+/* Native scrollbar styling is deliberately scoped to the chat context panes.
+ * Mobile engines may still hide their overlay scrollbar while idle; those
+ * panes render an in-flow edge hint instead of changing every scroller in the
+ * application. */
+.hc-scroll-pane {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted-foreground) 40%, transparent)
+    transparent;
+}
+
+.hc-scroll-pane::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.hc-scroll-pane::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.hc-scroll-pane::-webkit-scrollbar-thumb {
+  background-color: color-mix(
+    in srgb,
+    var(--muted-foreground) 35%,
+    transparent
+  );
+  border-radius: 9999px;
+}
+
+.hc-scroll-pane::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(
+    in srgb,
+    var(--muted-foreground) 60%,
+    transparent
+  );
+}
+
+.hc-scroll-pane::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Code highlighting theme override — GitHub light */
+pre code.hljs {
+  background: #f6f8fa !important;
+  border-radius: 8px;
+  padding: 16px !important;
+}
+
+/* Dark mode syntax highlighting — GitHub Dark Dimmed */
+.dark pre code.hljs {
+  background: #22272e !important;
+  color: #adbac7 !important;
+}
+.dark .hljs-doctag,
+.dark .hljs-keyword,
+.dark .hljs-meta .hljs-keyword,
+.dark .hljs-template-tag,
+.dark .hljs-template-variable,
+.dark .hljs-type,
+.dark .hljs-variable.language_ {
+  color: #f47067 !important;
+}
+.dark .hljs-title,
+.dark .hljs-title.class_,
+.dark .hljs-title.class_.inherited__,
+.dark .hljs-title\.function_ {
+  color: #dcbdfb !important;
+}
+.dark .hljs-attr,
+.dark .hljs-attribute,
+.dark .hljs-literal,
+.dark .hljs-meta,
+.dark .hljs-number,
+.dark .hljs-operator,
+.dark .hljs-variable,
+.dark .hljs-selector-attr,
+.dark .hljs-selector-class,
+.dark .hljs-selector-id {
+  color: #6cb6ff !important;
+}
+.dark .hljs-regexp,
+.dark .hljs-string,
+.dark .hljs-meta .hljs-string {
+  color: #96d0ff !important;
+}
+.dark .hljs-built_in,
+.dark .hljs-symbol {
+  color: #f69d50 !important;
+}
+.dark .hljs-comment,
+.dark .hljs-code,
+.dark .hljs-formula {
+  color: #768390 !important;
+}
+.dark .hljs-name,
+.dark .hljs-quote,
+.dark .hljs-selector-tag,
+.dark .hljs-selector-pseudo {
+  color: #8ddb8c !important;
+}
+.dark .hljs-subst {
+  color: #adbac7 !important;
+}
+.dark .hljs-section {
+  color: #316dca !important;
+  font-weight: bold;
+}
+.dark .hljs-bullet {
+  color: #eac55f !important;
+}
+.dark .hljs-emphasis {
+  color: #adbac7 !important;
+  font-style: italic;
+}
+.dark .hljs-strong {
+  color: #adbac7 !important;
+  font-weight: bold;
+}
+.dark .hljs-addition {
+  color: #b4f1b4 !important;
+  background-color: #1b4721 !important;
+}
+.dark .hljs-deletion {
+  color: #ffd8d3 !important;
+  background-color: #78191b !important;
+}
+
+/* KaTeX dark mode — inherit text color from theme */
+.dark .katex {
+  color: inherit;
+}
+
+/* Reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Safe area insets for iOS */
+@supports (padding: env(safe-area-inset-top)) {
+  .safe-area-top {
+    padding-top: env(safe-area-inset-top);
+  }
+  .safe-area-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+/* =====================================================
+   iOS PWA: 防止底部 TabBar 触发 Safari 工具栏
+
+   问题根因：
+   1. URL 变化（History API）会触发工具栏
+   2. 底部边缘触摸会触发系统工具栏（iOS 保留区域）
+
+   核心策略：
+   - 底部边缘是 iOS 系统保留区域，Web 无法完全阻止
+   - 解决方案：将交互元素移离底部边缘 + 触摸吸收层
+   - TabBar 内容必须完全在安全区域内（距底部 > 44px）
+   ===================================================== */
+
+/* PWA standalone 模式专用优化 */
+@media all and (display-mode: standalone) {
+  /* 全局禁止双击缩放 */
+  body {
+    touch-action: manipulation;
+    -webkit-touch-callout: none;
+  }
+
+  /*
+   * 关键方案：底部触摸吸收层
+   * 这个透明层位于屏幕最底部，高度 44px（iOS 手势区域高度）
+   * 它会拦截所有底部边缘的触摸事件，防止触发系统工具栏
+   */
+  .pwa-bottom-guard {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: env(safe-area-inset-bottom, 0px);
+    background: transparent;
+    touch-action: manipulation;
+    z-index: 9999;
+    pointer-events: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Bottom padding for content above floating nav — accounts for safe area.
+   只在移动端生效：浮动导航（BottomTabBar）只在 isMobile 时渲染。
+   桌面端必须在这里显式归零——外壳 <main> 上虽然写了 `md:pb-0`，但本规则不在
+   任何 @layer 里（未分层的样式在级联中始终优先于任何 layer 内容），Tailwind 的
+   `md:pb-0`（@layer utilities）压不过它，桌面端会凭空多出 7rem 底部空白，把
+   「一屏铺满」的页面（如专家会议）整体顶上去，底部留出一大块死白。
+   断点：桌面优先，≥768px 即为桌面（与 AppLayout 的 isDesktop 断点一致）。 */
+.pb-nav-safe {
+  padding-bottom: calc(7rem + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 768px) {
+  .pb-nav-safe {
+    padding-bottom: 0;
+  }
+}
+
+/* Floating Navigation (Liquid Glass Capsule) */
+.floating-nav-container {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10000;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  transition:
+    transform 300ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 300ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.floating-nav-container.compact {
+  transform: translateX(-50%) scale(0.85) translateY(8px);
+  opacity: 0.7;
+}
+
+.floating-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 8px;
+  background: var(--glass-bg);
+  backdrop-filter: blur(24px) saturate(1.8);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  border: 1px solid var(--glass-border);
+  border-radius: 9999px;
+  box-shadow: var(--glass-shadow), var(--glass-inner-shadow);
+  pointer-events: auto;
+}
+
+.floating-nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 44px;
+  border-radius: 9999px;
+  color: rgba(100, 116, 139, 0.7);
+  transition: all 200ms cubic-bezier(0.4, 0, 0.2, 1);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.floating-nav-item:active {
+  transform: scale(0.92);
+}
+
+.floating-nav-item.active {
+  background: rgba(13, 148, 136, 0.15);
+  color: var(--primary);
+  box-shadow:
+    0 2px 8px rgba(13, 148, 136, 0.15),
+    var(--glass-inner-shadow);
+  transition: all 350ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  transform: scale(1.08);
+}
+
+.floating-nav-item.active::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    rgba(13, 148, 136, 0.2) 0%,
+    transparent 70%
+  );
+  animation: glass-ripple 400ms ease-out;
+}
+
+@keyframes glass-ripple {
+  from {
+    transform: scale(0.8);
+    opacity: 0.8;
+  }
+  to {
+    transform: scale(1.2);
+    opacity: 0;
+  }
+}
+
+@media (min-width: 768px) {
+  .floating-nav-container {
+    display: none;
+  }
+}
+
+@supports (padding: env(safe-area-inset-bottom)) {
+  .floating-nav-container {
+    bottom: max(24px, env(safe-area-inset-bottom));
+  }
+}
+
+/* Terminal visual safety: avoid last line clipping at the bottom edge */
+.terminal-panel .xterm-viewport {
+  padding-bottom: 8px;
+  box-sizing: border-box;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+/* =====================================================
+   Landing Page — Hero, Glass Cards, Animations
+   Scoped「欧工业风」token：Navy 深蓝 / Ivory 象牙白 / Bronze 青铜，
+   与登录后的工作台（:root）保持同一套品牌语言。
+
+   注意：登录页作为品牌入口固定使用该配色，不随用户主题偏好切换；
+   但要始终与 :root 的语义 token 对齐（navy #1e3a5f / bronze #a1743a），
+   不要再引入紫色、青绿或彩虹渐变。
+   ===================================================== */
+
+/* Landing-page scoped tokens (light mode) */
+.landing-page {
+  --primary: #1e3a5f; /* Navy */
+  --gold: #a1743a; /* Bronze（保留旧变量名，值统一为品牌青铜） */
+  --bronze: #a1743a;
+  --navy: #1e3a5f;
+  /* 旧徽章类名仍引用 --purple / --teal，值已并入 navy / bronze 体系 */
+  --purple: #1e3a5f;
+  --teal: #a1743a;
+  --gradient-brand: linear-gradient(135deg, #1e3a5f 0%, #2c4d78 58%, #a1743a 100%);
+  --gradient-button: linear-gradient(135deg, #1e3a5f 0%, #16293f 100%);
+  --bg-card: rgba(255, 255, 255, 0.96);
+  --text-primary: #1c2b3a;
+  --text-secondary: #6d7686;
+  --background: #faf8f2; /* Ivory */
+  --foreground: #1c2b3a; /* Navy ink */
+  --primary-foreground: #faf8f2;
+  --ring: #a1743a; /* Bronze */
+  --muted: #f0ece2;
+  --muted-foreground: #6d7686;
+  --border: #e3ddcf;
+  --input: #d8d1bf;
+  --brand-50: #f2f4f8;
+  --brand-100: #e2e8f1;
+  --brand-200: #c3cfe0;
+  --brand-300: #94accb;
+  --brand-400: #5f81ad;
+  --brand-500: #2c4d78;
+  --brand-600: #1e3a5f;
+  --brand-700: #16293f;
+  --glass-bg: rgba(250, 248, 242, 0.62);
+  --glass-bg-heavy: rgba(255, 255, 255, 0.9);
+  --glass-border: rgba(227, 221, 207, 0.7);
+  --glass-shadow: 0 8px 32px rgba(28, 43, 58, 0.08);
+  --glass-inner-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.7);
+  --glass-blur: 20px;
+  --glass-saturate: 1.5;
+  --error: #b3402a;
+  --error-bg: #f6e6e0;
+
+  /* Light landing page base — 象牙白纸感 + 极淡 navy/bronze 暖光 */
+  background:
+    radial-gradient(120% 90% at 6% 16%, rgba(30, 58, 95, 0.1), transparent 58%),
+    radial-gradient(110% 90% at 94% 8%, rgba(161, 116, 58, 0.1), transparent 56%),
+    radial-gradient(120% 100% at 62% 110%, rgba(161, 116, 58, 0.07), transparent 58%),
+    linear-gradient(160deg, #fbfaf6 0%, #faf8f2 44%, #f6f2e8 100%);
+  min-height: 100vh;
+}
+
+/* Landing-page scoped tokens (dark mode) — 深海军蓝底 / 青铜点缀 */
+.dark .landing-page {
+  --background: #101a26;
+  --foreground: #e5e0d3;
+  --primary: #c99b5f;
+  --primary-foreground: #101a26;
+  --ring: #c99b5f;
+  --muted: #1a2838;
+  --muted-foreground: #9aa5b1;
+  --border: #2a3a4d;
+  --input: #2f4257;
+  --brand-50: #101a26;
+  --brand-100: #172433;
+  --brand-200: #1e2f42;
+  --brand-300: #2c4d78;
+  --brand-400: #5f81ad;
+  --brand-500: #94accb;
+  --brand-600: #c99b5f;
+  --brand-700: #d9b98a;
+  --bg-card: rgba(23, 36, 51, 0.94);
+  --glass-bg: rgba(16, 26, 38, 0.6);
+  --glass-bg-heavy: rgba(23, 36, 51, 0.9);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  --glass-inner-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.06);
+  --error: #d96a52;
+  --error-bg: #3d221b;
+
+  background:
+    radial-gradient(120% 90% at 6% 16%, rgba(44, 77, 120, 0.34), transparent 58%),
+    radial-gradient(110% 90% at 94% 8%, rgba(161, 116, 58, 0.18), transparent 56%),
+    linear-gradient(160deg, #101a26 0%, #0e1b2c 100%);
+}
+
+/* Aurora mesh background — organic blobs with noise overlay */
+.landing-gradient-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+}
+
+/* Noise grain overlay — coarse texture */
+.landing-gradient-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: 0.06;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 256px 256px;
+  pointer-events: none;
+}
+
+.dark .landing-gradient-bg::after {
+  opacity: 0.08;
+}
+
+/* Aurora blobs container */
+.landing-aurora {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  filter: blur(100px) saturate(1.6);
+}
+
+.dark .landing-aurora {
+  filter: blur(100px) saturate(1.3);
+}
+
+.landing-aurora-blob {
+  position: absolute;
+  /* border-radius 保持静态值，避免 keyframes 中 animate border-radius
+     触发 paint —— 配合 100px blur + 大尺寸元素会在低端设备掉帧。
+     每个 blob 的具体 border-radius 在下面的 .landing-aurora-blob-N 中设置 */
+}
+
+/* Blob 1: navy — top left */
+.landing-aurora-blob-1 {
+  width: 70vw; height: 65vh;
+  top: -20%; left: -15%;
+  background: rgba(30, 58, 95, 0.12);
+  border-radius: 30% 70% 70% 30% / 30% 30% 70% 70%;
+  animation: aurora-morph-1 20s ease-in-out infinite;
+}
+
+/* Blob 2: bronze — bottom right */
+.landing-aurora-blob-2 {
+  width: 60vw; height: 55vh;
+  bottom: -15%; right: -10%;
+  background: rgba(161, 116, 58, 0.09);
+  border-radius: 50% 50% 30% 70% / 40% 60% 40% 60%;
+  animation: aurora-morph-2 25s ease-in-out infinite;
+}
+
+/* Blob 3: navy light — center */
+.landing-aurora-blob-3 {
+  width: 50vw; height: 45vh;
+  top: 35%; left: 25%;
+  background: rgba(44, 77, 120, 0.07);
+  border-radius: 40% 60% 50% 50% / 60% 40% 60% 40%;
+  animation: aurora-morph-3 22s ease-in-out infinite;
+}
+
+/* Blob 4: bronze light — top right */
+.landing-aurora-blob-4 {
+  width: 45vw; height: 40vh;
+  top: -10%; right: 5%;
+  background: rgba(201, 155, 95, 0.08);
+  border-radius: 50% 50% 30% 70% / 40% 60% 40% 60%;
+  animation: aurora-morph-2 28s ease-in-out infinite reverse;
+}
+
+.dark .landing-aurora-blob-1 {
+  background: rgba(44, 77, 120, 0.3);
+}
+.dark .landing-aurora-blob-2 {
+  background: rgba(161, 116, 58, 0.16);
+}
+.dark .landing-aurora-blob-3 {
+  background: rgba(44, 77, 120, 0.16);
+}
+.dark .landing-aurora-blob-4 {
+  background: rgba(201, 155, 95, 0.1);
+}
+
+/* Mobile: scale blobs to cover small screens */
+@media (max-width: 640px) {
+  .landing-aurora-blob-1 {
+    width: 120vw;
+    height: 50vh;
+    top: -10%;
+    left: -30%;
+  }
+  .landing-aurora-blob-2 {
+    width: 100vw;
+    height: 45vh;
+    bottom: -5%;
+    right: -20%;
+  }
+  .landing-aurora-blob-3 {
+    width: 80vw;
+    height: 40vh;
+    top: 30%;
+    left: 10%;
+  }
+  .landing-aurora-blob-4 {
+    width: 90vw;
+    height: 35vh;
+    top: -5%;
+    right: -15%;
+  }
+}
+
+/* Aurora keyframes 只 animate transform（composite layer），
+   border-radius 保持静态，避免触发 paint。 */
+@keyframes aurora-morph-1 {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg) scale(1);
+  }
+  33% {
+    transform: translate(5%, 8%) rotate(60deg) scale(1.1);
+  }
+  66% {
+    transform: translate(-3%, -5%) rotate(120deg) scale(0.95);
+  }
+}
+
+@keyframes aurora-morph-2 {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg) scale(1);
+  }
+  33% {
+    transform: translate(-6%, 4%) rotate(-90deg) scale(1.05);
+  }
+  66% {
+    transform: translate(4%, -6%) rotate(-180deg) scale(0.9);
+  }
+}
+
+@keyframes aurora-morph-3 {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg) scale(1);
+  }
+  50% {
+    transform: translate(3%, -4%) rotate(45deg) scale(1.08);
+  }
+}
+
+/* Badge */
+.landing-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 14px;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--primary);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+/* Gradient text — Navy → Bronze 克制渐变（不再使用紫/青彩虹） */
+.landing-gradient-text {
+  background: linear-gradient(115deg, #1e3a5f 0%, #2c4d78 46%, #a1743a 100%);
+  background-size: 100% 100%;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  animation: landing-text-shimmer 8s ease-in-out infinite;
+}
+
+@keyframes landing-text-shimmer {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+/* Glass login card */
+.landing-glass-card {
+  padding: 2rem;
+  border-radius: 1.25rem;
+  background: var(--glass-bg-heavy);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--glass-blur))
+    saturate(var(--glass-saturate));
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), var(--glass-inner-shadow);
+}
+
+/* ── sanshi AI landing utility classes ── */
+
+.gradient-text {
+  background: linear-gradient(120deg, #1e3a5f, #2c4d78 55%, #a1743a);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.btn-gradient {
+  background: var(--gradient-button, linear-gradient(135deg, #1e3a5f, #16293f));
+  color: var(--primary-foreground, #faf8f2);
+  box-shadow: 0 4px 14px rgba(30, 58, 95, 0.28);
+  border: none;
+  transition: all 0.3s;
+}
+.btn-gradient:hover {
+  background: linear-gradient(135deg, #16293f, #0e1b2c);
+  box-shadow: 0 6px 20px rgba(30, 58, 95, 0.34);
+  transform: translateY(-1px);
+}
+
+.badge-gradient {
+  border: 1px solid;
+  border-image: linear-gradient(135deg, #1e3a5f, #a1743a) 1;
+}
+
+/* 三枚业务卖点 Pill —— 同一 navy/bronze 体系内的三层明度，
+   旧类名（-gold / -purple / -teal）保留以兼容既有结构，配色已统一。 */
+.pill-gold,
+.pill-purple,
+.pill-teal {
+  padding: 0.25rem 1rem;
+  border-radius: 9999px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.pill-gold {
+  background: rgba(161, 116, 58, 0.12);
+  color: #8a5f2e;
+  border: 1px solid rgba(161, 116, 58, 0.28);
+}
+
+.pill-purple {
+  background: rgba(30, 58, 95, 0.08);
+  color: #1e3a5f;
+  border: 1px solid rgba(30, 58, 95, 0.18);
+}
+
+.pill-teal {
+  background: rgba(44, 77, 120, 0.07);
+  color: #2c4d78;
+  border: 1px solid rgba(44, 77, 120, 0.16);
+}
+
+/* 新增语义化别名，供后续页面直接使用品牌语汇 */
+.pill-navy {
+  background: rgba(30, 58, 95, 0.08);
+  color: #1e3a5f;
+  border: 1px solid rgba(30, 58, 95, 0.18);
+  padding: 0.25rem 1rem;
+  border-radius: 9999px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.pill-bronze {
+  background: rgba(161, 116, 58, 0.12);
+  color: #8a5f2e;
+  border: 1px solid rgba(161, 116, 58, 0.28);
+  padding: 0.25rem 1rem;
+  border-radius: 9999px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* navy 的次级明度，用于第三枚 pill，三枚之间保持层次而不引入其他色相 */
+.pill-navy-soft {
+  background: rgba(44, 77, 120, 0.07);
+  color: #2c4d78;
+  border: 1px solid rgba(44, 77, 120, 0.16);
+  padding: 0.25rem 1rem;
+  border-radius: 9999px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.glass-card {
+  background: var(--glass-bg-heavy);
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  border: 1px solid var(--glass-border);
+  border-radius: 0.75rem;
+  box-shadow: var(--glass-shadow), var(--glass-inner-shadow);
+}
+
+.input-glow:focus {
+  border-color: #1e3a5f;
+  box-shadow: 0 0 0 3px rgba(30, 58, 95, 0.16);
+  outline: none;
+}
+
+.tab-switcher {
+  display: flex;
+  background: rgba(30, 58, 95, 0.07);
+  border: 1px solid var(--border, #e3ddcf);
+  border-radius: 9999px;
+  padding: 0.25rem;
+}
+
+/* 登录卡片：与工作台 .card 同语言（白底 + 1px 暖灰描边 + 极轻阴影） */
+.landing-card {
+  background: var(--bg-card, rgba(255, 255, 255, 0.96));
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--border, #e3ddcf);
+  box-shadow:
+    0 1px 3px rgba(28, 43, 58, 0.06),
+    0 24px 60px -34px rgba(28, 43, 58, 0.28);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.footer-text {
+  font-size: 0.875rem;
+  color: #9aa0a8;
+}
+.dark .footer-text {
+  color: rgba(255, 255, 255, 0.4);
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .landing-gradient-bg,
+  .landing-aurora-blob,
+  .landing-gradient-text {
+    animation: none !important;
+  }
+}
+
+/* Sanshi brand card top bar — 经典版专属品牌装饰条，新版（data-ui-style="neo"）
+   走独立视觉语言，不叠加这条金紫青渐变。 */
+html:not(.theme-orange):not(.theme-neutral):not([data-ui-style="neo"]) [data-slot="card"] { position: relative; }
+html:not(.theme-orange):not(.theme-neutral):not([data-ui-style="neo"]) [data-slot="card"]::before {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  background: linear-gradient(90deg, #D4A853 0%, #8B6EC8 50%, #4ECDC4 100%);
+  z-index: 1; pointer-events: none;
+}
+html:not(.dark):not(.theme-orange):not(.theme-neutral):not([data-ui-style="neo"]) body {
+  background-image: linear-gradient(160deg, #FCF9F3 0%, #FBF9FD 45%, #F0FAF9 72%, #F0F8F7 100%);
+  background-attachment: fixed;
+}
+
+/* =====================================================================
+   新版 UI 风格层 —— data-ui-style="neo"
+   浅银灰 / 玻璃质感 / 精密设备面板。所有规则限定在该属性作用域内，
+   经典版（无此属性）不受任何影响。属性挂在 <html> 上，Radix Portal
+   （Dialog/Sheet/Popover/DropdownMenu/Tooltip/Toast 最终都挂载于
+   <body> 之下）作为 <html> 的后代天然被下列选择器覆盖，无需额外同步。
+   本文件其余规则大多写在 Tailwind 的 utilities layer 里；这里刻意不用
+   @layer 包裹，未分层的样式在级联中始终优先于任何 layer 内容，因此可以
+   稳定覆盖 bg-card / rounded-xl 等原子类，无需逐个组件改 className。
+   ===================================================================== */
+
+[data-ui-style="neo"] {
+  --background: #f5f6f8;
+  --foreground: #1a1d23;
+  --card: #ffffff;
+  --card-foreground: #1a1d23;
+  --popover: #ffffff;
+  --popover-foreground: #1a1d23;
+  --primary: #1f2937;
+  --primary-foreground: #ffffff;
+  --secondary: #f0f1f3;
+  --secondary-foreground: #1a1d23;
+  --muted: #f0f1f3;
+  --muted-foreground: #6b7280;
+  --accent: #eaf3f3;
+  --accent-foreground: #0b3b3c;
+  --destructive: #dc2626;
+  --destructive-foreground: #ffffff;
+  --border: #e5e7eb;
+  --input: #e5e7eb;
+  --ring: #087f83;
+  --radius: 0.625rem;
+
+  --success: #2f8f5b;
+  --success-bg: #e3f3ea;
+  --warning: #a15f14;
+  --warning-bg: #f6ecd9;
+  --error: #dc2626;
+  --error-bg: #fbe7e9;
+  --surface: #ffffff;
+
+  --chart-1: #1f2937;
+  --chart-2: #087f83;
+  --chart-3: #6b7280;
+  --chart-4: #9ca3af;
+  --chart-5: #dc2626;
+
+  --sidebar-background: #ffffff;
+  --sidebar-foreground: #1a1d23;
+  --sidebar-primary: #eaf3f3;
+  --sidebar-primary-foreground: #0b3b3c;
+  --sidebar-accent: #f0f1f3;
+  --sidebar-accent-foreground: #1a1d23;
+  --sidebar-border: #e5e7eb;
+  --sidebar-ring: #087f83;
+  --sidebar: #ffffff;
+
+  --code-block-bg: #f5f6f8;
+  --inline-code-bg: rgba(8, 127, 131, 0.08);
+  --inline-code-text: #0b3b3c;
+  --card-shadow: 0 1px 2px rgba(16, 24, 32, 0.06);
+
+  color-scheme: light;
+}
+
+[data-ui-style="neo"].dark {
+  --background: #10181a;
+  --foreground: #e6efee;
+  --card: rgba(24, 34, 36, 0.82);
+  --card-foreground: #e6efee;
+  --popover: rgba(20, 29, 31, 0.97);
+  --popover-foreground: #e6efee;
+  --primary: #8fd8d6;
+  --primary-foreground: #10181a;
+  --secondary: #1c2a2c;
+  --secondary-foreground: #e6efee;
+  --muted: #1c2a2c;
+  --muted-foreground: #93a6a4;
+  --accent: #1f3535;
+  --accent-foreground: #8fd8d6;
+  --destructive: #e5828d;
+  --destructive-foreground: #2a0d10;
+  --border: #263a3c;
+  --input: #263a3c;
+  --ring: #4fc1c4;
+  --sidebar-background: rgba(15, 22, 24, 0.95);
+  --sidebar-foreground: #e6efee;
+  --sidebar-primary: #8fd8d6;
+  --sidebar-primary-foreground: #10181a;
+  --sidebar-accent: #1f3535;
+  --sidebar-accent-foreground: #8fd8d6;
+  --sidebar-border: #263a3c;
+  --sidebar-ring: #4fc1c4;
+  --sidebar: rgba(15, 22, 24, 0.95);
+  color-scheme: dark;
+}
+
+/* ── 页面背景：浅银灰 + 克制径向渐变，仅作用于应用主体滚动容器 ── */
+[data-ui-style="neo"] body {
+  background: var(--background);
+}
+[data-ui-style="neo"] main[data-app-scroll-root='true'] {
+  background: var(--background);
+}
+[data-ui-style="neo"].dark main[data-app-scroll-root='true'] {
+  background:
+    radial-gradient(120% 70% at 12% 0%, rgba(79, 193, 196, 0.08), transparent 55%),
+    var(--background);
+}
+/* 【2026-11-23 废止】这里原来有一条兜底：
+     [data-ui-style="neo"] main[data-app-scroll-root='true'] > * { max-width: 1440px; }
+   实测它没生效（ERP 内容宽 1670 > 1440，computed max-width = none），
+   但留着是隐患：哪天被修好，全站会从「全宽」突然收窄到 1440。
+   页面宽度现在只有一处口径 —— PageBody / PageShell（全宽 + 16/24 边距），
+   见 web/src/components/biz/ui.tsx 的 PageBody 注释。不要在这里再写 max-width。 */
+
+/* ── 卡片 / 弹层 玻璃质感 ── */
+[data-ui-style="neo"] [data-slot='card'] {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--card-shadow);
+}
+[data-ui-style="neo"] [data-slot='card-footer'] {
+  border-color: var(--border);
+}
+[data-ui-style="neo"] [data-slot='dialog-content'],
+[data-ui-style="neo"] [data-slot='alert-dialog-content'] {
+  background: var(--popover);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px -8px rgba(16, 24, 32, 0.18);
+}
+[data-ui-style="neo"] [data-slot='popover-content'] {
+  border-radius: 10px;
+}
+[data-ui-style="neo"] [data-slot='dropdown-menu-content'],
+[data-ui-style="neo"] [data-slot='select-content'] {
+  border-radius: 10px;
+}
+[data-ui-style="neo"] [data-slot='sheet-content'] {
+  background: var(--popover);
+}
+[data-ui-style="neo"] [data-slot='tooltip-content'] {
+  border-radius: 8px;
+}
+[data-ui-style="neo"] [data-slot='dialog-overlay'],
+[data-ui-style="neo"] [data-slot='sheet-overlay'],
+[data-ui-style="neo"] [data-slot='alert-dialog-overlay'] {
+  background: rgba(16, 24, 26, 0.28);
+  backdrop-filter: blur(2px);
+}
+/* Toast（sonner）圆角与卡片语言保持一致 */
+[data-ui-style="neo"] .cn-toast {
+  border-radius: 16px !important;
+}
+
+/* ── 侧边栏：浅色玻璃面板 + 深色选中态块（按说明文档 5.左侧导航） ── */
+[data-ui-style="neo"] .sidebar-nav {
+  background: var(--sidebar-background);
+  border-color: var(--sidebar-border);
+}
+[data-ui-style="neo"] .sidebar-nav-item--active {
+  background: var(--sidebar-primary) !important;
+  color: var(--sidebar-primary-foreground) !important;
+  font-weight: 600;
+}
+[data-ui-style="neo"] .sidebar-nav-item--active svg {
+  color: var(--sidebar-primary-foreground) !important;
+}
+[data-ui-style="neo"] .sidebar-nav-item--active .sidebar-nav-indicator {
+  background: var(--sidebar-ring) !important;
+}
+[data-ui-style="neo"] .sidebar-nav-item:not(.sidebar-nav-item--active):hover {
+  background: var(--sidebar-accent);
+  color: var(--sidebar-accent-foreground);
+}
+
+/* ── 遗留“青铜/海军”硬编码色号 → 统一映射到新版语义 token ──
+   这些颜色写在业务页面的 Tailwind 任意值类名里（如 bg-[#a1743a]），
+   不经过 CSS 变量层；用属性子串选择器在 neo 作用域内整体重定向，
+   避免逐个业务文件改 className（同一套代码，两种视觉皮肤）。 */
+[data-ui-style="neo"] [class*='text-navy-900'] { color: var(--foreground) !important; }
+[data-ui-style="neo"] [class*='border-navy-900'] { border-color: var(--border) !important; }
+[data-ui-style="neo"] [class*='ring-navy-900'] { --tw-ring-color: var(--border) !important; }
+[data-ui-style="neo"] [class*='bg-bronze-100'],
+[data-ui-style="neo"] [class*='bg-bronze-50'] { background-color: var(--accent) !important; }
+[data-ui-style="neo"] [class*='bg-bronze-500'] { background-color: var(--ring) !important; }
+[data-ui-style="neo"] [class*='text-bronze-700'] { color: var(--ring) !important; }
+[data-ui-style="neo"] [class*='border-bronze-300'] { border-color: var(--border) !important; }
+
+/* 常见 Tailwind 灰阶原子类（非语义 token）→ 语义 token */
+[data-ui-style="neo"] .bg-white,
+[data-ui-style="neo"] [class~='bg-white'] { background-color: var(--card) !important; }
+[data-ui-style="neo"] [class*='bg-gray-50'],
+[data-ui-style="neo"] [class*='bg-slate-50'],
+[data-ui-style="neo"] [class*='bg-zinc-50'] { background-color: var(--secondary) !important; }
+[data-ui-style="neo"] [class*='bg-gray-100'],
+[data-ui-style="neo"] [class*='bg-slate-100'],
+[data-ui-style="neo"] [class*='bg-zinc-100'] { background-color: var(--muted) !important; }
+[data-ui-style="neo"] [class*='border-gray-100'],
+[data-ui-style="neo"] [class*='border-gray-200'],
+[data-ui-style="neo"] [class*='border-slate-200'],
+[data-ui-style="neo"] [class*='border-zinc-200'] { border-color: var(--border) !important; }
+[data-ui-style="neo"] [class*='text-gray-900'],
+[data-ui-style="neo"] [class*='text-slate-900'],
+[data-ui-style="neo"] [class*='text-zinc-900'] { color: var(--foreground) !important; }
+[data-ui-style="neo"] [class*='text-gray-500'],
+[data-ui-style="neo"] [class*='text-slate-500'],
+[data-ui-style="neo"] [class*='text-zinc-500'],
+[data-ui-style="neo"] [class*='text-gray-400'] { color: var(--muted-foreground) !important; }
+
+/* 遗留“暖白/棕调”业务卡片配色（Dashboard / CRM / 订单 / 邮件 / 自动化 /
+   ERP 等页面里大量复用的一小撮固定色号）→ 统一映射到新版冷灰玻璃语言。
+   仅覆盖背景与描边等“容器形状”颜色，页面内部极细粒度的文字色阶
+   （ERP 报价表等，数十个独立色号）超出本次全局换肤的合理投入范围，
+   保留原色，不影响可读性；详见交付说明。 */
+[data-ui-style="neo"] [class*='bg-[#fcfbf8]'],
+[data-ui-style="neo"] [class*='bg-[#f7f4ee]'],
+[data-ui-style="neo"] [class*='bg-[#faf5ea]'],
+[data-ui-style="neo"] [class*='bg-[#f0ead9]'],
+[data-ui-style="neo"] [class*='bg-[#fcfaf6]'],
+[data-ui-style="neo"] [class*='bg-[#faf8f4]'],
+[data-ui-style="neo"] [class*='bg-[#fffdf8]'],
+[data-ui-style="neo"] [class*='bg-[#fbfaf7]'],
+[data-ui-style="neo"] [class*='bg-[#fffdf9]'],
+[data-ui-style="neo"] [class*='bg-[#faf8f3]'],
+[data-ui-style="neo"] [class*='bg-[#efe3d2]'],
+[data-ui-style="neo"] [class*='bg-[#f5f0e3]'],
+[data-ui-style="neo"] [class*='bg-[#f2e8d9]'],
+[data-ui-style="neo"] [class*='bg-[#efe9de]'],
+[data-ui-style="neo"] [class*='bg-[#f7f7f7]'],
+[data-ui-style="neo"] [class*='bg-[#faf8f2]'],
+[data-ui-style="neo"] [class*='bg-[#f3eadc]'],
+[data-ui-style="neo"] [class*='bg-[#f1eadf]'],
+[data-ui-style="neo"] [class*='bg-[#eef7f5]'],
+[data-ui-style="neo"] [class*='bg-[#fffaf2]'],
+[data-ui-style="neo"] [class*='bg-[#f7f3ec]'],
+[data-ui-style="neo"] [class*='bg-[#f3eee6]'],
+[data-ui-style="neo"] [class*='bg-[#eee3d3]'],
+[data-ui-style="neo"] [class*='bg-[#f2ece2]'] { background-color: var(--card) !important; }
+[data-ui-style="neo"] [class*='bg-[#d9b57f]'],
+[data-ui-style="neo"] [class*='bg-[#d4ad72]'] { background-color: var(--ring) !important; }
+[data-ui-style="neo"] [class*='bg-[#26343e]'] { background-color: var(--primary) !important; }
+
+[data-ui-style="neo"] [class*='border-[#ded3c3]'],
+[data-ui-style="neo"] [class*='border-[#e8dfcf]'],
+[data-ui-style="neo"] [class*='border-[#e4dacc]'],
+[data-ui-style="neo"] [class*='border-[#e7dfd1]'],
+[data-ui-style="neo"] [class*='border-[#d9ccba]'],
+[data-ui-style="neo"] [class*='border-[#ece4d8]'],
+[data-ui-style="neo"] [class*='border-[#e2d8cc]'],
+[data-ui-style="neo"] [class*='border-[#dfd2bf]'],
+[data-ui-style="neo"] [class*='border-[#eee7dc]'],
+[data-ui-style="neo"] [class*='border-[#dbe3ed]'],
+[data-ui-style="neo"] [class*='border-[#ebe3d8]'],
+[data-ui-style="neo"] [class*='border-[#eadfce]'],
+[data-ui-style="neo"] [class*='border-[#e8e0d5]'],
+[data-ui-style="neo"] [class*='border-[#e5dbcd]'],
+[data-ui-style="neo"] [class*='border-[#ded2c1]'] { border-color: var(--border) !important; }
+
+[data-ui-style="neo"] [class*='bg-[#a1743a]'],
+[data-ui-style="neo"] [class*='bg-[#93622d]'],
+[data-ui-style="neo"] [class*='bg-[#7b4f24]'],
+[data-ui-style="neo"] [class*='bg-[#cba36b]'],
+[data-ui-style="neo"] [class*='bg-[#c59a5c]'],
+[data-ui-style="neo"] [class*='bg-[#9a6b32]'],
+[data-ui-style="neo"] [class*='bg-[#e8b96a]'],
+[data-ui-style="neo"] [class*='from-[#a1743a]'] { background-color: var(--ring) !important; }
+[data-ui-style="neo"] [class*='to-[#c49a6a]'] { --tw-gradient-to: var(--ring) !important; }
+[data-ui-style="neo"] [class*='from-[#4a6080]'] { --tw-gradient-from: var(--primary) !important; }
+[data-ui-style="neo"] [class*='to-[#7489a8]'] { --tw-gradient-to: #5f8180 !important; }
+[data-ui-style="neo"] [class*='border-[#c9974f]'],
+[data-ui-style="neo"] [class*='border-[#e8b96a]'],
+[data-ui-style="neo"] [class*='border-[#d9c7aa]'],
+[data-ui-style="neo"] [class*='border-[#b98950]'],
+[data-ui-style="neo"] [class*='border-[#aa7a3f]'] { border-color: var(--ring) !important; }
+
+[data-ui-style="neo"] [class*='bg-[#0b1114]'],
+[data-ui-style="neo"] [class*='bg-[#1a1b26]'],
+[data-ui-style="neo"] [class*='bg-[#241c12]'] { background-color: var(--primary) !important; }
+
+[data-ui-style="neo"] [class*='bg-[#ff315f]'],
+[data-ui-style="neo"] [class*='text-[#ff315f]'] { background-color: var(--destructive) !important; color: var(--destructive-foreground) !important; }
+
+/* ERP / Dashboard 常用暖色系正文文字（高频复用的一批固定色号）
+   → 语义化为次要文字 / 主文字 / 强调色，避免与新配色冲突刺眼 */
+[data-ui-style="neo"] [class*='text-[#675f54]'],
+[data-ui-style="neo"] [class*='text-[#8f8373]'],
+[data-ui-style="neo"] [class*='text-[#9a8f7b]'],
+[data-ui-style="neo"] [class*='text-[#978a7a]'],
+[data-ui-style="neo"] [class*='text-[#958979]'],
+[data-ui-style="neo"] [class*='text-[#9b8d79]'],
+[data-ui-style="neo"] [class*='text-[#756d62]'],
+[data-ui-style="neo"] [class*='text-[#a99b89]'],
+[data-ui-style="neo"] [class*='text-[#51483b]'] { color: var(--muted-foreground) !important; }
+[data-ui-style="neo"] [class*='text-[#3d3427]'],
+[data-ui-style="neo"] [class*='text-[#29251f]'],
+[data-ui-style="neo"] [class*='text-[#2d2923]'] { color: var(--foreground) !important; }
+[data-ui-style="neo"] [class*='text-[#a1743a]'],
+[data-ui-style="neo"] [class*='text-[#8a5f2e]'],
+[data-ui-style="neo"] [class*='text-[#6d5941]'],
+[data-ui-style="neo"] [class*='text-[#966733]'],
+[data-ui-style="neo"] [class*='text-[#aa7a3f]'],
+[data-ui-style="neo"] [class*='text-[#9a6b32]'],
+[data-ui-style="neo"] [class*='text-[#94652f]'],
+[data-ui-style="neo"] [class*='text-[#2e8f89]'] { color: var(--ring) !important; }
+
+/* 老板看板 / 交易驾驶舱 数值强调色（危险/正常）保持语义可辨识，
+   不被整体灰化——覆盖 rose/emerald/amber 系 Tailwind 原子类的色值，
+   与新版风险色 / 青色强调对齐 */
+[data-ui-style="neo"] [class*='text-rose-600'],
+[data-ui-style="neo"] [class*='text-rose-500'] { color: var(--destructive) !important; }
+[data-ui-style="neo"] [class*='text-emerald-600'],
+[data-ui-style="neo"] [class*='text-emerald-500'] { color: var(--success) !important; }
+[data-ui-style="neo"] [class*='text-amber-600'],
+[data-ui-style="neo"] [class*='text-amber-500'] { color: var(--warning) !important; }
+
+/* ── 表格：表头/描边跟随新版 token，宽表格自身容器内横向滚动 ── */
+[data-ui-style="neo"] table thead th {
+  color: var(--muted-foreground);
+  border-color: var(--border);
+}
+[data-ui-style="neo"] table td,
+[data-ui-style="neo"] table th {
+  border-color: var(--border);
+}
+
+/* ── 焦点样式：新版统一用青色强调环，保证键盘可达性清晰可辨 ── */
+[data-ui-style="neo"] :focus-visible {
+  outline-color: var(--ring);
+}
+
+@media (max-width: 767px) {
+  [data-ui-style="neo"] main[data-app-scroll-root='true'] > * {
+    max-width: 100%;
+  }
+}
+
+/* =====================================================
+   .scroll-x-pane —— 宽表格横向滚动可发现性（F 包）
+   背景：Edge/Windows 默认 overlay 滚动条在静止时不可见，
+   用户会把「可横向滚动」误读成「列没了」。
+   复用 .hc-scroll-pane 的细滚动条思路，另加右侧渐隐提示：
+   只有容器真的可滚（内容更宽）时才显示提示。
+   用法：套在宽表格外层（overflow-x-auto 的同一元素上加此类）。
+   ===================================================== */
+.scroll-x-pane {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted-foreground) 40%, transparent)
+    transparent;
+  position: relative;
+}
+
+.scroll-x-pane::-webkit-scrollbar {
+  height: 8px;
+}
+
+.scroll-x-pane::-webkit-scrollbar-thumb {
+  background-color: color-mix(
+    in srgb,
+    var(--muted-foreground) 35%,
+    transparent
+  );
+  border-radius: 9999px;
+}
+
+.scroll-x-pane::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* 右侧渐隐提示：指示还有内容可横滑；不可滚时不占位 */
+.scroll-x-pane::after {
+  content: '';
+  position: sticky;
+  right: 0;
+  top: 0;
+  display: block;
+  flex: 0 0 14px;
+  height: 100%;
+  margin-left: -14px;
+  pointer-events: none;
+  background: linear-gradient(
+    to left,
+    color-mix(in srgb, var(--background) 92%, transparent),
+    transparent
+  );
+}
+
+/* =====================================================
+   后台（平台管理端）独立配色 · Console theme
+   -----------------------------------------------------
+   前台是「象牙白 + 青铜 + 海军蓝」（Sanshi AI 欧工业风），
+   温度偏暖、留白大，像一个能待得住的工作室。
+
+   后台刻意用另一套：**冷灰底 + 石墨侧栏 + 青蓝强调色**。
+   目的不是好看，是让人一眼知道自己在哪个界面：
+
+     · 站在 /console/* 里，说明你在管平台（开组织、发账号、看账本）；
+     · 站在 / 里，说明你在用自己的智能体。
+
+   两套壳过去共用 `:root` 的象牙白，只看内容区几乎分不出前后台 ——
+   这是本次把它们分开的第二个理由（第一个是身份域，见 console.mjs）。
+
+   作用域是 `.console-theme`，挂在 ConsoleLayout / ConsoleLoginPage 的
+   根节点上。要改后台配色，只动这一块，不会渗到前台任何页面。
+
+   注意：`html.dark` 的特异性 (0,1,1) 高于 `.console-theme` (0,1,0)，
+   所以暗色分支必须写成 `html.dark .console-theme`，否则暗色模式下会被
+   前台的暗色 token 抢回去。
+   ===================================================== */
+.console-theme {
+  --background: #f3f6fa; /* 冷灰，非象牙白 */
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: #0e7490; /* Cyan-700：青蓝主色，替代前台的 navy */
+  --primary-foreground: #f0fdff;
+  --secondary: #e7eef6;
+  --secondary-foreground: #0f172a;
+  --muted: #eef2f8;
+  --muted-foreground: #5a6b80;
+  --accent: #e4f5fa; /* 青蓝染色 */
+  --accent-foreground: #0b5d70;
+  --destructive: #b42318;
+  --destructive-foreground: #ffffff;
+  --border: #d9e2ec;
+  --input: #ccd7e4;
+  --ring: #0891b2;
+  --radius: 0.375rem; /* 比前台更方一点：运维端密排 */
+
+  --brand-50: #eef8fb;
+  --brand-100: #d8eff6;
+  --brand-200: #b0dfec;
+  --brand-300: #7cc8df;
+  --brand-400: #3ea9c8;
+  --brand-500: #0e7490;
+  --brand-600: #0b5d73;
+  --brand-700: #08485a;
+
+  --chart-1: #0e7490;
+  --chart-2: #0891b2;
+  --chart-3: #3f6fb0;
+  --chart-4: #22d3ee;
+  --chart-5: #64748b;
+
+  /* 侧栏：石墨黑（前台侧栏是海军蓝 #16293f，两者相邻但不撞色） */
+  --sidebar-background: #0c141f;
+  --sidebar-foreground: #cbd5e1;
+  --sidebar-primary: #22d3ee;
+  --sidebar-primary-foreground: #061019;
+  --sidebar-accent: #16212e;
+  --sidebar-accent-foreground: #e2e8f0;
+  --sidebar-border: #1d2a39;
+  --sidebar-ring: #22d3ee;
+  --sidebar: #0c141f;
+
+  --surface: #ffffff;
+  --success: #15803d;
+  --success-bg: #e8f4ec;
+  --warning: #a16207;
+  --warning-bg: #fbf2df;
+  --error: #b42318;
+  --error-bg: #fdecea;
+
+  --code-block-bg: #eff4f9;
+  --inline-code-bg: rgba(14, 116, 144, 0.1);
+  --inline-code-text: #0b5d73;
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --glass-bg: rgba(243, 246, 250, 0.7);
+  --glass-bg-heavy: rgba(243, 246, 250, 0.88);
+  --glass-border: rgba(217, 226, 236, 0.6);
+  /* 注意：这里**不写** background-color / color。
+     本文件在 Tailwind 的 layer 之外，未分层的声明优先级高于任何 utility，
+     一旦在这里写死底色，`bg-[#060c14]`（登录页那种纯深色底）就会被它压掉，
+     结果深色登录卡浮在浅灰页面上、浅色文字看不见。底色交给容器上的
+     bg-background / bg-[#060c14] 决定，这里只负责换 token。 */
+}
+
+html.dark .console-theme {
+  --background: #080e16;
+  --foreground: #e6edf5;
+  --card: #101a26;
+  --card-foreground: #e6edf5;
+  --popover: #0f1926;
+  --popover-foreground: #e6edf5;
+  --primary: #22d3ee;
+  --primary-foreground: #04121a;
+  --secondary: #17222f;
+  --secondary-foreground: #e6edf5;
+  --muted: #14202c;
+  --muted-foreground: #8b9bb0;
+  --accent: #122734;
+  --accent-foreground: #7fe3f5;
+  --border: #1e2c3b;
+  --input: #24344a;
+  --ring: #22d3ee;
+
+  --brand-50: #0b1a24;
+  --brand-100: #0e2531;
+  --brand-200: #123646;
+  --brand-300: #155066;
+  --brand-400: #1a7a94;
+  --brand-500: #22d3ee;
+  --brand-600: #67e8f9;
+  --brand-700: #a5f3fc;
+
+  --sidebar-background: #060c14;
+  --sidebar-foreground: #b8c6d6;
+  --sidebar-accent: #111d2a;
+  --sidebar-border: #1a2635;
+
+  --surface: #101a26;
+  --code-block-bg: #0d1826;
+  --glass-bg: rgba(8, 14, 22, 0.7);
+  --glass-bg-heavy: rgba(8, 14, 22, 0.9);
+  --glass-border: rgba(30, 44, 59, 0.7);
+}
+
+/* 后台页头的一条青蓝细线：让「运营端」在每个页面顶部都有同一个记号 */
+.console-theme .console-topline {
+  background: linear-gradient(
+    90deg,
+    #0891b2 0%,
+    #22d3ee 45%,
+    rgba(34, 211, 238, 0) 100%
+  );
+}
+
+/* 卡片顶部那条品牌装饰（金 → 紫 → 青）是前台经典版的记号，后台不要它。
+   选择器刻意复刻上面那条规则的全部限定条件再加 `.console-theme`，
+   这样特异性 0,5,1 > 0,4,1 一定能压住，不必动原规则、也不用 !important。 */
+html:not(.theme-orange):not(.theme-neutral):not([data-ui-style='neo'])
+  .console-theme
+  [data-slot='card']::before {
+  background: linear-gradient(
+    90deg,
+    #0e7490 0%,
+    #22d3ee 50%,
+    rgba(34, 211, 238, 0) 100%
+  );
+}
+
+/* 后台的内容底：冷灰平面，不要前台的象牙白暖光渐变 */
+.console-theme {
+  background-image: none;
+}

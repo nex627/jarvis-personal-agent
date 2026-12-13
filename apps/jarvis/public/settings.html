@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>设置 · 贾维斯</title>
+  <link rel="stylesheet" href="./tabs.css" />
+  <style>
+    .version { text-align: center; padding: 26px 0 12px; color: var(--faint); font-size: 11px; line-height: 1.8; }
+    .version b { display: block; color: var(--muted); font-size: 13px; }
+    .row-disabled { cursor: default; }
+  </style>
+</head>
+<body>
+  <div class="phone-frame">
+    <header>
+      <a class="icon-btn plain" href="./index.html" title="返回对话" aria-label="返回对话">←</a>
+      <h1>设置</h1>
+      <div class="spacer"></div>
+      <button class="icon-btn" id="nav-btn" type="button" title="页面切换" aria-label="页面切换">⋯</button>
+      <div id="nav-menu" class="hidden"></div>
+    </header>
+
+    <div class="scroll tight hidden" id="wrap" data-auth-hide>
+      <p class="group-title">通用设置</p>
+      <div class="card">
+        <div class="card-row row-disabled" data-soon="深色模式"><span class="glyph">☾</span><span class="body"><b>深色模式</b><small>二期 · 跟随平台主题</small></span><span class="switch"></span></div>
+        <div class="card-row row-disabled" data-soon="推送通知"><span class="glyph">◉</span><span class="body"><b>推送通知</b><small>二期 · 需要系统通道</small></span><span class="switch on"></span></div>
+        <div class="card-row row-disabled" data-soon="音效"><span class="glyph">◖</span><span class="body"><b>音效</b><small>二期 · 未接入音频</small></span><span class="switch on"></span></div>
+        <div class="card-row row-disabled" data-soon="语音输入"><span class="glyph">🎙</span><span class="body"><b>语音输入</b><small>二期 · 手机端 Mika 接入后开放</small></span><span class="switch on"></span></div>
+      </div>
+
+      <p class="group-title">AI 设置</p>
+      <div class="card">
+        <div class="card-row row-disabled" data-soon="API 密钥"><span class="glyph">⚿</span><span class="body"><b>API 密钥</b><small>由平台统一管理，应用内不暴露</small></span><span class="arrow">›</span></div>
+        <div class="card-row row-disabled" data-soon="模型参数"><span class="glyph">≡</span><span class="body"><b>模型参数</b><small>二期</small></span><span class="arrow">›</span></div>
+      </div>
+
+      <p class="group-title">数据管理</p>
+      <div class="card">
+        <div class="card-row" id="export-btn" role="button" tabindex="0"><span class="glyph">↧</span><span class="body"><b>导出数据</b><small>把记录 / 目标 / 待办导出为 JSON</small></span><span class="arrow">›</span></div>
+        <div class="card-row row-disabled" data-soon="清除缓存"><span class="glyph">⌫</span><span class="body"><b>清除缓存</b><small>不提供：会删除你的记录，一期不做</small></span><span class="arrow">›</span></div>
+      </div>
+
+      <p class="group-title">其他</p>
+      <div class="card">
+        <div class="card-row" id="about-btn" role="button" tabindex="0"><span class="glyph">ⓘ</span><span class="body"><b>关于</b><small>贾维斯 · 三施智能平台外接应用</small></span><span class="arrow">›</span></div>
+        <div class="card-row row-disabled" data-soon="隐私政策"><span class="glyph">▤</span><span class="body"><b>隐私政策</b><small>归属平台统一发布</small></span><span class="arrow">›</span></div>
+        <div class="card-row row-disabled" data-soon="演示模式"><span class="glyph">▶</span><span class="body"><b>开始演示 (TRAE大赛)</b><small>参赛原型功能，本期未做</small></span><span class="arrow">›</span></div>
+      </div>
+
+      <div class="version"><b>贾维斯</b>v1.0.0 · 让生活更智能</div>
+    </div>
+    <div id="toast"></div>
+  </div>
+
+  <script src="./tabs.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const { api, toast, boot } = window.JarvisTabs;
+      document.querySelectorAll('[data-soon]').forEach((row) => row.addEventListener('click', () => {
+        toast(row.dataset.soon + '：' + (row.querySelector('small')?.textContent || '本期未做'));
+      }));
+
+      boot('settings').then((ok) => {
+        if (!ok) return;
+        document.getElementById('wrap').classList.remove('hidden');
+        document.getElementById('export-btn').addEventListener('click', async () => {
+          try {
+            const [rec, goals, tasks] = await Promise.all([
+              api('/api/records?limit=500'), api('/api/goals?limit=500'), api('/api/tasks?limit=500'),
+            ]);
+            const payload = {
+              exported_at: new Date().toISOString(),
+              records: rec.rows || [], goals: goals.rows || [], tasks: tasks.rows || [],
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = 'jarvis-data.json'; document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            toast(`已导出 ${payload.records.length + payload.goals.length + payload.tasks.length} 条数据`);
+          } catch (e) { toast('导出失败：' + e.message); }
+        });
+        document.getElementById('about-btn').addEventListener('click', () => {
+          toast('贾维斯 · 三施智能平台外接应用 · 数据按组织与账号隔离');
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

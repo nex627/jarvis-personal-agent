@@ -1,0 +1,35 @@
+{
+  "id": "gardening",
+  "title": "养花",
+  "icon": null,
+  "entities": {
+    "plant": {
+      "label": "植物",
+      "fields": [
+        { "key": "name", "label": "名称", "type": "text", "required": true, "primary": true },
+        { "key": "species", "label": "品种", "type": "text" },
+        { "key": "location", "label": "位置", "type": "select", "options": ["阳台", "客厅", "办公室", "卧室"] },
+        { "key": "acquired", "label": "入手日期", "type": "date" }
+      ]
+    },
+    "care_log": {
+      "label": "养护记录",
+      "fields": [
+        { "key": "plant", "label": "植物", "type": "ref", "target": "plant", "required": true },
+        { "key": "action", "label": "做了什么", "type": "select", "options": ["浇水", "施肥", "换盆", "修剪"], "required": true, "primary": true },
+        { "key": "at", "label": "时间", "type": "datetime" },
+        { "key": "note", "label": "备注", "type": "text" }
+      ]
+    }
+  },
+  "views": [
+    { "key": "plants", "label": "我的植物", "type": "list", "entity": "plant", "fields": ["name", "species", "location", "acquired"] },
+    {
+      "key": "plant_detail", "type": "detail", "entity": "plant",
+      "fields": ["name", "species", "location", "acquired"],
+      "related": [{ "entity": "care_log", "foreignKey": "plant", "label": "养护记录" }]
+    },
+    { "key": "logs", "label": "养护记录", "type": "list", "entity": "care_log", "fields": ["plant", "action", "at"] }
+  ],
+  "home": "plants"
+}

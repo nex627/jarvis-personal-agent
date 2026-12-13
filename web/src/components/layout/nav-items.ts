@@ -11,6 +11,8 @@ import {
   ShoppingCart,
   Wallet,
   Warehouse,
+  Receipt,
+  UserRound,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { BUILTIN_APPS } from '../../apps.registry';
@@ -137,6 +139,10 @@ export const flatItems: NavItem[] = [
   // 「营销增长」板块 2026-11-26 撤销（docs/193）：三个渠道页与增长总览移入智能应用组。
   // 页面顶部的板块子导航仍保留，只服务那四页互跳，不再是主导航入口。
   { path: '/finance', icon: Wallet, label: '财务', section: '业务经营' },
+  // docs/226 §19 + docs/227：报销 / 人事是平台自有页面（Odoo 有同名模块但不跳，见 227 D1/D2）。
+  // 伙伴管理 Odoo 无对应模块，按 docs/193 判据归「智能应用」，由 apps.registry.ts 声明，不在此处写第二遍。
+  { path: '/expense', icon: Receipt, label: '费用报销', section: '业务经营' },
+  { path: '/hr', icon: UserRound, label: '人事', section: '业务经营' },
 
   // ── 组织管理（2026-11-20 收进「设置」）──────────────────────────────
   // 原来的 6 项（组织概览/成员账号/智能体管理/积分账本/已启用应用/权限说明）

@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>技能 · 贾维斯</title>
+  <link rel="stylesheet" href="./tabs.css" />
+  <style>
+    .sk-hero {
+      display: flex; align-items: center; gap: 11px;
+      padding: 13px; background: var(--primary-soft);
+      border: 1px solid var(--primary-light); border-radius: var(--radius);
+      color: var(--ink); text-decoration: none;
+    }
+    .sk-hero .glyph {
+      width: 40px; height: 40px; border-radius: 50%; flex: 0 0 auto;
+      background: var(--primary); color: var(--card);
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 17px; font-weight: 600;
+    }
+    .sk-hero .body { flex: 1; min-width: 0; }
+    .sk-hero .body b { display: block; font-size: 14px; }
+    .sk-hero .body small { display: block; font-size: 11px; color: var(--muted); }
+    .sk-hero .tag {
+      flex: 0 0 auto; font-size: 11px; padding: 2px 8px; border-radius: 999px;
+      background: var(--card); color: var(--primary); border: 1px solid var(--primary-light);
+    }
+    .sk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+    .sk-tile {
+      display: flex; flex-direction: column; gap: 7px;
+      padding: 14px 12px; background: var(--card);
+      border: 1px solid var(--border); border-radius: var(--radius);
+      color: var(--ink); text-decoration: none;
+    }
+    .sk-tile:hover { border-color: var(--primary-light); }
+    .sk-tile .glyph {
+      width: 34px; height: 34px; border-radius: 9px;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 17px; background: var(--panel); color: var(--primary);
+    }
+    .sk-tile b { font-size: 13px; font-weight: 600; }
+    .sk-tile small { font-size: 11px; color: var(--muted); line-height: 1.5; }
+    .sk-note { padding: 12px 13px; font-size: 12px; color: var(--muted); line-height: 1.8; }
+    .sk-note b { color: var(--ink); font-weight: 600; }
+    .sk-note i { color: var(--primary); font-style: normal; }
+    /* docs/265 §11：应用列表页已删，原列表页底部那句说明搬到这里 */
+    .sk-appnote { margin: 9px 2px 0; font-size: 11px; color: var(--faint); line-height: 1.7; }
+    .sk-empty { margin-top: 10px; font-size: 12px; color: var(--faint); }
+    .sk-foot {
+      display: flex; justify-content: space-between; gap: 8px;
+      margin-top: 12px; font-size: 11px; color: var(--faint);
+    }
+    .sk-foot button {
+      font: inherit; font-size: 11px; cursor: pointer;
+      background: var(--card); color: var(--muted);
+      border: 1px solid var(--border); border-radius: 8px; padding: 5px 10px;
+    }
+
+    /* docs/262 晨报卡：真三表聚合，规则生成，不冒充推送 */
+    .br-card {
+      padding: 14px; background: var(--card);
+      border: 1px solid var(--primary-light); border-radius: var(--radius);
+    }
+    .br-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .br-top b { font-size: 13px; font-weight: 600; }
+    .br-flag {
+      flex: 0 0 auto; font-size: 10px; color: var(--muted);
+      background: var(--panel); border-radius: 999px; padding: 2px 8px;
+    }
+    .br-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0 8px; }
+    .br-num { text-align: center; padding: 9px 4px; background: var(--panel); border-radius: 9px; }
+    .br-num .n { display: block; font-size: 20px; line-height: 26px; font-weight: 700; color: var(--primary); }
+    .br-num .k { display: block; font-size: 10px; color: var(--muted); line-height: 15px; }
+    .br-line { font-size: 12px; color: var(--ink); line-height: 1.7; margin: 0 0 10px; }
+    .br-cta {
+      display: inline-block; font-size: 12px; font-weight: 600; text-decoration: none;
+      color: var(--card); background: var(--primary); border-radius: 8px; padding: 6px 14px;
+    }
+    .br-cta:hover { opacity: .9; }
+  </style>
+</head>
+<body>
+  <div class="phone-frame">
+    <header>
+      <a class="icon-btn" href="./index.html" title="返回对话" aria-label="返回对话">←</a>
+      <h1>技能</h1>
+      <span class="spacer"></span>
+      <button class="icon-btn" id="nav-btn" type="button" title="页面切换" aria-label="页面切换">⋯</button>
+      <div id="nav-menu" class="hidden"></div>
+    </header>
+
+    <div class="scroll tight hidden" id="wrap" data-auth-hide>
+      <!-- docs/262 S1 晨报卡：打开时生成，规则汇总，非推送 -->
+      <div class="br-card" id="brief-card" data-block="brief">
+        <div class="br-top"><b>今日简报</b><span class="br-flag">打开时生成 · 规则汇总 · 非推送</span></div>
+        <div class="br-nums">
+          <div class="br-num"><span class="n" id="br-tasks">—</span><span class="k">今日待办</span></div>
+          <div class="br-num"><span class="n" id="br-records">—</span><span class="k">本周新增</span></div>
+          <div class="br-num"><span class="n" id="br-goals">—</span><span class="k">在推进目标</span></div>
+        </div>
+        <p class="br-line" id="br-line">正在汇总…</p>
+        <a class="br-cta" id="br-cta" href="./todo.html">去看看 →</a>
+      </div>
+
+      <a class="sk-hero" href="./index.html" id="skill-main" data-page="chat" style="margin-top:10px">
+        <span class="glyph">J</span>
+        <span class="body"><b>贾维斯</b><small>主对话 · 财富 · 心智 · 健康 · 助理，想到什么直接说</small></span>
+        <span class="tag">主对话</span>
+      </a>
+
+      <div class="group-title">已装技能 · 数据视图</div>
+      <div class="sk-grid">
+        <a class="sk-tile" href="./app.html?domain=wealth" id="skill-wealth" data-domain="wealth" data-page="board">
+          <span class="glyph">◈</span><b>财富</b><small>收支、记账与目标的真三表数据</small>
+        </a>
+        <a class="sk-tile" href="./app.html?domain=mind" id="skill-mind" data-domain="mind" data-page="board">
+          <span class="glyph">◇</span><b>心智</b><small>记录、事实与认知沉淀</small>
+        </a>
+        <a class="sk-tile" href="./app.html?domain=health" id="skill-health" data-domain="health" data-page="board">
+          <span class="glyph">✚</span><b>健康</b><small>用药、作息与健康待办</small>
+        </a>
+        <a class="sk-tile" href="./app.html?domain=assistant" id="skill-assistant" data-domain="assistant" data-page="board">
+          <span class="glyph">☑</span><b>助理</b><small>待办、提醒与日常事务</small>
+        </a>
+      </div>
+
+      <div class="group-title">我的应用（AnyApp）</div>
+      <div class="sk-grid" id="app-grid"></div>
+      <p class="sk-appnote">这些应用都由一份定义生成：字段、列表、详情、表单全部由定义驱动，没有为任何一个场景单独写页面。</p>
+      <a class="sk-hero" href="./garden.html" id="skill-garden" style="margin-top:8px">
+        <span class="glyph">✿</span>
+        <span class="body"><b>养花（旧版）</b><small>借三表实现的样板，等数据迁入新应用后下线</small></span>
+        <span class="tag">过渡</span>
+      </a>
+
+      <div class="group-title">能力说明</div>
+      <div class="card sk-note">
+        <div><i>·</i> <b>对话</b>：想到什么直接说，四域都在对话里</div>
+        <div><i>·</i> <b>query / getDateInfo</b>：一期已登记的 MCP 工具</div>
+        <div><i>·</i> <b>记一笔 / 加待办 / 定目标</b>：四域页可落库</div>
+        <div><i>·</i> <b>创建技能（AnyApp）</b>：二期能力，本期不做</div>
+      </div>
+
+      <div class="sk-foot">
+        <button type="button" id="create-skill">＋ 创建技能（二期）</button>
+        <button type="button" id="skill-store">技能商店（二期）</button>
+      </div>
+    </div>
+
+    <div id="toast"></div>
+  </div>
+
+  <script src="./tabs.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const { APP_PREFIX, api, toast, boot, esc } = window.JarvisTabs;
+      const rows = (d) => Array.isArray(d && d.rows) ? d.rows : Array.isArray(d) ? d : [];
+
+      boot('skills').then((ok) => {
+        if (!ok) return;
+        document.getElementById('wrap').classList.remove('hidden');
+        renderBrief();
+        renderApps();
+      });
+
+      // docs/265 §11 补充：分组标题叫「我的应用」，下面就列应用本身。
+      // 原 apps.html 列表页已删 —— 它只是这一组的全屏复读，删掉后层级少一层。
+      async function renderApps() {
+        const grid = document.getElementById('app-grid');
+        if (!grid) return;
+        try {
+          const d = await api('/api/apps');
+          const apps = Array.isArray(d && d.apps) ? d.apps : [];
+          if (!apps.length) { grid.innerHTML = '<div class="sk-empty">还没有应用</div>'; return; }
+          grid.innerHTML = apps.map((a) => {
+            const counts = a.counts || {};
+            const sub = (a.entities || []).map((e) => `${e.label} ${counts[e.key] || 0}`).join(' · ') || '还没有记录';
+            return `<a class="sk-tile" href="./app-view.html?app=${encodeURIComponent(a.id)}">
+              <span class="glyph">${esc(String(a.title || a.id).slice(0, 1))}</span>
+              <b>${esc(a.title || a.id)}</b><small>${esc(sub)}</small>
+            </a>`;
+          }).join('');
+        } catch {
+          grid.innerHTML = '<div class="sk-empty">应用列表暂时读不到</div>';
+        }
+      }
+
+      // docs/262 S2：晨报三数字来自真三表，规则模板生成，不调 LLM
+      async function renderBrief() {
+        const [rec, task, goal] = await Promise.all([
+          api('/api/records?limit=200').catch((e) => { toast('记录读取失败：' + e.message); return null; }),
+          api('/api/tasks?limit=200').catch((e) => { toast('待办读取失败：' + e.message); return null; }),
+          api('/api/goals?limit=200').catch((e) => { toast('目标读取失败：' + e.message); return null; }),
+        ]);
+        const tasks = rows(task), records = rows(rec), goals = rows(goal);
+
+        const openTasks = tasks.filter((t) => t.status !== 'done').length;
+        const weekAgo = Date.now() - 7 * 24 * 3600 * 1000;
+        const weekRecords = records.filter((r) => {
+          const t = Date.parse(r.created_at || '') || 0;
+          return t >= weekAgo;
+        }).length;
+        const activeGoals = goals.filter((g) => g.status === 'active').length;
+
+        document.getElementById('br-tasks').textContent = task ? String(openTasks) : '—';
+        document.getElementById('br-records').textContent = rec ? String(weekRecords) : '—';
+        document.getElementById('br-goals').textContent = goal ? String(activeGoals) : '—';
+
+        // 文案与 CTA 按同一优先级
+        let line, href, label;
+        if (openTasks > 0) {
+          line = `还有 ${openTasks} 项待办没动，今天先挑一件。`;
+          href = './todo.html'; label = '去看待办 →';
+        } else if (weekRecords > 0) {
+          line = `这周记了 ${weekRecords} 条，看看都在忙什么。`;
+          href = './memory.html'; label = '去看记录 →';
+        } else {
+          line = '还没有记录。说一句、记一笔，这里就会长出来。';
+          href = './app.html?domain=wealth&form=record'; label = '去记一笔 →';
+        }
+        document.getElementById('br-line').textContent = line;
+        const cta = document.getElementById('br-cta');
+        cta.href = href; cta.textContent = label;
+      }
+
+      document.getElementById('create-skill').addEventListener('click',
+        () => toast('创建技能（AnyApp）是二期能力，本期未做'));
+      document.getElementById('skill-store').addEventListener('click',
+        () => toast('技能商店是二期能力，本期未做'));
+      // docs/265 §11：技能 ≠ 应用。「训练记录 / 记账本 / 读书笔记」是 AnyApp，
+      // 不是可装技能，已从本页撤下；技能层要等真正的技能注册表再上架。
+      // data-page 保持与四页共用导航语义（skills 不在 PAGES 里，不标 active）
+      void APP_PREFIX;
+    })();
+  </script>
+</body>
+</html>

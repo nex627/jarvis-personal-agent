@@ -26,6 +26,13 @@ export function AppLayout() {
   const location = useLocation();
   // 桌面优先断点：≥768px 即视为桌面（左侧导航栏），仅真手机（<768px）走移动版
   const isDesktop = useMediaQuery('(min-width: 768px)');
+  // 被智能应用 iframe 嵌入时（docs/214）不渲染全局侧栏：
+  // 应用自己已经有一层左侧导航，再套一层就变成三列，内容区被挤到一半。
+  // 判据优先用「是否在 iframe 里」——它跟着导航走，不会因丢掉 query 而失效；
+  // `?embed=1` 只作显式声明，方便排查。
+  const isEmbedded =
+    typeof window !== 'undefined' &&
+    (window.self !== window.top || new URLSearchParams(location.search).has('embed'));
   const isChatRoute = location.pathname.startsWith('/chat');
   const hideMobileTabBar = /^\/chat\/.+/.test(location.pathname);
   // 底部 DOCK 是移动端导航（<768px 才显示）；桌面端一律不渲染，
@@ -250,7 +257,7 @@ export function AppLayout() {
           断点用 md（768px）与 isDesktop 的 768px 保持一致，避免 768~1023px 侧栏空白。
           🔴 v5 式工作台（/chat）**保留左侧导航栏**（用户拍板：固定不收起，
              不要抽屉）。只有全局顶部条在 /chat 下让位给 WorkbenchHeader。 */}
-      {isDesktop && (
+      {isDesktop && !isEmbedded && (
         <div className="hidden md:block h-full flex-shrink-0">
           <UnifiedSidebar />
         </div>

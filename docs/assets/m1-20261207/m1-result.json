@@ -1,0 +1,88 @@
+{
+ "base": {
+  "tag": "0-base",
+  "empty": false,
+  "cols": [
+   "名称",
+   "数量"
+  ],
+  "row": [
+   "B",
+   "2"
+  ],
+  "kv": [
+   "名称",
+   "数量"
+  ],
+  "vals": [
+   "B",
+   "2"
+  ],
+  "form": [
+   "名称",
+   "数量"
+  ],
+  "types": [
+   "input:text",
+   "input:number"
+  ]
+ },
+ "A2": {
+  "tag": "A2-after-schema",
+  "empty": true,
+  "cols": [],
+  "row": [],
+  "form": [
+   "名称",
+   "数量",
+   "备注"
+  ],
+  "types": [
+   "input:text",
+   "input:number",
+   "input:text"
+  ]
+ },
+ "B": {
+  "tag": "B-after-column",
+  "empty": false,
+  "cols": [
+   "名称",
+   "数量"
+  ],
+  "row": [
+   "B",
+   "2"
+  ],
+  "kv": [
+   "名称",
+   "数量"
+  ],
+  "vals": [
+   "B",
+   "2"
+  ],
+  "form": [
+   "名称",
+   "数量",
+   "备注"
+  ],
+  "types": [
+   "input:text",
+   "input:number",
+   "input:text"
+  ]
+ },
+ "front": {
+  "before": {
+   "app-render.js": "2869baab52b296b1",
+   "app-view.html": "6a4afe3a792d3cac",
+   "apps.html": "198af4637e25bcfd"
+  },
+  "after": {
+   "app-render.js": "2869baab52b296b1",
+   "app-view.html": "6a4afe3a792d3cac",
+   "apps.html": "198af4637e25bcfd"
+  }
+ }
+}

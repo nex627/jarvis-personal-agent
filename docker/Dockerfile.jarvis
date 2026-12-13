@@ -1,0 +1,23 @@
+# 贾维斯智能应用（docs/251）
+#
+# 零依赖 node:http：只用 Node 内置模块，不需要 npm install。
+# 不 COPY .env —— 密钥由 compose 的 env_file 注入进程环境，不进镜像层。
+FROM node:22-slim
+
+WORKDIR /app
+COPY apps/jarvis/server.mjs ./
+COPY apps/jarvis/data-store.mjs ./
+COPY apps/jarvis/app-store.mjs ./
+COPY apps/jarvis/mcp.mjs ./
+COPY apps/jarvis/seed-apps.mjs ./
+COPY apps/jarvis/migrate-anyapp.mjs ./
+COPY apps/jarvis/apps-schemas ./apps-schemas
+COPY apps/jarvis/public ./public
+RUN mkdir -p /app/data
+
+ENV PORT=8904
+ENV NODE_ENV=production
+ENV TZ=Asia/Shanghai
+EXPOSE 8904
+
+CMD ["node", "server.mjs"]

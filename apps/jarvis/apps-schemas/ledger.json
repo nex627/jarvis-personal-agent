@@ -1,0 +1,30 @@
+{
+  "id": "ledger",
+  "title": "记账",
+  "icon": null,
+  "entities": {
+    "account": {
+      "label": "账户",
+      "fields": [
+        { "key": "name", "label": "账户名", "type": "text", "required": true, "primary": true },
+        { "key": "kind", "label": "类型", "type": "select", "options": ["现金", "银行卡", "支付宝", "微信"] }
+      ]
+    },
+    "entry": {
+      "label": "流水",
+      "fields": [
+        { "key": "title", "label": "摘要", "type": "text", "required": true, "primary": true },
+        { "key": "account", "label": "账户", "type": "ref", "target": "account", "required": true },
+        { "key": "amount", "label": "金额", "type": "money", "required": true },
+        { "key": "direction", "label": "收支", "type": "select", "options": ["支出", "收入"], "required": true },
+        { "key": "at", "label": "日期", "type": "date" }
+      ]
+    }
+  },
+  "views": [
+    { "key": "entries", "label": "流水", "type": "list", "entity": "entry", "fields": ["title", "account", "amount", "direction", "at"] },
+    { "key": "entry_detail", "type": "detail", "entity": "entry", "fields": ["title", "account", "amount", "direction", "at"] },
+    { "key": "accounts", "label": "账户", "type": "list", "entity": "account", "fields": ["name", "kind"] }
+  ],
+  "home": "entries"
+}

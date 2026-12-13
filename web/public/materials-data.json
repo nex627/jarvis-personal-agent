@@ -1,0 +1,210 @@
+{
+  "generatedAt": "2026-12-10T14:30:00+08:00",
+  "note": "演示数据。核心数字来自 9206 material 工具的实测输出（pdc-bom.json 真实配置清单 → calc_weight → cost_estimate），不是拍脑袋造的；客户资料形态、置信度档位按需求文档 2.5.1 的四档。",
+  "priceTable": {
+    "version": "2026-12-demo",
+    "updatedAt": "2026-12-09",
+    "disclaimer": "演示参考价（2026-12 市场中间价区间），非正式报价；实际成本以询价为准，铜价随行就市。",
+    "materials": [
+      { "name": "铜（铜排）", "price": "78 元/kg", "basis": "电解铜约 75 元/kg + 铜排加工费" },
+      { "name": "钢（Q235 冷轧板）", "price": "5.8 元/kg", "basis": "市场中间价" },
+      { "name": "铝（铝排）", "price": "22 元/kg", "basis": "市场中间价" }
+    ],
+    "labor": [
+      { "name": "装配调试工时", "price": "320 元/台", "basis": "按台计价（含二次接线、调试）" },
+      { "name": "端子/导线等辅材", "price": "260 元/台", "basis": "按柜打包" }
+    ]
+  },
+  "stats": {
+    "pendingReview": 2,
+    "active": 4,
+    "reviewedAmount": 148000,
+    "avgConfidence": 0.16
+  },
+  "projects": [
+    {
+      "id": "mat_001",
+      "name": "唐山三友集团氯碱车间 GGD 低压柜更新采购",
+      "customer": "唐山三友集团",
+      "scene": "bid",
+      "source": "清单",
+      "status": "pending_review",
+      "updatedAt": "2026-12-08",
+      "confidence": "clean_list",
+      "deviceCount": 7,
+      "deviceMismatch": null,
+      "copperKg": 1054.51,
+      "steelKg": 1891.54,
+      "costYuan": 126912.71,
+      "costBreakdown": { "material": 93222.71, "component": 31450, "labor": 2240 },
+      "note": "内置真实清单样本（pdc-bom.json，280 行）实测：extract_bom 14 台 → calc_weight → cost_estimate。演示主案例。",
+      "caveat": "无实物过磅重量，实物误差未验证；铜排未计损耗（实际下料一般加 8~12%）",
+      "versions": [
+        {
+          "v": "v1",
+          "label": "设计图",
+          "receivedAt": "2026-11-20",
+          "deviceCount": 7,
+          "copperKg": 1054.51,
+          "steelKg": 1891.54,
+          "costYuan": 126912.71
+        },
+        {
+          "v": "v2",
+          "label": "施工图",
+          "receivedAt": "2026-12-02",
+          "deviceCount": 7,
+          "copperKg": 1072.9,
+          "steelKg": 1891.54,
+          "costYuan": 128547.0,
+          "diff": "比 v1 铜 +18.39kg（D2 馈线柜下柜新增 1 条 100×8 接地排）"
+        }
+      ],
+      "devices": [
+        {
+          "id": "D1",
+          "name": "低压进线柜",
+          "size": "800*1000*2200",
+          "qty": 1,
+          "copper": [
+            { "spec": "TMY-80×8", "meters": 6.5, "kg": 36.93, "basis": "国标 GB/T 5585.1：宽×厚×米数×8.9/1000" },
+            { "spec": "TMY-100×8", "meters": 4.2, "kg": 29.9, "basis": "同上" }
+          ],
+          "steelKg": 115.72,
+          "steelBasis": "六面展开面积 × 板厚 2.0mm × 7.85"
+        },
+        {
+          "id": "D2",
+          "name": "低压馈线柜",
+          "size": "600*1000*2200",
+          "qty": 1,
+          "copper": [
+            { "spec": "TMY-60×6", "meters": 9.8, "kg": 31.41, "basis": "国标系数同上" },
+            { "spec": "TMY-80×8", "meters": 12.0, "kg": 68.16, "basis": "同上" }
+          ],
+          "steelKg": 111.02,
+          "steelBasis": "同上"
+        }
+      ]
+    },
+  {
+  "id": "mat_002",
+  "name": "京唐港区集装箱堆场箱变采购项目",
+  "customer": "河北港口集团",
+  "scene": "bid",
+  "source": "图纸",
+  "status": "pending_review",
+  "updatedAt": "2026-12-09",
+  "confidence": "drawing",
+  "drawings": [
+   {
+    "name": "低压室铜母排布置图",
+    "drawingNo": "JTFD-2026-1129-02",
+    "version": "v1 施工图",
+    "receivedAt": "2026-12-06",
+    "url": "materials-drawings/jingtang-lowvoltage.html"
+   }
+  ],
+      "deviceCount": 5,
+      "deviceMismatch": { "drawing": 5, "photo": 6 },
+      "copperKg": 386.2,
+      "steelKg": 741.5,
+      "costYuan": 47280.0,
+      "costBreakdown": { "material": 35305.9, "component": 9860, "labor": 1600 },
+      "note": "图纸推算（铜排规格能读，米数按标注），报的是区间中值。",
+      "caveat": "图纸标注缺 1 处（D3 出线柜下柜），区间按 ±20% 给。",
+      "range": { "low": 37824, "high": 56736 },
+      "versions": [
+        {
+          "v": "v1",
+          "label": "施工图",
+          "receivedAt": "2026-12-06",
+          "deviceCount": 5,
+          "copperKg": 386.2,
+          "steelKg": 741.5,
+          "costYuan": 47280.0
+        }
+      ],
+      "devices": [
+        {
+          "id": "D1",
+          "name": "箱变高压室",
+          "size": "1200*1000*2000",
+          "qty": 1,
+          "copper": [{ "spec": "TMY-60×6", "meters": 14.5, "kg": 46.44, "basis": "图纸标注" }],
+          "steelKg": 152.4,
+          "steelBasis": "六面展开 × 2.0mm"
+        },
+        {
+          "id": "D2",
+          "name": "箱变低压室",
+          "size": "1200*1000*2200",
+          "qty": 1,
+          "copper": [{ "spec": "TMY-80×8", "meters": 9.0, "kg": 51.12, "basis": "图纸标注" }],
+          "steelKg": 166.2,
+          "steelBasis": "同上"
+        }
+      ]
+    },
+    {
+      "id": "mat_003",
+      "name": "迁安某厂房配电室现场盘点",
+      "customer": "（客户内部）",
+      "scene": "acquisition",
+      "source": "照片",
+      "status": "estimating",
+      "updatedAt": "2026-12-10",
+      "confidence": "count_only",
+      "deviceCount": 11,
+      "deviceMismatch": null,
+      "copperKg": null,
+      "steelKg": null,
+      "costYuan": null,
+      "note": "航拍 + 现场照片：只能数设备数量（OCR 柜号 11 台）。铜在柜体内部，照片物理上拍不到 —— 不承诺含量，这条不能松。",
+      "caveat": "照片/航拍不承诺含量，只给数量 ±5%。含量需开柜清点或拿图纸。",
+      "versions": [],
+      "devices": []
+    },
+    {
+      "id": "mat_004",
+      "name": "某电厂退役配电室设备含量粗筛",
+      "customer": "（收购业务）",
+      "scene": "acquisition",
+      "source": "老图纸",
+      "status": "estimating",
+      "updatedAt": "2026-12-07",
+      "confidence": "old_drawing",
+      "deviceCount": 18,
+      "deviceMismatch": { "drawing": 18, "photo": 15 },
+      "copperKg": 2140.0,
+      "steelKg": 4820.0,
+      "costYuan": null,
+      "note": "老厂图纸残缺（1998 年版，其间改造 3 次未更新），报量级不报数字：铜 2 吨上下、钢 5 吨上下。判定值不值得去现场踏勘用，不能拿它出价。",
+      "caveat": "老厂图纸 ±30% 起，必须现场核。与现场不符（图纸 18 台 vs 照片 15 台）。",
+      "versions": [],
+      "devices": []
+    },
+    {
+      "id": "mat_005",
+      "name": "曹妃甸港区散货码头低压配电柜采购",
+      "customer": "唐山港集团",
+      "scene": "bid",
+      "source": "清单",
+      "status": "reviewed",
+      "updatedAt": "2026-11-28",
+      "confidence": "clean_list",
+      "deviceCount": 4,
+      "deviceMismatch": null,
+      "copperKg": 512.3,
+      "steelKg": 866.1,
+      "costYuan": 62840.0,
+      "costBreakdown": { "material": 46386.5, "component": 14200, "labor": 1280 },
+      "reviewedBy": "王工",
+      "reviewedAt": "2026-11-29",
+      "note": "已复核示例：复核人签字后才能对外报价。",
+      "caveat": null,
+      "versions": [],
+      "devices": []
+    }
+  ]
+}

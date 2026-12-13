@@ -6,7 +6,7 @@ import { useAuthStore } from '../stores/auth';
 import { LogoLoading } from '../components/common/LogoLoading';
 import { api } from '../api/client';
 import { extractErrorMessage } from '../utils/error';
-import { withBasePath } from '../utils/url';
+import { APP_BASE, withBasePath } from '../utils/url';
 
 interface RegisterStatus {
   allowRegistration: boolean;
@@ -81,6 +81,8 @@ export function LoginPage() {
 
   // 目标与 handleLogin 的分支完全一致，避免与登录成功后的跳转互相打架：
   // 同一目标 + replace，因此既不冲突也不会形成循环。
+  // docs/241 B1：外部应用（jarvis）经 /sdk/v1/authorize 跳登录时带 next，
+  // 登完必须回跳到 next 继续授权，否则会落在 /chat。安全强跳分支优先。
   useEffect(() => {
     if (!authenticated) return;
     const state = useAuthStore.getState();
@@ -88,10 +90,27 @@ export function LoginPage() {
       navigate('/setup/providers', { replace: true });
       return;
     }
-    navigate(state.user?.must_change_password ? '/settings' : '/chat', {
-      replace: true,
-    });
-  }, [authenticated, navigate]);
+    if (state.user?.must_change_password) {
+      navigate('/settings', { replace: true });
+      return;
+    }
+    const rawNext = searchParams.get('next');
+    const base = APP_BASE === '/' ? '/' : APP_BASE.replace(/\/+$/, '');
+    // next 由底座服务端生成（含 base 前缀），只接受本应用前缀下的相对路径；
+    // 拒绝协议相对 URL（//evil.com）与绝对 URL，防开放重定向。
+    const safeNext =
+      rawNext &&
+      rawNext.startsWith('/') &&
+      !rawNext.startsWith('//') &&
+      (base === '/' || rawNext === base || rawNext.startsWith(base + '/'))
+        ? rawNext
+        : null;
+    if (safeNext) {
+      window.location.href = safeNext;
+      return;
+    }
+    navigate('/chat', { replace: true });
+  }, [authenticated, navigate, searchParams, APP_BASE]);
 
   useEffect(() => {
     document.title = appName;

@@ -1,0 +1,22 @@
+{
+  "id": "reading",
+  "title": "读书",
+  "icon": null,
+  "entities": {
+    "book": {
+      "label": "书",
+      "fields": [
+        { "key": "title", "label": "书名", "type": "text", "required": true, "primary": true },
+        { "key": "author", "label": "作者", "type": "text" },
+        { "key": "status", "label": "状态", "type": "select", "options": ["想读", "在读", "读完"], "required": true },
+        { "key": "pages", "label": "页数", "type": "number" },
+        { "key": "labels", "label": "标签", "type": "tags" }
+      ]
+    }
+  },
+  "views": [
+    { "key": "books", "label": "书单", "type": "list", "entity": "book", "fields": ["title", "author", "status", "pages"] },
+    { "key": "book_detail", "type": "detail", "entity": "book", "fields": ["title", "author", "status", "pages", "labels"] }
+  ],
+  "home": "books"
+}

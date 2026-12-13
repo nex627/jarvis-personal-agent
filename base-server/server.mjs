@@ -14,7 +14,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { db, now, uid, one, all, run, balanceOf, visible, readableResource, parseJson } from './db.mjs';
+import { db, now, uid, one, all, run, balanceOf, visible, readableResource, parseJson,
+         appAgentUsable, appAgentIdsForOrg } from './db.mjs';
 import { callModel, modelStatus } from './model.mjs';
 import * as billing from './billing.mjs';
 import * as consoleAuth from './console.mjs';
@@ -24,6 +25,8 @@ import * as weave from './weave.mjs';
 import * as factory from './factory.mjs';
 import { getProvider } from './connectors/index.mjs';
 import * as appRegistry from './appRegistry.mjs';
+import * as appTools from './appTools.mjs';
+import * as appMcp from './appMcp.mjs';
 import * as errs from './errors.mjs';
 import * as migrate from './migrate.mjs';
 import * as audit from './audit.mjs';
@@ -31,6 +34,9 @@ import * as idem from './idem.mjs';
 import * as identity from './identity.mjs';
 import * as perm from './perm.mjs';
 import * as orgScope from './orgScope.mjs';
+import { sdkChatRoutes } from './sdkChat.mjs';
+import { sdkAgentRoutes } from './sdkAgents.mjs';
+import { handle as appProxyHandle, handleUpgrade as appProxyUpgrade } from './appProxy.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CONSOLE = path.join(root, 'console');
@@ -55,6 +61,7 @@ consoleAuth.ensureConsoleSchema();
 orgs.ensureOrgSchema();
 // 接入方应用（sql/m7-apps.sql）：可嵌入 SDK 的凭证与票据表。
 embed.ensureEmbedSchema();
+appTools.ensureAppToolsTable(); // 221 S1：应用工具清单
 // M8（sql/m8-weave.sql）：能力 / 服务 / 绑定 / 提案 / 审核 六张新表 + 补列。
 // 必须排在 ensureEmbedSchema() 之后 —— app_service_bindings 引用 apps.id。
 weave.ensureWeaveSchema();
@@ -351,6 +358,43 @@ function hasEngineSession(req) {
   });
 }
 
+/** 原样取 cookie 片段（不解码）：转发给引擎时必须逐字节一致，解码再编码会改签名。 */
+function rawCookiePair(req, name) {
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const t = part.trim();
+    if (t.startsWith(name + '=')) return t;
+  }
+  return null;
+}
+
+/**
+ * 用浏览器自带的引擎会话问引擎「我是谁」（docs/238 M3）。
+ *
+ * 为什么不用底座身份：调用身份必须是**引擎账号本身**。拿平台 user_id 去现算 b_<org>_<user>
+ * 就是造影子号的根源——同一个人在引擎里变成两个账号、两个 home，工作台看不到应用里的对话。
+ *
+ * 拿不到（没登录过引擎 / 会话过期 / 引擎不可达）一律返回 null，由调用方决定怎么报错，
+ * **绝不代开账号**：代开等于把影子号换个地方重新长出来。
+ */
+async function engineIdentityOf(req) {
+  if (!ENGINE) return null;
+  const pair = rawCookiePair(req, ENGINE_COOKIE) || rawCookiePair(req, `__Host-${ENGINE_COOKIE}`);
+  if (!pair) return null;
+  try {
+    const r = await fetch(new URL('/api/auth/me', ENGINE), {
+      headers: { cookie: pair },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!r.ok) return null;
+    const j = await r.json().catch(() => null);
+    const uu = (j && (j.user || j)) || null;
+    if (!uu || !uu.id || !uu.username) return null;
+    return { id: String(uu.id), username: String(uu.username) };
+  } catch {
+    return null;
+  }
+}
+
 /** 底座用户 → 引擎用户名。引擎限制 3-32 位字母数字下划线，中文/符号统一折成下划线。 */
 function engineUsernameFor(user) {
   const raw = `b_${user.org_id || 'org'}_${user.user_id}`.toLowerCase();
@@ -359,14 +403,20 @@ function engineUsernameFor(user) {
 }
 
 /** 换一张引擎会话，返回可直接拼进 Cookie 头的 "name=value"。失败返回 null（不阻断请求）。 */
-async function bridgeEngineSession(user) {
+async function bridgeEngineSession(user, opts = {}) {
   if (!BRIDGE_SECRET || !ENGINE) return null;
-  const username = engineUsernameFor(user);
+  // docs/238 M4：两种桥法
+  //   · 默认：按平台 id 现算镜像名（旧路，票据里没引擎身份时用）
+  //   · opts.engineUsername：桥到引擎里**已有**的真实账号（新路）
+  const username = opts.engineUsername || engineUsernameFor(user);
   // 角色必须一起送（docs/108）：引擎按 owner.role 决定 home 工作区走 host 还是 container，
   // 不传的话引擎侧镜像账号默认 member，底座管理员进去也会被塞进容器模式。
-  const role = user.role === 'admin' ? 'admin' : 'member';
+  //
+  // 但 opts.sendRole === false 时**绝不能送**（docs/238 §4.2）：桥的是引擎里已有的账号，
+  // 引擎会拿这个 role 覆盖它自己的角色，并连带把 home 执行模式从 host 改成 container。
+  const role = opts.sendRole === false ? null : (user.role === 'admin' ? 'admin' : 'member');
   // 缓存按 username+role 存：角色变了（升/降权）要立刻重桥，不能被旧票复用 30 分钟。
-  const cacheKey = `${username}|${role}`;
+  const cacheKey = `${username}|${role || '-'}`;
   const hit = bridgeSessions.get(cacheKey);
   if (hit && Date.now() - hit.at < BRIDGE_TTL_MS) return hit.pair;
   const r = await fetch(new URL('/api/auth/bridge-login', ENGINE), {
@@ -376,7 +426,7 @@ async function bridgeEngineSession(user) {
       bridge_secret: BRIDGE_SECRET,
       username,
       display_name: user.username || username,
-      role,
+      ...(role ? { role } : {}),
     }),
     signal: AbortSignal.timeout(5000),
   });
@@ -431,14 +481,45 @@ function buildEngineHeaders(req, sessionCookie) {
  */
 async function engineSessionCookie(req) {
   if (!BRIDGE_SECRET || !ENGINE) return '';
-  if (hasEngineSession(req)) return '';
   const user = currentUser(req);
+  // docs/259 §4.2：已持有引擎会话时也要按节流刷新应用工具票。
+  // 原来这里直接返回空串 → 只要浏览器手里有引擎 cookie，票就永远停在首次签发的那张，
+  // 24h 后全平台应用工具静默失效（2026-12-03→12-06 实际发生过）。
+  if (hasEngineSession(req)) {
+    if (user && !user.console) {
+      void refreshAppMcp(req, user, rawCookiePair(req, ENGINE_COOKIE) || '');
+    }
+    return '';
+  }
   if (!user) return '';
+  // 平台账号（/console 会话）只治理组织数据，不得以成员身份进引擎（docs/236 M1）。
+  // 返回空串让引擎按未登录处理，控制台的 /admin/v1 治理查询不受影响。
+  if (user.console) return '';
   try {
-    return (await bridgeEngineSession(user)) || '';
+    const pair = await bridgeEngineSession(user) || '';
+    // 221 S3：换到引擎会话后，把本组织已启用应用下发为 MCP server。
+    if (pair) void refreshAppMcp(req, user, pair);
+    return pair;
   } catch {
     return '';
   }
+}
+
+/**
+ * docs/259 §4.2/§4.3：本组织已启用应用 → MCP server 的下发/刷新。
+ * 节流在 syncUserAppMcp 内部（5 分钟/应用），这里可以直接每次请求都调。
+ * 失败必须出声：原来调用点 .catch(()=>{}) 把异常吞掉，票过期三天没人知道。
+ */
+function refreshAppMcp(req, user, pair) {
+  if (!pair) return Promise.resolve();
+  return appMcp.syncUserAppMcp({
+    engine: ENGINE, pair, user,
+    enabledApps: embed.marketFor(user.org_id)
+      .filter((a) => a.enable_status === 'active')
+      .map(({ id, slug, name }) => ({ id, slug, name })),
+    mcpBaseUrl: String(process.env.APP_MCP_BASE || protoOf(req) + '://' + String(req.headers.host || '')),
+    log: console.warn,
+  }).catch((e) => console.warn('[appMcp] 刷新失败：', e?.message || e));
 }
 
 async function proxyToEngine(req, res) {
@@ -603,7 +684,7 @@ async function devRoutes(req, res, pathname) {
   if (pathname === '/dev/login' && req.method === 'POST') {
     const body = await readBody(req);
     const orgId = body.org_id || 'sanshi';
-    const acc = one(`SELECT user_id, username, role, team_id, avatar_resource_id
+    const acc = one(`SELECT user_id, username, role, team_id, avatar_resource_id, engine_username
                        FROM accounts
                       WHERE tenant = ? AND username = ? AND is_active = 1 /* org_id = tenant */`,
       orgId, body.username);
@@ -614,7 +695,28 @@ async function devRoutes(req, res, pathname) {
       team_id: acc.team_id || null, avatar_id: acc.avatar_resource_id || null, org_id: orgId,
     };
     sessions.set(sid, user);
-    ok(res, { ok: true, user }, { 'Set-Cookie': `base_sid=${sid}; Path=/; HttpOnly; SameSite=Lax` });
+    // docs/238 M6：DEV 后门要模拟「真人两处都登录过」。/sdk/v1/authorize 现在要求
+    // 必须有引擎会话，只种 base_sid 会让验收与本地演示全线 403（看起来像代码坏了）。
+    // 这里用平台身份桥一张引擎会话；**不送 role**，避免把引擎账号自己的角色改掉。
+    const cookies = [`base_sid=${sid}; Path=/; HttpOnly; SameSite=Lax`];
+    if (ENGINE && BRIDGE_SECRET) {
+      try {
+        // 已绑定引擎账号就用它（niuguangzu）；没绑定的演示账号回落镜像名——
+        // 直接送 acc.username 会在引擎里凭空造一个 dev_admin，跟现存的 b_sanshi_* 又分裂一次。
+        const engineUsername = acc.engine_username || engineUsernameFor(user);
+        const er = await fetch(new URL('/api/auth/bridge-login', ENGINE), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ bridge_secret: BRIDGE_SECRET, username: engineUsername }),
+          signal: AbortSignal.timeout(5000),
+        });
+        const raw = er.headers.getSetCookie ? er.headers.getSetCookie() : [er.headers.get('set-cookie') || ''];
+        const ec = raw.map((s) => String(s || '').split(';')[0].trim())
+          .find((s) => s.startsWith(ENGINE_COOKIE + '=') || s.startsWith(`__Host-${ENGINE_COOKIE}=`));
+        if (ec) cookies.push(`${ec}; Path=/; HttpOnly; SameSite=Lax`);
+      } catch { /* 引擎不在就只种 base_sid，前端会走 403 引导 */ }
+    }
+    ok(res, { ok: true, user }, { 'Set-Cookie': cookies });
     return true;
   }
   if (pathname === '/dev/logout' && req.method === 'POST') {
@@ -1704,6 +1806,12 @@ async function embedPublicRoutes(req, res, pathname, url) {
   if (pathname === SDK_V1 + '/embed/demo-boot' && m === 'GET') {
     const u = currentUser(req);
     if (!u) { fail(res, 401, 'unauthenticated', '请先在 WEAVE 登录'); return true; }
+    // 平台账号不能以组织成员身份取票（docs/236 M3）：否则外部应用会拿到一个
+    // user_id=console_xxx 的主体，再被桥成引擎账号。
+    if (u.console) {
+      fail(res, 403, 'console_identity_rejected', '平台账号不能以组织成员身份取票');
+      return true;
+    }
     const slug = url.searchParams.get('slug') || 'reel';
     let app = embed.appBySlug(slug);
     if (!app) {
@@ -1740,11 +1848,51 @@ async function embedPublicRoutes(req, res, pathname, url) {
     const redirectUri = url.searchParams.get('redirect_uri') || '';
     const u = currentUser(req);
     if (!u) {
-      const next = encodeURIComponent(req.url);
-      redirect(res, `/login?next=${next}`);
+      // docs/240 B6：子路径部署（/base-test/）时，硬编码 /login 会跳到域名根，
+      // 那是另一套系统的登录页；next 也缺前缀，登完回跳仍落错。按 nginx 传来的
+      // x-forwarded-prefix 拼前缀。无前缀部署（本地 DEV）时 prefix 为空，行为不变。
+      const prefix = String(req.headers['x-forwarded-prefix'] || '').replace(/\/+$/, '');
+      const next = encodeURIComponent(prefix + req.url);
+      redirect(res, `${prefix}/login?next=${next}`);
       return true;
     }
-    const r = embed.issueGrant({ appId, user: u, redirectUri });
+    // 平台账号不得给外部应用当主体（docs/236 M2）。平台与组织是两套账号，
+    // 平台只治理组织数据，不产生组织身份。
+    if (u.console) {
+      fail(res, 403, 'console_identity_rejected',
+        '平台账号不能以组织成员身份授权应用；请用该组织成员账号登录');
+      return true;
+    }
+    // docs/238 M3：调用身份=引擎账号。没有引擎会话就不发码 —— 宁可不给用，
+    // 也不再用平台 id 现算一个影子号出来（那正是两个 home 的根源）。
+    const eng = await engineIdentityOf(req);
+    if (!eng) {
+      fail(res, 403, 'engine_identity_missing', '请先登录智能层，再打开此应用');
+      return true;
+    }
+    // 一个引擎账号只归属一个组织（docs/238 §4.3 方案 i / C1 C2）。
+    // 已绑到别的组织 → 拒绝，绝不覆盖：覆盖等于把别人的对话搬到这家来。
+    const bound = one('SELECT tenant, user_id FROM accounts WHERE engine_user_id = ?', eng.id);
+    if (bound && (bound.tenant !== u.org_id || bound.user_id !== u.user_id)) {
+      fail(res, 403, 'engine_bound_to_other_org',
+        '该智能层账号已绑定到其他成员或组织，请使用对应的账号登录');
+      return true;
+    }
+    if (!bound) {
+      const upd = run(
+        `UPDATE accounts SET engine_user_id = ?, engine_username = ?
+          WHERE tenant = ? AND user_id = ? AND engine_user_id IS NULL`,
+        eng.id, eng.username, u.org_id, u.user_id,
+      );
+      // 并发下可能被别人先绑走（唯一索引兜底）：changes=0 就是那种情况
+      if (!upd.changes) {
+        fail(res, 403, 'engine_bound_to_other_org', '该智能层账号已绑定到其他成员或组织');
+        return true;
+      }
+    }
+    // 219 §9.10：同源反代回调要走平台自己的 /app/<slug>/ 前缀白名单分支。
+    const platformOrigin = `${String(req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim()}://${req.headers.host || ''}`;
+    const r = embed.issueGrant({ appId, user: u, redirectUri, platformOrigin, engine: eng });
     if (r.error) { fail(res, 400, r.error, r.reason); return true; }
     // 不给 redirect_uri 时直接回 JSON —— 调试握手用，别拿它上生产
     if (!redirectUri) {
@@ -1769,6 +1917,8 @@ async function embedPublicRoutes(req, res, pathname, url) {
     }
     send(res, 200, {
       ok: true, token: r.token, expires_in: 300, org_id: r.org_id, user_id: r.user_id,
+      // docs/238：把引擎身份一并回给应用，排障时能直接看出"这个票据是谁在说话"
+      engine_user_id: r.engine_user_id || null, engine_username: r.engine_username || null,
     }, cors);
     return true;
   }
@@ -1786,7 +1936,10 @@ async function embedPublicRoutes(req, res, pathname, url) {
       fail(res, 403, 'cross_origin_denied', '跨域请走 /sdk/v1/authorize + /sdk/v1/embed/token');
       return true;
     }
-    const r = embed.issueTokenDirect({ appId, user: u });
+    // 同源直签也给票据带上引擎身份（docs/238 M2）：有就带，没有不拦——
+    // 这条是自家页面的便利通道，不是对外授权入口（对外必须走 authorize）。
+    const eng = await engineIdentityOf(req);
+    const r = embed.issueTokenDirect({ appId, user: u, engine: eng });
     if (r.error) { fail(res, 400, r.error, r.reason); return true; }
     ok(res, { ok: true, token: r.token, expires_in: 300 });
     return true;
@@ -1873,6 +2026,18 @@ async function embedPublicRoutes(req, res, pathname, url) {
     send(res, 200, { ok: true, ...out.payload }, cors);
     return true;
   }
+
+  // ⑥ 对话（docs/212）：票据换引擎会话后转发 /api/groups 与 /api/messages。
+  //    正文在 sdkChat.mjs，这里只挂一行，别把对话逻辑写回本文件。
+  if (await sdkChatRoutes(req, res, pathname, url, {
+    embed, one, ENGINE, bridgeEngineSession, send, readBody,
+  })) return true;
+
+  // ⑦ 应用内智能体清单（docs/224）：账号 home 工作区背后的智能体 + 它挂没挂本应用工具。
+  //    只读；正文在 sdkAgents.mjs。
+  if (await sdkAgentRoutes(req, res, pathname, url, {
+    embed, one, ENGINE, bridgeEngineSession, send,
+  })) return true;
 
   return false;
 }
@@ -2097,6 +2262,27 @@ async function sdkRoutes(req, res, pathname, user) {
     return true;
   }
 
+  // 221 S1：工具清单从平台来。只回本组织已启用应用的工具，未启用不泄漏。
+  let tm = /^\/base-sdk\/v1\/apps\/([a-z0-9-]+)\/tools$/.exec(pathname);
+  if (tm && m === 'GET') {
+    const a = embed.appBySlug(tm[1]);
+    if (!a || a.status !== 'active') { fail(res, 404, 'app_not_found', '应用不存在'); return true; }
+    if (!user) { fail(res, 401, 'unauthenticated', '请先登录'); return true; }
+    if (!embed.isAppEnabled(user.org_id, a.id)) { fail(res, 403, 'app_not_enabled', '组织未启用该应用'); return true; }
+    ok(res, { ok: true, tools: appTools.listAppTools(a.slug) });
+    return true;
+  }
+
+  // 219 §9.10：普通成员也能看到「本组织已启用且有入口」的应用。
+  // 只回入口所需字段，不暴露 secret / owner / enable 记录；管理接口 /admin/v1/market 权限不变。
+  if (pathname === API + '/my/apps' && m === 'GET') {
+    const items = embed.marketFor(user.org_id)
+      .filter((a) => a.enable_status === 'active' && a.entry_url)
+      .map(({ id, slug, name, entry_url }) => ({ id, slug, name, enable_status: 'active', entry_url }));
+    ok(res, { ok: true, items });
+    return true;
+  }
+
   if (pathname === API + '/resources' && m === 'GET') {
     const sp = new URL(req.url, 'http://localhost').searchParams;
     const type = sp.get('type');
@@ -2111,7 +2297,26 @@ async function sdkRoutes(req, res, pathname, user) {
         orgId, type, ...mineArgs)
       : all(`${COLS} FROM resources WHERE org_id = ? AND status = 'active'${mineSql} ORDER BY type, name`,
         orgId, ...mineArgs);
-    ok(res, { ok: true, items: rows.filter((r) => visible(r, user)) });
+
+    // 应用内置智能体（docs/214 §3）：定义在开发者组织里，本组织只读可用。
+    // 单独补一轮而不是把两条路径揉进一个 SQL —— org 边界那条查询保持原样，
+    // 跨组织的放行只在这一个显式分支里发生，评审时一眼能看出边界在哪。
+    // owner=mine 时补这一轮没有意义（这些行不是本人注册的），直接跳过。
+    if (!mine && (!type || type === 'agent')) {
+      const have = new Set(rows.map((r) => r.id));
+      const extra = [...appAgentIdsForOrg(orgId)].filter((id) => !have.has(id));
+      if (extra.length) {
+        const ph = extra.map(() => '?').join(',');
+        rows.push(...all(
+          `${COLS} FROM resources WHERE id IN (${ph}) AND status = 'active' AND type = 'agent' ORDER BY name`,
+          ...extra,
+        ));
+      }
+    }
+
+    // 本组织行走四档可见性；跨组织行只能是"应用内置智能体 + 已启用"（appAgentUsable 再判一次）。
+    const items = rows.filter((r) => (r.org_id === orgId ? visible(r, user) : appAgentUsable(orgId, r)));
+    ok(res, { ok: true, items });
     return true;
   }
 
@@ -2611,6 +2816,9 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    // 219 §9：同源子路径反代（内部应用）。排在静态兜底之前，否则会被 SPA fallback 吞成 index.html。
+    if (await appProxyHandle(req, res, pathname, new URL(req.url, 'http://localhost'), currentUser(req))) return;
+
     // 外部产品接入面（/sdk/v1/*）必须排在静态兜底之前，也必须排在 requireUser 之前：
     //   · 它认的是票据不是 cookie，走 requireUser 会被 401 挡死；
     //   · /sdk/v1/authorize 是 GET 且无扩展名，否则会被 SPA fallback 吞成 index.html。
@@ -2726,6 +2934,8 @@ server.on('upgrade', async (req, socket, head) => {
     socket.destroy();
     return;
   }
+  // 219 §9：/app/<slug>/* 的 HMR / WebSocket 穿透到应用自己的端口
+  if (appProxyUpgrade(req, socket, head)) return;
   if (!isEnginePath(pathname)) { socket.destroy(); return; }
 
   // 桥接要发一次 HTTP 请求（异步）。这期间握手数据不能丢 —— 先 pause，

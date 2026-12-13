@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>养花 · 贾维斯</title>
+  <link rel="stylesheet" href="./tabs.css" />
+  <style>
+    /* docs/255 §7：养花样板，AnyApp 的代表场景。色值只用 token，不建新表。 */
+    .add-form { display: flex; gap: 8px; margin-bottom: 12px; }
+    .add-form input {
+      flex: 1; min-width: 0; padding: 9px 11px; font: inherit; font-size: 13px;
+      background: var(--card); color: var(--ink);
+      border: 1px solid var(--border); border-radius: 9px;
+    }
+    .add-form button {
+      flex: 0 0 auto; padding: 0 15px; font: inherit; font-size: 12px; cursor: pointer;
+      background: var(--primary); color: var(--card);
+      border: 1px solid var(--primary); border-radius: 9px;
+    }
+
+    .plant { padding: 13px; border-bottom: 1px solid var(--border); }
+    .plant:last-child { border-bottom: 0; }
+    .plant .p-top { display: flex; align-items: center; gap: 8px; }
+    .plant .p-name { font-size: 14px; font-weight: 600; }
+    .plant .p-days {
+      margin-left: auto; font-size: 11px; padding: 2px 8px; border-radius: 999px;
+      background: var(--primary-soft); color: var(--primary);
+    }
+    .plant .p-days.dry { background: var(--panel); color: var(--muted); }
+    .plant .p-last { margin-top: 4px; font-size: 11px; color: var(--faint); }
+    .plant .p-actions { display: flex; gap: 8px; margin-top: 10px; }
+    .plant .p-actions button {
+      flex: 1; padding: 8px 0; font: inherit; font-size: 12px; cursor: pointer;
+      background: var(--primary); color: var(--card);
+      border: 1px solid var(--primary); border-radius: 9px;
+    }
+    .plant .p-actions button.ghost { background: var(--card); color: var(--primary); }
+
+    .log-row { display: flex; align-items: center; gap: 9px; padding: 10px 13px; border-bottom: 1px solid var(--border); }
+    .log-row:last-child { border-bottom: 0; }
+    .log-row .glyph {
+      width: 26px; height: 26px; flex: 0 0 auto; border-radius: 8px;
+      display: inline-flex; align-items: center; justify-content: center;
+      background: var(--primary-soft); color: var(--primary); font-size: 12px;
+    }
+    .log-row .txt { flex: 1; min-width: 0; font-size: 12px; }
+    .log-row .ts { font-size: 10px; color: var(--faint); }
+    .note { padding: 12px 13px; font-size: 11px; color: var(--faint); line-height: 1.7; }
+  </style>
+</head>
+<body>
+  <div class="phone-frame">
+    <header>
+      <a class="icon-btn" href="./skills.html" title="返回技能" aria-label="返回技能">←</a>
+      <h1>养花</h1>
+      <span class="spacer"></span>
+      <button class="icon-btn" id="nav-btn" type="button" title="页面切换" aria-label="页面切换">⋯</button>
+      <div id="nav-menu" class="hidden"></div>
+    </header>
+
+    <div class="scroll tight hidden" id="wrap" data-auth-hide>
+      <form class="add-form" id="add-form" autocomplete="off">
+        <input id="plant-name" placeholder="植物名字，例如：绿萝" maxlength="40" />
+        <button type="submit" id="add-btn">添加</button>
+      </form>
+
+      <div class="group-title">我的植物</div>
+      <div class="card" id="plants" data-block="plants"></div>
+
+      <div class="group-title">最近养护</div>
+      <div class="card" id="logs" data-block="logs"></div>
+
+      <div class="group-title">浇水提醒</div>
+      <div class="card" id="reminders" data-block="reminders"></div>
+
+      <p class="note">
+        植物、浇水记录都存进你已有的三表（健康域），没有新建表、没有假数据。
+        提醒是真实的待办，会出现在「待办」页。
+      </p>
+    </div>
+    <div id="toast"></div>
+  </div>
+
+  <script src="./tabs.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const { api, toast, esc, fmt, boot } = window.JarvisTabs;
+      const state = { plants: [], logs: [], tasks: [] };
+      const rows = (d) => (Array.isArray(d && d.rows) ? d.rows : []);
+      const dayGap = (ts) => {
+        const t = Number(ts);
+        if (!t) return null;
+        return Math.floor((Date.now() - t) / 86400000);
+      };
+
+      function render() {
+        const plants = document.getElementById('plants');
+        plants.innerHTML = state.plants.length
+          ? state.plants.map((p) => {
+              const last = state.logs.find((l) =>
+                l.kind === 'plant_water' && String(l.content || '').includes(String(p.content || '')));
+              const gap = last ? dayGap(last.created_at) : null;
+              const label = gap === null ? '还没浇过水' : (gap === 0 ? '今天浇过' : gap + ' 天没浇水');
+              const dry = gap === null || gap > 7;
+              return `<div class="plant" data-plant="${esc(p.id)}">
+                <div class="p-top">
+                  <span class="p-name">${esc(p.content || '')}</span>
+                  <span class="p-days${dry ? ' dry' : ''}">${esc(label)}</span>
+                </div>
+                <div class="p-last">${last ? '上次浇水 ' + esc(fmt(last.created_at)) : '加一条浇水记录，这里会开始计时'}</div>
+                <div class="p-actions">
+                  <button type="button" data-water="${esc(p.id)}">浇水</button>
+                  <button type="button" class="ghost" data-fert="${esc(p.id)}">施肥</button>
+                  <button type="button" class="ghost" data-remind="${esc(p.id)}">加提醒</button>
+                </div>
+              </div>`;
+            }).join('')
+          : '<div class="mini-empty" style="padding:20px 13px;text-align:center;color:var(--faint);font-size:11px">还没有植物 · 在上面输入名字添加</div>';
+
+        const logs = document.getElementById('logs');
+        const recent = state.logs.slice(0, 6);
+        logs.innerHTML = recent.length
+          ? recent.map((l) => `<div class="log-row">
+              <span class="glyph">${l.kind === 'plant_water' ? '水' : '肥'}</span>
+              <span class="txt">${esc(l.content || '')}</span>
+              <span class="ts">${esc(fmt(l.created_at))}</span>
+            </div>`).join('')
+          : '<div class="note">还没有养护记录 · 点上面的「浇水」或「施肥」就会记一条</div>';
+
+        const rem = state.tasks.filter((t) => t.status !== 'done' && String(t.title || '').includes('浇水'));
+        const box = document.getElementById('reminders');
+        box.innerHTML = rem.length
+          ? rem.map((t) => `<div class="log-row">
+              <span class="glyph">☑</span>
+              <span class="txt">${esc(t.title || '')}</span>
+              <span class="ts">${esc(t.due_at || '')}</span>
+            </div>`).join('')
+          : '<div class="note">还没有浇水提醒 · 点植物上的「加提醒」就会生成一条真实待办</div>';
+
+        plants.querySelectorAll('[data-water]').forEach((b) =>
+          b.addEventListener('click', () => logPlant(b.dataset.water, 'plant_water')));
+        plants.querySelectorAll('[data-fert]').forEach((b) =>
+          b.addEventListener('click', () => logPlant(b.dataset.fert, 'plant_fertilize')));
+        plants.querySelectorAll('[data-remind]').forEach((b) =>
+          b.addEventListener('click', () => addReminder(b.dataset.remind)));
+      }
+
+      async function refresh() {
+        const d = await api('/api/records?limit=200');
+        const all = rows(d);
+        state.plants = all.filter((r) => r.kind === 'plant');
+        state.logs = all.filter((r) => r.kind === 'plant_water' || r.kind === 'plant_fertilize')
+          .sort((a, b) => Number(b.created_at) - Number(a.created_at));
+        const t = await api('/api/tasks?limit=200').catch(() => ({ rows: [] }));
+        state.tasks = rows(t);
+        render();
+      }
+
+      function plant(id) { return state.plants.find((p) => p.id === id); }
+
+      async function logPlant(id, kind) {
+        const p = plant(id);
+        if (!p) return;
+        const word = kind === 'plant_water' ? '浇水' : '施肥';
+        try {
+          await api('/api/records', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ domain: 'health', kind, content: `给${p.content}${word}` }),
+          });
+          toast('已记下' + word);
+          await refresh();
+        } catch (e) {
+          toast('没记上：' + e.message);
+        }
+      }
+
+      async function addReminder(id) {
+        const p = plant(id);
+        if (!p) return;
+        try {
+          await api('/api/tasks', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ domain: 'health', title: `给${p.content}浇水` }),
+          });
+          toast('已加到待办');
+          await refresh();
+        } catch (e) {
+          toast('没加上：' + e.message);
+        }
+      }
+
+      document.getElementById('add-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const input = document.getElementById('plant-name');
+        const name = (input.value || '').trim();
+        if (!name) { toast('先写个名字'); return; }
+        const btn = document.getElementById('add-btn');
+        btn.disabled = true;
+        try {
+          await api('/api/records', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ domain: 'health', kind: 'plant', content: name }),
+          });
+          input.value = '';
+          toast('已添加' + name);
+          await refresh();
+        } catch (err) {
+          toast('没加上：' + err.message);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      boot('garden').then((ok) => {
+        if (!ok) return;
+        document.getElementById('wrap').classList.remove('hidden');
+        refresh().catch((e) => toast('读取失败：' + e.message));
+      });
+    })();
+  </script>
+</body>
+</html>

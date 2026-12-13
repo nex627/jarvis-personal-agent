@@ -15,6 +15,7 @@ import { ArrowRight, Loader2, Plus, RefreshCw, Search, Sparkles } from 'lucide-r
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { useSectionSpy } from '../hooks/useSectionSpy';
+import { staffToolStrip } from '../utils/staff-tool-label';
 import {
   groupDirectorySections,
   type DirectoryEntry,
@@ -62,6 +63,7 @@ function RosterCard({
   onInvoke: (entry: DirectoryEntry) => void;
 }) {
   const isSelf = entry.process === 'custom';
+  const tool = staffToolStrip(entry);
   return (
     <article className={`nc-roster-card${isSelf ? ' is-self' : ''}`}>
       <span
@@ -79,6 +81,16 @@ function RosterCard({
         <p>{entry.title}</p>
       </div>
       <p className="nc-roster-blurb">{entry.blurb}</p>
+      <div className="nc-roster-tool-row">
+        {tool.labels.map((label) => (
+          <span
+            key={label}
+            className={`nc-roster-tool${tool.fallback ? ' is-fallback' : ''}`}
+          >
+            {label}
+          </span>
+        ))}
+      </div>
       <div className="nc-roster-acts">
         <button
           type="button"

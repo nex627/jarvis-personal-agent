@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>概览 · 贾维斯</title>
+  <link rel="stylesheet" href="./tabs.css" />
+  <style>
+    /* docs/255：概览页专属样式，色值只用 tabs.css :root token */
+    .ov-hello { display: flex; align-items: center; gap: 12px; padding: 2px 2px 16px; }
+    .ov-hello .face {
+      width: 46px; height: 46px; flex: 0 0 auto; border-radius: 50%;
+      background: linear-gradient(135deg, var(--primary-light), var(--primary));
+      color: var(--card); display: flex; align-items: center; justify-content: center;
+      font-size: 17px; font-weight: 700;
+    }
+    .ov-hello h2 { margin: 0; font-size: 16px; font-weight: 700; }
+    .ov-hello .line { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
+    .ov-hello .date { margin-left: auto; font-size: 11px; color: var(--faint); flex: 0 0 auto; }
+
+    .proactive {
+      position: relative; margin-bottom: 12px; padding: 14px 13px 13px 14px;
+      border-left: 3px solid var(--primary); border-radius: 0 var(--radius) var(--radius) 0;
+      background: var(--primary-soft);
+    }
+    .proactive .ptag {
+      position: absolute; right: 11px; bottom: 10px;
+      font-size: 10px; color: var(--faint); letter-spacing: .02em;
+    }
+    .proactive .pb { display: block; font-size: 13px; line-height: 1.7; }
+    .proactive .psub { margin: 6px 0 0; font-size: 11px; color: var(--muted); }
+    .proactive .cta {
+      display: inline-block; margin-top: 10px; padding: 6px 14px; border-radius: 999px;
+      background: var(--primary); color: var(--card); font-size: 11px; text-decoration: none;
+    }
+
+    .sys-grid, .quick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .sys-card {
+      display: block; padding: 12px; text-decoration: none; color: var(--ink);
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+    }
+    .sys-card .top { display: flex; align-items: center; gap: 7px; }
+    .sys-card .dot { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: var(--primary); }
+    .sys-card h3 { margin: 0; font-size: 13px; font-weight: 600; }
+    .sys-card .num { margin-left: auto; font-size: 17px; font-weight: 700; }
+    .sys-card small {
+      display: block; margin-top: 7px; font-size: 11px; color: var(--muted);
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+
+    .quick {
+      display: flex; align-items: center; gap: 8px; padding: 11px 12px;
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+      color: var(--ink); font-size: 12px; text-decoration: none;
+    }
+    .quick i { font-style: normal; color: var(--primary); font-size: 13px; }
+
+    .mem-row { display: flex; align-items: flex-start; gap: 9px; padding: 11px 13px; border-bottom: 1px solid var(--border); }
+    .mem-row:last-child { border-bottom: 0; }
+    .mem-row .kind {
+      flex: 0 0 auto; height: 20px; padding: 0 7px; border-radius: 999px;
+      background: var(--primary-soft); color: var(--primary); font-size: 10px; line-height: 20px;
+    }
+    .mem-row .txt { flex: 1 1 auto; min-width: 0; font-size: 12px; word-break: break-word; }
+    .mem-row .ts { flex: 0 0 auto; font-size: 10px; color: var(--faint); }
+
+    .rem-row { display: flex; align-items: center; gap: 9px; padding: 11px 13px; border-bottom: 1px solid var(--border); }
+    .rem-row:last-child { border-bottom: 0; }
+    .rem-row .box { width: 14px; height: 14px; flex: 0 0 auto; border: 1px solid var(--border); border-radius: 4px; }
+    .rem-row .t { flex: 1 1 auto; min-width: 0; font-size: 12px; }
+    .rem-row .d { flex: 0 0 auto; font-size: 10px; color: var(--faint); }
+
+    .mini-empty { padding: 18px 13px; text-align: center; font-size: 11px; color: var(--faint); }
+    .ov-foot { margin: 16px 2px 0; text-align: center; font-size: 10px; color: var(--faint); }
+  </style>
+</head>
+<body>
+  <div class="phone-frame">
+    <header>
+      <a class="icon-btn" href="./index.html" title="回对话" aria-label="回对话">←</a>
+      <h1>概览</h1>
+      <span class="spacer"></span>
+      <button class="icon-btn" id="nav-btn" type="button" title="页面切换" aria-label="页面切换">⋯</button>
+      <div id="nav-menu" class="hidden"></div>
+    </header>
+
+    <div class="scroll hidden" id="wrap" data-auth-hide>
+      <section class="ov-hello" data-block="hello">
+        <span class="face">贾</span>
+        <div>
+          <h2 id="hello">你好</h2>
+          <p class="line" id="hello-line"></p>
+        </div>
+        <span class="date" id="today"></span>
+      </section>
+
+      <section class="proactive" data-block="proactive">
+        <b class="pb" id="p-text"></b>
+        <p class="psub" id="p-sub"></p>
+        <a class="cta" id="p-cta" href="./index.html">去处理</a>
+        <span class="ptag">打开时生成 · 非推送</span>
+      </section>
+
+      <div class="card" data-block="stats">
+        <div class="stats">
+          <div class="stat"><b id="n-rec">0</b><small>今日记录</small></div>
+          <div class="stat"><b id="n-task">0</b><small>未完成待办</small></div>
+          <div class="stat"><b id="n-goal">0</b><small>进行中目标</small></div>
+        </div>
+      </div>
+
+      <div class="group-title">3+1 系统</div>
+      <div class="sys-grid" id="sys-grid" data-block="systems"></div>
+
+      <div class="group-title">快捷操作</div>
+      <div class="quick-grid" data-block="quick">
+        <a class="quick" id="q-record" href="./app.html"><i>＋</i>记一笔</a>
+        <a class="quick" id="q-task" href="./app.html"><i>☑</i>加待办</a>
+        <a class="quick" id="q-goal" href="./app.html"><i>◎</i>定目标</a>
+        <a class="quick" id="q-chat" href="./index.html"><i>◇</i>问一句</a>
+      </div>
+
+      <div class="group-title">最近记忆</div>
+      <div class="card" id="recent" data-block="recent"></div>
+
+      <div class="group-title">进行中提醒</div>
+      <div class="card" id="reminders" data-block="reminders"></div>
+
+      <p class="ov-foot">数据来自你自己的记录、目标与待办 · 只在本应用内可见</p>
+    </div>
+    <div id="toast"></div>
+  </div>
+
+  <script src="./tabs.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const { api, toast, esc, fmt, boot, APP_PREFIX } = window.JarvisTabs;
+
+      const DOMAINS = [
+        { key: 'wealth', name: '财富' },
+        { key: 'mind', name: '心智' },
+        { key: 'health', name: '健康' },
+        { key: 'assistant', name: '助理' },
+      ];
+      const state = { records: [], tasks: [], goals: [] };
+      // 记录 kind 的中文名：库里存的是英文枚举，界面不直接露英文
+      const KIND_LABEL = { expense: '支出', income: '收入', fact: '事实', note: '随记', plant: '植物', plant_log: '养护', water: '浇水' };
+      const kindName = (k) => KIND_LABEL[k] || (String(k || '').trim() || '记录');
+
+      const rows = (d) => (Array.isArray(d && d.rows) ? d.rows : []);
+      const isToday = (ts) => {
+        const t = Number(ts);
+        return !!t && new Date(t).toDateString() === new Date().toDateString();
+      };
+      const pendingTasks = () => state.tasks.filter((t) => t.status !== 'done');
+      const activeGoals = () => state.goals.filter((g) => g.status === 'active');
+
+      function greet() {
+        const h = new Date().getHours();
+        if (h >= 6 && h < 12) return ['早上好', '新的一天，先把重要的一件事挑出来。'];
+        if (h >= 12 && h < 14) return ['中午好', '午间过一遍待办，别让小事堆成山。'];
+        if (h >= 14 && h < 18) return ['下午好', '下午把手上的一件事收个尾。'];
+        if (h >= 18 && h < 22) return ['晚上好', '晚上适合复盘，记一笔今天值得留的。'];
+        return ['夜深了', '这个点还醒着，先把明天要做的事定下来。'];
+      }
+
+      function proactive() {
+        const pend = pendingTasks().length;
+        const todayN = state.records.filter((r) => isToday(r.created_at)).length;
+        // 副句只承载数据摘要，「非推送」由角标表达一次，不重复
+        const sum = `记着 ${state.records.length} 条记录 · ${activeGoals().length} 个目标在推进`;
+        if (pend) {
+          return {
+            text: `今天还有 ${pend} 项待办没动，先挑一件做掉？`,
+            sub: sum,
+            cta: ['看待办', './todo.html'],
+          };
+        }
+        if (todayN) {
+          return {
+            text: `今天已经记了 ${todayN} 条，顺手复盘一下？`,
+            sub: sum,
+            cta: ['看记忆', './memory.html'],
+          };
+        }
+        return {
+          text: '今天还没有记录。说一句、记一笔，我就能开始记事。',
+          sub: sum,
+          cta: ['记一笔', './app.html?domain=wealth&form=record'],
+        };
+      }
+
+      function href(u) { return APP_PREFIX + u; }
+
+      function render() {
+        const [hello, line] = greet();
+        document.getElementById('hello').textContent = hello;
+        document.getElementById('hello-line').textContent = line;
+        const today = new Date();
+        document.getElementById('today').textContent =
+          `${today.getMonth() + 1}月${today.getDate()}日`;
+
+        const p = proactive();
+        document.getElementById('p-text').textContent = p.text;
+        document.getElementById('p-sub').textContent = p.sub;
+        const cta = document.getElementById('p-cta');
+        cta.textContent = p.cta[0];
+        cta.href = href(p.cta[1]);
+
+        document.getElementById('n-rec').textContent =
+          String(state.records.filter((r) => isToday(r.created_at)).length);
+        document.getElementById('n-task').textContent = String(pendingTasks().length);
+        document.getElementById('n-goal').textContent = String(activeGoals().length);
+
+        document.getElementById('sys-grid').innerHTML = DOMAINS.map((d) => {
+          const list = state.records.filter((r) => (r.domain || 'wealth') === d.key);
+          const latest = list.slice().sort((a, b) => Number(b.created_at) - Number(a.created_at))[0];
+          return `<a class="sys-card" href="${esc(href('/app.html?domain=' + d.key))}" data-domain="${d.key}">
+            <div class="top"><span class="dot"></span><h3>${esc(d.name)}</h3><span class="num">${list.length}</span></div>
+            <small>${latest ? esc(latest.content || '') : '还没有记录'}</small>
+          </a>`;
+        }).join('');
+
+        document.getElementById('q-record').href = href('/app.html?domain=wealth&form=record');
+        document.getElementById('q-task').href = href('/app.html?domain=assistant&form=task');
+        document.getElementById('q-goal').href = href('/app.html?domain=wealth&form=goal');
+        document.getElementById('q-chat').href = href('/index.html');
+
+        const recent = state.records.slice()
+          .sort((a, b) => Number(b.created_at) - Number(a.created_at)).slice(0, 3);
+        document.getElementById('recent').innerHTML = recent.length
+          ? recent.map((r) => `<div class="mem-row">
+              <span class="kind">${esc(kindName(r.kind))}</span>
+              <span class="txt">${esc(r.content || '')}</span>
+              <span class="ts">${esc(fmt(r.created_at))}</span>
+            </div>`).join('')
+          : '<div class="mini-empty">还没有记忆 · 去「记一笔」或定个目标</div>';
+
+        const pend = pendingTasks().slice(0, 3);
+        document.getElementById('reminders').innerHTML = pend.length
+          ? pend.map((t) => `<div class="rem-row">
+              <span class="box"></span>
+              <span class="t">${esc(t.title || '')}</span>
+              <span class="d">${esc(t.due_at || '')}</span>
+            </div>`).join('')
+          : '<div class="mini-empty">没有进行中的提醒 · 到「加待办」加一条</div>';
+      }
+
+      boot('overview').then((ok) => {
+        if (!ok) return;
+        document.getElementById('wrap').classList.remove('hidden');
+        Promise.all([
+          api('/api/records?limit=200').catch((e) => { toast('记录读取失败：' + e.message); return { rows: [] }; }),
+          api('/api/tasks?limit=200').catch((e) => { toast('待办读取失败：' + e.message); return { rows: [] }; }),
+          api('/api/goals?limit=200').catch((e) => { toast('目标读取失败：' + e.message); return { rows: [] }; }),
+        ]).then(([rec, task, goal]) => {
+          state.records = rows(rec); state.tasks = rows(task); state.goals = rows(goal);
+          render();
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

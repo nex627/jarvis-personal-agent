@@ -1,3 +1,0 @@
-const i="<!--summon:";function l(t,n){var e;const s=JSON.stringify({kind:t.kind,title:t.title,...t.subtitle?{subtitle:t.subtitle}:{},...(e=t.members)!=null&&e.length?{members:t.members}:{},...t.roleId?{roleId:t.roleId}:{}});return s.includes(`
-`)?n:`${i}${s}-->
-${n}`}function r(t){if(typeof t!="string"||!t.startsWith(i))return null;const n=t.indexOf("-->",i.length);if(n===-1)return null;let s=null;try{const e=JSON.parse(t.slice(i.length,n));e&&(e.kind==="employee"||e.kind==="team")&&typeof e.title=="string"&&e.title.trim()&&(s=e)}catch{s=null}return s}function u(t){const n=t.indexOf("-->",i.length);return n===-1?t:t.slice(n+3).replace(/^\n/,"")}export{l as b,r as p,u as s};

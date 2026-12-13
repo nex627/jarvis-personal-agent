@@ -67,7 +67,9 @@ export function ensureEmbedSchema() {
       redirect_uri  TEXT,
       expires_at    TEXT NOT NULL,
       used_at       TEXT,
-      created_at    TEXT NOT NULL
+      created_at    TEXT NOT NULL,
+      engine_user_id TEXT,
+      engine_username TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_grant_expires ON embed_grants(expires_at);
     CREATE TABLE IF NOT EXISTS embed_tokens (
@@ -76,10 +78,20 @@ export function ensureEmbedSchema() {
       user_id       TEXT NOT NULL,
       org_id        TEXT NOT NULL,
       expires_at    TEXT NOT NULL,
-      created_at    TEXT NOT NULL
+      created_at    TEXT NOT NULL,
+      engine_user_id TEXT,
+      engine_username TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_embed_token_expires ON embed_tokens(expires_at);
   `);
+
+  // docs/238 M2：票据里带上**引擎身份**（调用身份），user_id 仍是平台身份（记账/todos/agent 解析都用它）。
+  // 旧实例的这两张表由 m7 建，CREATE TABLE IF NOT EXISTS 不会补列，显式补一次。
+  for (const t of ['embed_grants', 'embed_tokens']) {
+    const c = all(`PRAGMA table_info(${t})`).map((x) => x.name);
+    if (!c.includes('engine_user_id')) db.exec(`ALTER TABLE ${t} ADD COLUMN engine_user_id TEXT`);
+    if (!c.includes('engine_username')) db.exec(`ALTER TABLE ${t} ADD COLUMN engine_username TEXT`);
+  }
 
   // m13（docs/93 §二 铁律②）：归属挂在账号上。旧实例的 apps 由 m7 建，没有这一列；
   // CREATE TABLE IF NOT EXISTS 不会补列，所以这里显式补一次。
@@ -420,7 +432,7 @@ export function marketFor(orgId) {
  * 用户在 WEAVE 已登录的前提下，为某个应用签一张一次性 code。
  * redirect_uri 必须与应用的 origin_allow 对得上：见 originAllowed()。
  */
-export function issueGrant({ appId, user, redirectUri }) {
+export function issueGrant({ appId, user, redirectUri, platformOrigin, engine }) {
   const app = appById(appId);
   if (!app) return { error: 'app_not_found' };
   if (app.status !== 'active') return { error: 'app_suspended', reason: '应用已停用' };
@@ -432,16 +444,19 @@ export function issueGrant({ appId, user, redirectUri }) {
       reason: '你所在的组织尚未开启该应用，请先在应用市场提交启用申请',
     };
   }
-  if (!originAllowed(app, redirectUri)) {
+  if (!originAllowed(app, redirectUri, platformOrigin)) {
     return { error: 'origin_denied', reason: `redirect_uri 不在白名单：${redirectUri || '(空)'}` };
   }
 
   const code = `wc_${randomBytes(20).toString('hex')}`;
   const expires = new Date(Date.now() + GRANT_TTL_MS).toISOString();
   run(
-    `INSERT INTO embed_grants (code, app_id, user_id, org_id, redirect_uri, expires_at, used_at, created_at)
-     VALUES (?,?,?,?,?,?,NULL,?)`,
+    `INSERT INTO embed_grants
+       (code, app_id, user_id, org_id, redirect_uri, expires_at, used_at, created_at,
+        engine_user_id, engine_username)
+     VALUES (?,?,?,?,?,?,NULL,?,?,?)`,
     code, appId, user.user_id, user.org_id, redirectUri || null, expires, now(),
+    engine?.id || null, engine?.username || null,
   );
   run('DELETE FROM embed_grants WHERE expires_at < ?', now());
   return { code, expires_at: expires, app };
@@ -472,12 +487,17 @@ export function redeemGrant({ appId, code, secret }) {
   run('UPDATE embed_grants SET used_at = ? WHERE code = ?', now(), g.code);  const token = `wt_${randomBytes(32).toString('hex')}`;
   const expires = new Date(Date.now() + TOKEN_TTL_MS).toISOString();
   run(
-    `INSERT INTO embed_tokens (token, app_id, user_id, org_id, expires_at, created_at)
-     VALUES (?,?,?,?,?,?)`,
+    `INSERT INTO embed_tokens
+       (token, app_id, user_id, org_id, expires_at, created_at, engine_user_id, engine_username)
+     VALUES (?,?,?,?,?,?,?,?)`,
     token, appId, g.user_id, g.org_id, expires, now(),
+    g.engine_user_id || null, g.engine_username || null,
   );
   run('DELETE FROM embed_tokens WHERE expires_at < ?', now());
-  return { token, expires_at: expires, user_id: g.user_id, org_id: g.org_id };
+  return {
+    token, expires_at: expires, user_id: g.user_id, org_id: g.org_id,
+    engine_user_id: g.engine_user_id || null, engine_username: g.engine_username || null,
+  };
 }
 
 /**
@@ -487,7 +507,7 @@ export function redeemGrant({ appId, code, secret }) {
  * 再走一遍 code 只是把同一个事实写两遍。仅用于本地演示页与自家的第一方页面。
  * **跨域接入方必须走 authorize + token 两步**，否则 secret 就白设了。
  */
-export function issueTokenDirect({ appId, user }) {
+export function issueTokenDirect({ appId, user, engine }) {
   const app = appById(appId);
   if (!app) return { error: 'app_not_found' };
   if (app.status !== 'active') return { error: 'app_suspended' };
@@ -495,9 +515,11 @@ export function issueTokenDirect({ appId, user }) {
   const token = `wt_${randomBytes(32).toString('hex')}`;
   const expires = new Date(Date.now() + TOKEN_TTL_MS).toISOString();
   run(
-    `INSERT INTO embed_tokens (token, app_id, user_id, org_id, expires_at, created_at)
-     VALUES (?,?,?,?,?,?)`,
+    `INSERT INTO embed_tokens
+       (token, app_id, user_id, org_id, expires_at, created_at, engine_user_id, engine_username)
+     VALUES (?,?,?,?,?,?,?,?)`,
     token, appId, user.user_id, user.org_id, expires, now(),
+    engine?.id || null, engine?.username || null,
   );
   run('DELETE FROM embed_tokens WHERE expires_at < ?', now());
   return { token, expires_at: expires };
@@ -509,6 +531,7 @@ export function verifyToken(token) {
   if (!raw) return null;
   const row = one(
     `SELECT t.token, t.app_id, t.user_id, t.org_id, t.expires_at,
+            t.engine_user_id, t.engine_username,
             a.slug, a.name, a.status, a.origin_allow
        FROM embed_tokens t JOIN apps a ON a.id = t.app_id
       WHERE t.token = ?`,
@@ -520,6 +543,16 @@ export function verifyToken(token) {
     return null;
   }
   if (row.status !== 'active') return null;
+  // docs/214 §1-2：票据只在「签发它的组织当前仍启用该应用」时有效。
+  // 少了这一句，收回应用到 token 过期之间（TOKEN_TTL_MS）旧票据照样能进。
+  const stillEnabled = one(
+    "SELECT 1 FROM org_app_enables WHERE org_id = ? AND app_id = ? AND status = 'active'",
+    row.org_id, row.app_id,
+  );
+  if (!stillEnabled) {
+    run('DELETE FROM embed_tokens WHERE token = ?', raw);
+    return null;
+  }
   return row;
 }
 
@@ -535,19 +568,33 @@ function parseList(json) {
 }
 
 /** 白名单比对：拿 origin 比，不拿完整 URL 比 —— 路径千变万化，域名是稳定的。 */
-export function originAllowed(app, url) {
+export function originAllowed(app, url, platformOrigin) {
   // 不跳转就不存在开放重定向风险，不需要白名单。这一条是为了让
   // 「不带 redirect_uri 的调试调用」能走通，否则本地对握手要先去配白名单。
   if (!url) return true;
-  let origin;
+  let u;
   try {
-    origin = new URL(url).origin;
+    u = new URL(url);
   } catch {
     return false;
   }
+  // 219 §9.10：同源反代应用的回调地址是平台自己的 /app/<slug>/ 前缀，
+  // 不是外部域名，不该登记进 origin_allow（那只按 origin 判，放行等于放行平台任意路径）。
+  // 仅在调用方显式传入 platformOrigin 时生效，且路径必须精确落在同一 slug 下。
+  if (platformOrigin) {
+    let po;
+    try { po = new URL(platformOrigin).origin; } catch { po = null; }
+    // 222：子路径部署（如 /base-test/）时回调是 /base-test/app/<slug>/...，
+    // 用 indexOf 定位 '/app/<slug>/'，前面的外层段任意；根路径时为 0，行为不变。
+    const marker = `/app/${app.slug}/`;
+    const at = u.pathname.indexOf(marker);
+    if (po && u.origin === po && at >= 0) return true;
+  }
   const list = parseList(app.origin_allow);
   if (list.includes('*')) return true;
-  return list.includes(origin);
+  // 白名单按 origin 比对，不是完整 URL。这里必须拿解析后的 u.origin；
+  // 曾误写成未定义的 origin，导致所有带 redirect_uri 的授权 500（2026-12-02 实测）。
+  return list.includes(u.origin);
 }
 
 /** CORS 头：只有白名单里的域才回 Access-Control-Allow-Origin，不对的就当没听见。 */

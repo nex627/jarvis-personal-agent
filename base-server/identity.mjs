@@ -42,6 +42,23 @@ export function ensureIdentitySchema() {
   if (columnsOf('accounts').length && !columnsOf('accounts').includes('email')) {
     db.exec('ALTER TABLE accounts ADD COLUMN email TEXT');
   }
+  // docs/238 M1：调用身份落在**引擎账号**上。这两列是引擎侧 users.id / username，
+  // 不是平台身份；accounts 记它，是为了"授权时知道该桥到哪个引擎账号"，而不是再造一个。
+  const acctCols = columnsOf('accounts');
+  if (acctCols.length && !acctCols.includes('engine_user_id')) {
+    db.exec('ALTER TABLE accounts ADD COLUMN engine_user_id TEXT');
+  }
+  if (acctCols.length && !acctCols.includes('engine_username')) {
+    db.exec('ALTER TABLE accounts ADD COLUMN engine_username TEXT');
+  }
+  // 一个引擎账号只能出现在一行（docs/238 §4.3 方案 i：一个引擎身份只归属一个组织）。
+  // 建索引失败不拖垮启动，但要吼一声：多半是存量已有重复绑定，得人工决定留哪行。
+  try {
+    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS ux_accounts_engine_user
+               ON accounts(engine_user_id) WHERE engine_user_id IS NOT NULL`);
+  } catch (e) {
+    console.warn('[identity] ux_accounts_engine_user 建索引失败，请检查 accounts 重复绑定：', e.message);
+  }
   db.exec(`
     CREATE TABLE IF NOT EXISTS odoo_user_map (
       org_id      TEXT NOT NULL,

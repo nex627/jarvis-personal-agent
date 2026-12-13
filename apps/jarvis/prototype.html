@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>贾维斯 · 3+1 页面风格原型</title>
+<style>
+  :root {
+    /* docs/213 §2.1 唯一色源 —— 原型中唯一允许出现 hex 的位置 */
+    --background: #faf8f2;
+    --card: #ffffff;
+    --foreground: #1c2b3a;
+    --muted-foreground: #6d7686;
+    --primary: #1e3a5f;
+    --accent: #f5efe2;
+    --border: #e3ddcf;
+    --muted: #f0ece2;
+    --destructive: #b3402a;
+    --bronze: #a1743a; /* 仅图表第 2 系列，非强调色 */
+    --radius-sm: 4px;
+    --radius-lg: 8px;
+    --radius-xl: 12px;
+    --radius-2xl: 16px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    line-height: 1.6;
+  }
+  .shell { max-width: 1080px; margin: 0 auto; padding: 0 24px 48px; }
+
+  /* PageShell 页头四件套 */
+  header { padding: 28px 0 20px; border-bottom: 1px solid var(--border); }
+  .head-row { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 40px; height: 40px; border-radius: var(--radius-lg);
+    background: var(--primary); color: var(--card);
+    display: grid; place-items: center; font-size: 16px; font-weight: 700;
+  }
+  h1 { margin: 0; font-size: 23px; font-weight: 600; letter-spacing: .3px; }
+  .badge {
+    font-size: 11px; padding: 2px 8px; border-radius: var(--radius-sm);
+    background: var(--accent); color: var(--primary); font-weight: 600;
+  }
+  .head-actions { margin-left: auto; display: flex; gap: 8px; }
+  .subtitle { margin: 12px 0 0; font-size: 12px; color: var(--muted-foreground); }
+  .prototype-note { margin: 6px 0 0; font-size: 11px; color: var(--muted-foreground); }
+
+  button {
+    font: inherit; font-size: 13px; cursor: pointer;
+    padding: 8px 16px; border-radius: var(--radius-lg);
+    border: 1px solid var(--border); background: var(--card); color: var(--foreground);
+  }
+  button:hover { border-color: var(--primary); color: var(--primary); }
+  button.primary { background: var(--primary); border-color: var(--primary); color: var(--card); font-weight: 600; }
+  button.primary:hover { opacity: .9; color: var(--card); }
+
+  .tabs { display: flex; gap: 8px; margin: 20px 0 24px; flex-wrap: wrap; }
+  .tab {
+    padding: 8px 18px; font-size: 13px; border-radius: var(--radius-lg);
+    border: 1px solid var(--border); background: var(--card); color: var(--muted-foreground);
+    cursor: pointer;
+  }
+  .tab.active { background: var(--primary); border-color: var(--primary); color: var(--card); font-weight: 600; }
+  .tab-mark { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: var(--radius-sm); background: var(--accent); color: var(--primary); font-size: 11px; margin-right: 6px; }
+  .tab.active .tab-mark { background: var(--card); color: var(--primary); }
+
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius-xl); padding: 20px;
+  }
+  .card-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 14px; }
+  .card-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
+  .demo-tag {
+    margin-left: auto; font-size: 11px; color: var(--muted-foreground);
+    border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 1px 6px;
+  }
+  .metric { font-size: 23px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.3; }
+  .metric small { font-size: 12px; font-weight: 400; color: var(--muted-foreground); }
+  .delta { font-size: 12px; color: var(--destructive); }
+  .desc { font-size: 12px; color: var(--muted-foreground); margin: 6px 0 0; }
+
+  .bar-row { display: flex; align-items: center; gap: 10px; font-size: 12px; margin: 8px 0; }
+  .bar-row .label { width: 64px; color: var(--muted-foreground); flex: none; }
+  .bar-track { flex: 1; height: 8px; border-radius: var(--radius-sm); background: var(--muted); overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: var(--radius-sm); background: var(--primary); }
+  .bar-fill.alt { background: var(--bronze); }
+  .bar-row .val { width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+
+  .chart { display: flex; align-items: flex-end; gap: 6px; height: 88px; padding-top: 8px; }
+  .chart .col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; }
+  .chart .col i { width: 100%; max-width: 26px; border-radius: var(--radius-sm) var(--radius-sm) 0 0; background: var(--primary); display: block; }
+  .chart .col:nth-child(even) i { background: var(--bronze); }
+  .chart .col span { font-size: 11px; color: var(--muted-foreground); margin-top: 4px; }
+
+  .list { list-style: none; padding: 0; margin: 0; }
+  .list li { display: flex; align-items: center; gap: 10px; font-size: 13px; padding: 9px 0; border-bottom: 1px solid var(--border); }
+  .list li:last-child { border-bottom: none; }
+  .list .time { margin-left: auto; font-size: 11px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+  .list .amount { font-variant-numeric: tabular-nums; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); flex: none; }
+  .dot.warn { background: var(--destructive); }
+  .dot.alt { background: var(--bronze); }
+
+  .todo input { accent-color: var(--primary); width: 16px; height: 16px; }
+  .todo.done label { color: var(--muted-foreground); text-decoration: line-through; }
+
+  .callout { border-left: 3px solid var(--destructive); padding: 10px 12px; background: var(--accent); border-radius: var(--radius-sm); font-size: 13px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
+
+  .form { display: none; margin-top: 16px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--card); }
+  .form.open { display: block; }
+  .form-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .form input, .form select {
+    font: inherit; font-size: 13px; padding: 8px 10px; color: var(--foreground);
+    border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card);
+  }
+  .form input { flex: 1; min-width: 180px; }
+  .form input.amount { flex: 0 0 110px; }
+  .hint { font-size: 11px; color: var(--muted-foreground); margin-top: 8px; }
+  footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 11px; color: var(--muted-foreground); }
+
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header>
+    <div class="head-row">
+      <div class="logo">J</div>
+      <h1>贾维斯</h1>
+      <span class="badge">3+1</span>
+      <div class="head-actions">
+        <button type="button" onclick="alert('对话页已在独立入口，本原型不内嵌')">对话</button>
+        <button type="button" class="primary" onclick="document.getElementById('form').classList.toggle('open')">记一笔</button>
+      </div>
+    </div>
+    <p class="subtitle">财富 · 心智 · 健康 · 助理 —— 由 小秘书 陪你一屏看清今天，随手记下这一笔。</p>
+    <p class="prototype-note">风格原型 · 卡片中标注「示意」的数值仅用于看版式，不是真实数据。</p>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button type="button" class="tab active" data-tab="wealth"><span class="tab-mark">财</span>财富</button>
+    <button type="button" class="tab" data-tab="mind"><span class="tab-mark">心</span>心智</button>
+    <button type="button" class="tab" data-tab="health"><span class="tab-mark">健</span>健康</button>
+    <button type="button" class="tab" data-tab="assistant"><span class="tab-mark">助</span>助理</button>
+  </div>
+
+  <div class="form" id="form">
+    <div class="form-row">
+      <input type="text" placeholder="记什么？例如：午餐 38 元">
+      <input type="text" class="amount" placeholder="金额">
+      <select><option>财富</option><option>心智</option><option>健康</option><option>助理</option></select>
+      <button type="button" onclick="document.getElementById('form').classList.remove('open')">保存</button>
+      <button type="button" onclick="document.getElementById('form').classList.remove('open')">取消</button>
+    </div>
+    <p class="hint">产品版：POST /api/records，成功后刷新列表与趋势；失败展示错误原因。</p>
+  </div>
+
+  <!-- 财富 -->
+  <section class="panel active" data-panel="wealth">
+    <div class="grid">
+      <article class="card">
+        <div class="card-head"><h2>资产总览</h2><span class="demo-tag">示意</span></div>
+        <div class="metric">¥ 128,400 <small>总资产</small></div>
+        <p class="delta">本月 +¥ 3,260</p>
+        <p class="desc">真实版：由 records(amount) 汇总；无数据时展示空态与「记一笔」入口。</p>
+      </article>
+      <article class="card">
+        <div class="card-head"><h2>收入趋势</h2><span class="demo-tag">示意</span></div>
+        <div class="chart">
+          <div class="col"><i style="height:38%"></i><span>7月</span></div>
+          <div class="col"><i style="height:52%"></i><span>8月</span></div>
+          <div class="col"><i style="height:44%"></i><span>9月</span></div>
+          <div class="col"><i style="height:68%"></i><span>10月</span></div>
+          <div class="col"><i style="height:56%"></i><span>11月</span></div>
+          <div class="col"><i style="height:82%"></i><span>12月</span></div>
+        </div>
+      </article>
+      <article class="card">
+        <div class="card-head"><h2>储蓄目标</h2><span class="demo-tag">示意</span></div>
+        <div class="bar-row"><span class="label">年底 5 万</span><span class="bar-track"><span class="bar-fill" style="width:72%"></span></span><span class="val">72%</span></div>
+        <p class="desc">真实版：读 goals(domain=wealth, status=active)。</p>
+      </article>
+      <article class="card">
+        <div class="card-head"><h2>预警信号</h2><span class="demo-tag">示意</span></div>
+        <div class="callout">餐饮支出连续 3 周上升，本周已超月均 18%。</div>
+        <p class="desc">真实版：一期不做自动预警，此卡显示空态与判断口径。</p>
+      </article>
+      <article class="card">
+        <div class="card-head"><h2>本月收支</h2><span class="demo-tag">示意</span></div>
+        <div class="bar-row"><span class="label">收入</span><span class="bar-track"><span class="bar-fill" style="width:82%"></span></span><span class="val">8,200</span></div>
+        <div class="bar-row"><span class="label">支出</span><span class="bar-track"><span class="bar-fill alt" style="width:56%"></span></span><span class="val">4,940</span></div>
+        <div class="bar-row"><span class="label">结余</span><span class="bar-track"><span class="bar-fill" style="width:40%"></span></span><span class="val">3,260</span></div>
+      </article>
+      <article class="card">
+        <div class="card-head"><h2>最近记录</h2></div>
+        <ul class="list">
+          <li><span class="dot"></span><span>午餐</span><span class="time">12-04 12:10</span><span class="amount">38 元</span></li>
+          <li><span class="dot alt"></span><span>地铁月卡</span><span class="time">12-03 08:20</span><span class="amount">150 元</span></li>
+          <li><span class="dot"></span><span>项目奖金</span><span class="time">12-01 18:40</span><span class="amount">3,000 元</span></li>
+        </ul>
+        <p class="desc">真实版：GET /api/records?domain=wealth。</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- 心智 -->
+  <section class="panel" data-panel="mind">
+    <div class="grid">
+      <article class="card">
+        <div class="card-head"><h2>学习进度</h2><span class="demo-tag">示意</span></div>
+        <div class="bar-row"><span class="label">Python</span><span class="bar-track"><span class="bar-fill" style="width:75%"></span></span><span class="val">75%</span></div>
+        <div class="bar-row"><span class="label">英语</span><span class="bar-track"><span class="bar-fill" style="width:40%"></span></span><span class="val">40%</span></div>
+        <div class="bar-row"><span class="label">阅读</span><span class="bar-track"><span class="bar-fill alt" style="width:60%"></span></span><span class="val">60%</span></div>
+      </article>
+      <article class="card">
+        <div class="card-head"><h2>习惯连续</h2><span class="demo-tag">示意</span></div>
+        <ul class="list">
+          <li><span class="dot"></span><span>早起</span><span class="time">连续 21 天</span></li>
+          <li><span class="dot alt"></span><span>阅读</span><span class="time">连续 14 天</span></li>
+          <li><span class="dot"></span><span>冥想</span><span class="time">连续 7 天</span></li>
+        </ul>
+      </article>
+      <article class="card">
+        <div class="card-head"><h2>今日思维模型</h2><span class="demo-tag">示意</span></div>
+        <div class="metric" style="font-size:19px">二阶思维</div>
+        <p class="desc">「然后呢？」—— 不只看到第一步结果，继续推演第二步、第三步。</p>
+      </article>
+      <article class="card">
+        <div class="card-head"><h2>复盘日历</h2><span class="demo-tag">示意</span></div>
+        <div class="chart">
+          <div class="col"><i style="height:70%"></i><span>一</span></div>
+          <div class="col"><i style="height:30%"></i><span>二</span></div>
+          <div class="col"><i style="height:85%"></i><span>三</span></div>
+          <div class="col"><i style="height:45%"></i><span>四</span></div>
+          <div class="col"><i style="height:90%"></i><span>五</span></div>
+        </div>
+      </article>
+      <article class="card" style="grid-column: 1 / -1">
+        <div class="card-head"><h2>偏差检测</h2><span class="demo-tag">示意</span></div>
+        <div class="callout">确认偏误风险：最近三条记录都在支持同一个判断，试试找一个反例。</div>
+        <p class="desc">真实版：一期不做自动检测，此卡显示空态与「手动复盘」入口。</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- 健康 -->
+  <section class="panel" data-panel="health">
+    <div class="grid">
+      <article class="card">
+        <div class="card-head"><h2>今日训练</h2><span class="demo-tag">示意</span></div>
+        <ul class="list">
+          <li><span class="dot"></span><span>深蹲</span><span class="time">80kg · 3×10</span></li>
+          <li><span class="dot alt"></span><span>卧推</span><span class="time">60kg · 4×8</span></li>
+        </ul>
+      </article>
+      <article class="card">
+        <div class="card-head"><h2>昨晚睡眠</h2><span class="demo-tag">示意</span></div>
+        <div class="metric">82 <small>分</small></div>
+        <p class="desc">7.5 小时 · 23:00 → 06:30 · 中途醒来 1 次</p>
+      </article>
+      <article class="card">
+        <div class="card-head"><h2>体能趋势</h2><span class="demo-tag">示意</span></div>
+        <div class="bar-row"><span class="label">体重</span><span class="bar-track"><span class="bar-fill" style="width:45%"></span></span><span class="val">稳定</span></div>
+        <div class="bar-row"><span class="label">力量</span><span class="bar-track"><span class="bar-fill alt" style="width:80%"></span></span><span class="val">上升</span></div>
+      </article>
+      <article class="card">
+        <div class="card-head"><h2>情绪状态</h2><span class="demo-tag">示意</span></div>
+        <div class="metric" style="font-size:19px">平稳</div>
+        <p class="desc">本周 5 天记录；压力自评 3 / 10。</p>
+      </article>
+      <article class="card" style="grid-column: 1 / -1">
+        <div class="card-head"><h2>用药提醒</h2><span class="demo-tag">示意</span></div>
+        <ul class="list">
+          <li><span class="dot"></span><span>维生素 D</span><span class="time">早餐后</span></li>
+          <li><span class="dot alt"></span><span>鱼油</span><span class="time">晚餐后</span></li>
+        </ul>
+        <p class="desc">真实版：读 tasks(domain=health)，提醒时间来自 due_at。</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- 助理 -->
+  <section class="panel" data-panel="assistant">
+    <div class="grid">
+      <article class="card">
+        <div class="card-head"><h2>今日待办</h2></div>
+        <ul class="list todo">
+          <li><input type="checkbox"><label>交报告</label><span class="time">15:00</span></li>
+          <li class="done"><input type="checkbox" checked><label>回复邮件</label><span class="time">已完成</span></li>
+          <li><input type="checkbox"><label>买菜</label><span class="time">18:00</span></li>
+          <li><input type="checkbox"><label>预约体检</label><span class="time">明天</span></li>
+        </ul>
+        <p class="desc">真实版：GET /api/tasks?status=pending；勾选新建 done 记录。</p>
+      </article>
+      <article class="card">
+        <div class="card-head"><h2>提醒</h2><span class="demo-tag">示意</span></div>
+        <ul class="list">
+          <li><span class="dot warn"></span><span>吃药</span><span class="time">14:00</span></li>
+          <li><span class="dot alt"></span><span>遛狗</span><span class="time">18:00</span></li>
+          <li><span class="dot"></span><span>疫苗</span><span class="time">明天</span></li>
+        </ul>
+      </article>
+      <article class="card" style="grid-column: 1 / -1">
+        <div class="card-head"><h2>快速动作</h2></div>
+        <div class="actions">
+          <button type="button" onclick="alert('产品版：POST /api/tasks')">加待办</button>
+          <button type="button" onclick="alert('产品版：POST /api/goals')">定目标</button>
+        </div>
+        <p class="hint">一屏只有一个实底主按钮（页头「记一笔」）；此处按钮全部为描边态。</p>
+      </article>
+    </div>
+  </section>
+
+  <footer>
+    原型版本 2026-12-04 · 对应 docs/243 · 助手显示名采用推荐值「小秘书」，待确认 · 关掉这个页面不会有任何数据写入
+  </footer>
+</div>
+
+<script>
+  document.querySelectorAll('.tab').forEach(function (tab) {
+    tab.addEventListener('click', function () {
+      document.querySelectorAll('.tab').forEach(function (t) { t.classList.remove('active'); });
+      document.querySelectorAll('.panel').forEach(function (p) { p.classList.remove('active'); });
+      tab.classList.add('active');
+      var panel = document.querySelector('[data-panel="' + tab.dataset.tab + '"]');
+      if (panel) panel.classList.add('active');
+    });
+  });
+  document.querySelectorAll('.todo input').forEach(function (box) {
+    box.addEventListener('change', function () { box.closest('li').classList.toggle('done', box.checked); });
+  });
+</script>
+</body>
+</html>

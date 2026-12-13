@@ -1,0 +1,16 @@
+{
+  "name": "jarvis-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "贾维斯 · 智能应用（对话链路 + 四域页面 + MCP 工具 + 自有数据三表）",
+  "engines": { "node": ">=22.5" },
+  "scripts": {
+    "start": "node server.mjs",
+    "verify": "node verify-t3t4.mjs",
+    "verify:mvp": "node verify-mvp.mjs",
+    "verify:t5": "node verify-t5.mjs",
+    "verify:replica": "node verify-replica.mjs",
+    "verify:tabs": "node verify-tabs.mjs"
+  }
+}

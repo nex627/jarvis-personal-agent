@@ -11,6 +11,7 @@ import { tenantBrandName } from '@/config/tenant';
 // Neo 版与经典版共用同一份真实名册（hooks/useTeamDirectory），不再有前端写死的名册。
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useUiStyle } from '../hooks/useUiStyle';
+import { staffToolStrip } from '../utils/staff-tool-label';
 import { NeoTeamWorkspace } from '../components/NeoTeamWorkspace';
 import { PageShell } from '../components/layout/PageShell';
 import { Link, useNavigate } from 'react-router-dom';
@@ -45,7 +46,7 @@ import { templateCoverRole } from '../config/expert-team-templates';
 import { useSummonIntentStore } from '../stores/summon-intent';
 import type { SummonSelection } from '../components/chat/SummonPicker';
 import type { ExpertTeamTemplate } from '../config/expert-team-templates';
-import { taskKindForRole } from '../services/team-directory';
+
 
 /** 没有真人头像时用的 emoji 角色牌。 */
 function EmojiAvatar({ entry }: { entry: DirectoryEntry }) {
@@ -69,6 +70,7 @@ function EmployeeCard({
   busy: boolean;
   onInvoke: (entry: DirectoryEntry) => void;
 }) {
+  const tool = staffToolStrip(entry);
   return (
     <article className="flex flex-col overflow-hidden rounded-2xl border border-[#e7dfd1] bg-white shadow-[0_3px_16px_rgba(88,72,46,0.06)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#cda86d] hover:shadow-[0_10px_28px_rgba(88,72,46,0.12)]">
       <div className="flex gap-4 p-4">
@@ -91,9 +93,24 @@ function EmployeeCard({
             {entry.title}
           </p>
           {/* 一句话职责：名册原文（后端 blurb），不重写 */}
-          <p className="mt-2 line-clamp-4 text-xs leading-5 text-[#756d62]">
+          <p className="mt-2 line-clamp-3 text-xs leading-5 text-[#756d62]">
             {entry.blurb}
           </p>
+          {/* 已接工具中文名（docs/229）：只列 ready，有几个列几个，不省略 */}
+          <div className="mt-1.5 flex flex-wrap gap-1">
+            {tool.labels.map((label) => (
+              <span
+                key={label}
+                className={`rounded border px-1.5 py-px text-[10px] leading-4 ${
+                  tool.fallback
+                    ? 'border-dashed border-[#e7dfd1] text-[#b5a894]'
+                    : 'border-[#e7dfd1] bg-[#faf7f1] text-[#8a6b42]'
+                }`}
+              >
+                {label}
+              </span>
+            ))}
+          </div>
         </div>
       </div>
       <div className="mt-auto flex gap-2 border-t border-[#eee7dc] p-3">
@@ -187,24 +204,16 @@ export function DigitalStaffPage() {
     sections.map((s) => s.key),
   );
 
-  /**
-   * 「召唤」= 把人放进聊天输入框等我说话（带 summon chip），**不再直接开一段对话**。
-   * 用户心智：召唤是「请这个人来」，不是「替我发第一条消息」——所以只投递意图，
-   * 由 MessageInput 挂载时消费（见 stores/summon-intent）。
+    /**
+   * 「叫它来帮忙」= 进新建对话页，并在「专家」标签里预选这位数字员工（docs/228，纯前端）。
+   * 旧做法写 summon-intent 再跳 /chat 输入框 chip，实测 chip 会因输入框重挂载丢失、
+   * 且落点是已有会话而非新对话。现改为直接带 profile 参数跳 /chat/new。
+   * profile_id 与 /api/agent-profiles 的 id 同构（owner_uuid::role_id），无需映射。
+   * 不代发第一句：用户开口发出第一句后才由新建对话页建会话。
    */
   const handleSummon = useCallback(
     (entry: DirectoryEntry) => {
-      const selection: SummonSelection = {
-        kind: 'employee',
-        id: entry.profile_id,
-        roleId: entry.role_id,
-        taskKind: taskKindForRole(entry.role_id),
-        name: entry.name,
-        title: entry.title,
-        ...(entry.avatar_url ? { avatar: entry.avatar_url } : {}),
-      };
-      useSummonIntentStore.getState().request(selection);
-      navigate('/chat');
+      navigate(`/chat/new?profile=${encodeURIComponent(entry.profile_id)}`);
     },
     [navigate],
   );

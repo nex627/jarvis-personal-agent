@@ -27,7 +27,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuthStore } from '../stores/auth';
-import { useSummonIntentStore } from '../stores/summon-intent';
+
 import {
   useTeamDirectory,
   type DirectoryProcess,
@@ -38,8 +38,7 @@ import {
   fetchRoleInsights,
   fetchTeamActivity,
   actOnInsight,
-  distillInsights,
-  taskKindForRole,
+  distillInsights,
   type AgentTaskRecord,
   type AgentTaskSource,
   type DetailStatus,
@@ -294,24 +293,15 @@ export function DigitalStaffDetailPage() {
   const adoptedInsights = insights.filter((i) => i.status === 'adopted');
   const draftInsights = insights.filter((i) => i.status === 'draft');
 
-  /**
-   * 召唤：把员工（可带一个场景）放进 /chat 输入框，由用户自己开口。
-   * 系统里没有「为新对话开专属路由」这回事，所以文案不写「已开始对话」。
+    /**
+   * 「叫它来帮忙」/「用它聊这个」= 进新建对话页并预选这位员工（docs/228，纯前端）。
+   * 场景标签只用于文案提示，不再塞进 /chat 输入框 chip；新对话页读 ?profile= 选中专家。
+   * 不代发第一句：用户自己开口、发出第一句后才建会话。
    */
   const summon = useCallback(
-    (sceneLabel?: string) => {
+    (_sceneLabel?: string) => {
       if (!entry) return;
-      useSummonIntentStore.getState().request({
-        kind: 'employee',
-        id: entry.profile_id,
-        roleId: entry.role_id,
-        taskKind: taskKindForRole(entry.role_id),
-        name: entry.name,
-        title: entry.title,
-        ...(entry.avatar_url ? { avatar: entry.avatar_url } : {}),
-        ...(sceneLabel ? { defaultBrief: `想请你帮我做「${sceneLabel}」：` } : {}),
-      });
-      navigate('/chat');
+      navigate(`/chat/new?profile=${encodeURIComponent(entry.profile_id)}`);
     },
     [entry, navigate],
   );

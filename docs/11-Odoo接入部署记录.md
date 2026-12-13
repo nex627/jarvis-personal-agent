@@ -1,5 +1,8 @@
 # 外贸版 Odoo 接入部署记录（2026-11-04）
 
+> 🗄 **上一代历史材料（docs/00–86）**：仅作历史留档，不是本平台的现行依据。现行口径见 [`docs/README.md`](README.md)。
+
+
 > 目标：把 `D:\dev\odoo-port-20261102-release` 那套 Odoo 能力落到外贸版（`waimao.sanshiai.com`）。
 > 本文只记**实际做了什么、怎么验、怎么回滚**；方案背景见交付包 `README.md`。
 

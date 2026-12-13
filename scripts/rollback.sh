@@ -47,6 +47,10 @@ done
 echo "==> 回退镜像到 $TAG"
 docker tag "sanshi-base-server:$TAG" sanshi-base-server:dev
 docker tag "sanshi-engine:$TAG" sanshi-engine:dev
+# social-growth 是 219 §9 新增：旧版本没有这个镜像，存在才回退（老版本平台本就没有 /app/ 路由）
+if docker image inspect "social-growth:$TAG" >/dev/null 2>&1; then
+  docker tag "social-growth:$TAG" social-growth:dev
+fi
 docker compose up -d --no-build
 
 echo

@@ -1,5 +1,8 @@
 # Appendix A - File ownership census (generated 2026-11-08, read-only)
 
+> 🗄 **上一代历史材料（docs/00–86）**：仅作历史留档，不是本平台的现行依据。现行口径见 [`docs/README.md`](README.md)。
+
+
 Root: D:/dev/waimao vs D:/dev/hc-upstream. Rule: same filename in upstream => Core; waimao-only => suggested layer by prefix. All suggestions are PENDING P0 review, not decisions.
 
 | Area | File | In upstream | Suggested layer | Basis |

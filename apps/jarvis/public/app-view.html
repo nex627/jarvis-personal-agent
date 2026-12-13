@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>应用 · 贾维斯</title>
+  <link rel="stylesheet" href="./tabs.css" />
+  <style>
+    /* docs/265：AnyApp 通用渲染页。样式只吃 token，不为任何具体 app 写规则。 */
+    .vtabs {
+      flex: 0 0 auto; display: flex; gap: 8px; padding: 10px 16px 2px;
+      overflow-x: auto; scrollbar-width: none;
+    }
+    .vtabs::-webkit-scrollbar { display: none; }
+    .vtabs:empty { display: none; }
+    .vtab {
+      flex: 0 0 auto; font: inherit; font-size: 12px; cursor: pointer;
+      padding: 6px 13px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--card); color: var(--muted);
+    }
+    .vtab.on { background: var(--primary-soft); color: var(--primary); border-color: var(--primary-soft); }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); overflow: hidden; margin-bottom: 14px;
+    }
+    .group-title {
+      margin: 16px 2px 8px; font-size: 11px; font-weight: 600;
+      letter-spacing: .8px; color: var(--faint);
+    }
+    .group-title:first-child { margin-top: 4px; }
+
+    .ae-head {
+      display: grid; gap: 8px; padding: 9px 13px;
+      font-size: 11px; font-weight: 600; letter-spacing: .04em;
+      color: var(--faint); background: var(--panel); border-bottom: 1px solid var(--border);
+    }
+    .ae-head span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ae-row {
+      display: grid; gap: 8px; padding: 12px 13px; font-size: 13px;
+      border-bottom: 1px solid var(--border); cursor: pointer; align-items: center;
+    }
+    .ae-body .ae-row { grid-template-columns: var(--grid); }
+    .ae-row:last-child { border-bottom: 0; }
+    .ae-row:active { background: var(--panel); }
+    .ae-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ae-strong { font-weight: 600; }
+    .ae-num { text-align: right; font-variant-numeric: tabular-nums; }
+    .ae-dim { color: var(--faint); font-size: 11px; }
+    .ae-empty { padding: 26px 13px; text-align: center; font-size: 12px; color: var(--faint); }
+    .ae-empty.small { padding: 12px 0; text-align: left; }
+
+    .ae-detail { padding: 4px 0; }
+    .ae-kv { display: flex; gap: 12px; padding: 11px 13px; border-bottom: 1px solid var(--border); }
+    .ae-kv:last-child { border-bottom: 0; }
+    .ae-k { flex: 0 0 84px; font-size: 12px; color: var(--faint); }
+    .ae-v { flex: 1 1 auto; min-width: 0; font-size: 13px; word-break: break-word; }
+
+    .ae-rel { margin-top: 16px; }
+    .ae-rel-title {
+      font-size: 11px; font-weight: 600; letter-spacing: .8px;
+      color: var(--faint); margin: 0 2px 8px;
+    }
+    .ae-rel-row {
+      display: flex; gap: 10px; align-items: baseline;
+      padding: 10px 13px; font-size: 13px;
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 10px; margin-bottom: 8px;
+    }
+    .ae-rel-row .ae-dim { margin-left: auto; }
+
+    .fab {
+      position: absolute; right: 18px; bottom: 22px; z-index: 4;
+      width: 50px; height: 50px; border-radius: 50%;
+      border: 0; cursor: pointer; font-size: 24px; line-height: 1;
+      background: var(--primary); color: var(--card);
+      box-shadow: 0 8px 20px rgba(16, 185, 129, .34);
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .fab:active { transform: scale(.96); }
+
+    .sheet {
+      position: absolute; inset: 0; z-index: 6;
+      display: flex; align-items: flex-end;
+      background: rgba(30, 41, 59, .34);
+    }
+    .sheet.hidden { display: none; }
+    .sheet-inner {
+      width: 100%; max-height: 84%; overflow-y: auto;
+      background: var(--bg); border-radius: 16px 16px 0 0;
+      padding: 16px 16px 24px;
+    }
+    .sheet-title { font-size: 15px; font-weight: 700; margin: 0 0 12px; }
+    .ae-field { margin-bottom: 12px; }
+    .ae-label { display: block; font-size: 11px; color: var(--faint); margin-bottom: 5px; }
+    .ae-label i { color: var(--danger); font-style: normal; margin-left: 2px; }
+    .ae-input {
+      width: 100%; padding: 10px 11px; font: inherit; font-size: 13px;
+      background: var(--card); color: var(--ink);
+      border: 1px solid var(--border); border-radius: 9px;
+    }
+    .ae-check { width: 18px; height: 18px; }
+    .sheet-actions { display: flex; gap: 10px; margin-top: 16px; }
+    .sheet-actions button {
+      flex: 1; padding: 11px 0; font: inherit; font-size: 13px; cursor: pointer;
+      border-radius: 10px; border: 1px solid var(--primary);
+    }
+    .sheet-actions .primary { background: var(--primary); color: var(--card); }
+    .sheet-actions .ghost { background: var(--card); color: var(--primary); }
+  </style>
+</head>
+<body>
+  <div class="phone-frame">
+    <header>
+      <a class="icon-btn" href="./skills.html" title="返回技能" aria-label="返回技能">←</a>
+      <h1 id="title">应用</h1>
+      <span class="spacer"></span>
+      <button class="icon-btn plain hidden" id="edit-btn" type="button" title="编辑" aria-label="编辑">编辑</button>
+      <button class="icon-btn" id="nav-btn" type="button" title="页面切换" aria-label="页面切换">⋯</button>
+      <div id="nav-menu" class="hidden"></div>
+    </header>
+
+    <nav class="vtabs" id="vtabs"></nav>
+
+    <div class="scroll tight hidden" id="wrap" data-auth-hide>
+      <div class="card" id="body"></div>
+    </div>
+
+    <button class="fab hidden" id="fab" type="button" aria-label="新增">＋</button>
+
+    <div class="sheet hidden" id="sheet">
+      <div class="sheet-inner">
+        <h2 class="sheet-title" id="sheet-title">新增</h2>
+        <form id="form" autocomplete="off"></form>
+        <div class="sheet-actions">
+          <button class="ghost" type="button" id="cancel">取消</button>
+          <button class="primary" type="submit" form="form" id="save">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast"></div>
+  </div>
+
+  <script src="./tabs.js"></script>
+  <script src="./app-render.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const { api, toast, boot } = window.JarvisTabs;
+      const A = window.JarvisApp;
+
+      const qs = new URLSearchParams(location.search);
+      const appKey = qs.get('app') || '';
+      let viewKey = qs.get('view') || '';
+      let rowId = qs.get('row') || '';
+
+      const state = { schema: null, refs: {}, view: null, editing: null };
+      const $ = (id) => document.getElementById(id);
+
+      function syncUrl() {
+        const u = new URL(location.href);
+        u.searchParams.set('app', appKey);
+        u.searchParams.set('view', viewKey);
+        if (rowId) u.searchParams.set('row', rowId); else u.searchParams.delete('row');
+        history.replaceState(null, '', u);
+      }
+
+      function currentListKey() {
+        if (!state.view) return '';
+        if (state.view.type === 'list') return state.view.key;
+        const lv = A.listViewOf(state.schema, state.view.entity);
+        return lv ? lv.key : state.view.key;
+      }
+
+      function renderVtabs() {
+        const nav = $('vtabs');
+        const lists = state.schema.views.filter((v) => v.type === 'list');
+        if (lists.length <= 1) { nav.innerHTML = ''; return; }
+        const cur = currentListKey();
+        nav.innerHTML = lists.map((v) =>
+          `<button class="vtab ${v.key === cur ? 'on' : ''}" data-view="${A.esc(v.key)}">${A.esc(v.label || v.key)}</button>`
+        ).join('');
+        nav.querySelectorAll('[data-view]').forEach((b) => {
+          b.addEventListener('click', () => { viewKey = b.dataset.view; rowId = ''; load(); });
+        });
+      }
+
+      async function loadRefs(entityKey) {
+        const out = {};
+        for (const target of A.refEntities(state.schema, entityKey)) {
+          const d = await api(`/api/apps/${appKey}/rows?entity=${target}&limit=200`);
+          const prim = A.primaryOf(state.schema, target);
+          out[target] = {};
+          for (const r of d.rows) out[target][r.id] = r.data[prim.key];
+        }
+        return out;
+      }
+
+      async function refOptions(entityKey) {
+        const out = {};
+        for (const target of A.refEntities(state.schema, entityKey)) {
+          const d = await api(`/api/apps/${appKey}/rows?entity=${target}&limit=200`);
+          const prim = A.primaryOf(state.schema, target);
+          out[target] = d.rows.map((r) => ({ id: r.id, name: r.data[prim.key] }));
+        }
+        return out;
+      }
+
+      async function load() {
+        const body = $('body');
+        if (!appKey) throw new Error('缺少 app 参数');
+        if (!state.schema) state.schema = (await api(`/api/apps/${appKey}`)).app;
+        $('title').textContent = state.schema.title;
+
+        const byKey = (k) => state.schema.views.find((v) => v.key === k);
+        state.view = byKey(viewKey) || byKey(state.schema.home) || state.schema.views[0];
+        viewKey = state.view.key;
+
+        renderVtabs();
+        $('fab').classList.toggle('hidden', state.view.type !== 'list');
+        $('edit-btn').classList.toggle('hidden', state.view.type !== 'detail');
+        body.innerHTML = '<div class="ae-empty">加载中…</div>';
+
+        if (state.view.type === 'list') {
+          const d = await api(`/api/apps/${appKey}/rows?entity=${state.view.entity}&limit=200`);
+          state.refs = await loadRefs(state.view.entity);
+          A.renderList(body, state.schema, state.view, d.rows, state.refs, (id) => openDetail(id));
+          if (!d.rows.length) body.innerHTML = '<div class="ae-empty">还没有记录，点右下角 + 添加一条</div>';
+        } else {
+          if (!rowId) { // detail 视图缺 row 参数 → 回到列表
+            const lv = A.listViewOf(state.schema, state.view.entity);
+            viewKey = lv ? lv.key : state.schema.home;
+            return load();
+          }
+          const row = (await api(`/api/apps/${appKey}/rows/${rowId}?entity=${state.view.entity}`)).row;
+          state.refs = await loadRefs(state.view.entity);
+          const related = {};
+          for (const rel of state.view.related || []) {
+            const d = await api(`/api/apps/${appKey}/rows?entity=${rel.entity}&limit=200`);
+            related[rel.entity] = d.rows.filter((r) => r.data[rel.foreignKey] === rowId);
+          }
+          A.renderDetail(body, state.schema, state.view, row, state.refs, related);
+        }
+        syncUrl();
+      }
+
+      function openDetail(id) {
+        const dv = A.detailViewOf(state.schema, state.view.entity);
+        if (!dv) { toast('这个应用还没有详情视图'); return; }
+        state.editing = null;
+        viewKey = dv.key;
+        rowId = id;
+        load().catch((e) => toast('打不开：' + e.message));
+      }
+
+      async function openForm(existing) {
+        const entityKey = state.view.entity;
+        const opts = await refOptions(entityKey);
+        const data = existing ? existing.data : {};
+        $('sheet-title').textContent = existing ? '编辑' : '新增';
+        $('form').innerHTML = A.formHtml(state.schema, entityKey, data, opts);
+        state.editing = existing || null;
+        $('sheet').classList.remove('hidden');
+      }
+
+      $('fab').addEventListener('click', () => openForm(null).catch((e) => toast('打不开表单：' + e.message)));
+      $('edit-btn').addEventListener('click', async () => {
+        try {
+          const row = (await api(`/api/apps/${appKey}/rows/${rowId}?entity=${state.view.entity}`)).row;
+          await openForm(row);
+        } catch (e) { toast('读不到这条：' + e.message); }
+      });
+      $('cancel').addEventListener('click', () => $('sheet').classList.add('hidden'));
+      $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet')) $('sheet').classList.add('hidden'); });
+
+      $('form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = $('save');
+        btn.disabled = true;
+        try {
+          const data = A.collectForm($('form'), state.schema, state.view.entity);
+          if (state.editing) {
+            await api(`/api/apps/${appKey}/rows/${state.editing.id}?entity=${state.view.entity}`, {
+              method: 'PATCH',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify(data),
+            });
+            toast('已保存');
+          } else {
+            await api(`/api/apps/${appKey}/rows?entity=${state.view.entity}`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ entity: state.view.entity, data }),
+            });
+            toast('已添加');
+          }
+          $('sheet').classList.add('hidden');
+          await load();
+        } catch (err) {
+          toast(err.message || '没存上');
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      (async function start() {
+        const ok = await boot('chat');
+        if (!ok) return;
+        try {
+          await load();
+        } catch (e) {
+          $('wrap').classList.remove('hidden');
+          $('body').innerHTML = `<div class="ae-empty">${A.esc(e.message || '加载失败')}</div>`;
+        }
+      })();
+    })();
+  </script>
+</body>
+</html>

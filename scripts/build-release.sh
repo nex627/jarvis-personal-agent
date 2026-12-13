@@ -17,14 +17,15 @@ TAG="rel-${TS}-${REV}${DIRTY}"
 KEEP=${KEEP:-3}
 
 echo "==> 构建（基线 $TAG）"
-docker compose build sanshi-base-server sanshi-engine
+docker compose build sanshi-base-server sanshi-engine social-growth
 
 echo "==> 打版本标签"
 docker tag sanshi-base-server:dev "sanshi-base-server:$TAG"
 docker tag sanshi-engine:dev "sanshi-engine:$TAG"
+docker tag social-growth:dev "social-growth:$TAG"
 
 echo "==> 保留最近 $KEEP 个 rel-* 版本"
-for repo in sanshi-base-server sanshi-engine; do
+for repo in sanshi-base-server sanshi-engine social-growth; do
   old=$(docker images "$repo" --format '{{.Tag}}' | grep '^rel-' | sort -r | tail -n +$((KEEP + 1)) || true)
   for t in $old; do
     docker rmi "$repo:$t" >/dev/null 2>&1 || true

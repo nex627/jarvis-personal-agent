@@ -1,0 +1,16 @@
+{
+  "_comment": "docs/224 + 258 + 261：应用 → 专属智能体。role_id 用引擎岗位库 id；profile_id 用自定义档案 uuid；261 起可按底座 user_id 分账号映射（profiles 命中优先，顶层 profile_id 兜底）。档案按引擎账号隔离（listAgentProfilesForUser），一个写死的 id 只对创建它的账号有效。都不给的应用回落「用户工作台 + 内置智能体」。execution_mode 只在没有 docker socket 的部署上需要写 host。",
+  "social-growth": {
+    "role_id": "staff-linkedin",
+    "workspace_name": "社媒运营",
+    "execution_mode": "host"
+  },
+  "jarvis": {
+    "profiles": {
+      "u_dev_admin": "4a4f6c36-9597-4d24-8bc0-0f1c7f431bcd",
+      "u_8c379be4": "b9700249-db1e-401b-84a1-93b88898df31"
+    },
+    "workspace_name": "贾维斯",
+    "execution_mode": "host"
+  }
+}

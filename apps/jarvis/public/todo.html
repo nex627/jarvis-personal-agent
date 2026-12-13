@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>待办 · 贾维斯</title>
+  <link rel="stylesheet" href="./tabs.css" />
+  <style>
+    #form { margin: 12px 0 0; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); }
+    .filter-note { margin: 8px 2px 0; color: var(--faint); font-size: 11px; }
+  </style>
+</head>
+<body>
+  <div class="phone-frame">
+    <header>
+      <a class="icon-btn plain" href="./index.html" title="返回对话" aria-label="返回对话">←</a>
+      <h1>待办事项</h1>
+      <div class="spacer"></div>
+      <button class="icon-btn" id="add-btn" type="button" title="新建待办" aria-label="新建待办">＋</button>
+      <button class="icon-btn" id="nav-btn" type="button" title="页面切换" aria-label="页面切换">⋯</button>
+      <div id="nav-menu" class="hidden"></div>
+    </header>
+
+    <div class="scroll tight hidden" id="wrap" data-auth-hide>
+      <div class="card"><div class="stats" id="stats"></div></div>
+      <div class="chips green" id="filters"></div>
+      <div id="form" class="form hidden">
+        <label for="f-title">要做什么</label>
+        <input id="f-title" type="text" maxlength="80" placeholder="例如：周五前把报告交了" />
+        <label for="f-due">截止日期（可空）</label>
+        <input id="f-due" type="date" />
+        <div class="form-actions">
+          <button type="button" class="ghost" id="f-cancel">取消</button>
+          <button type="button" id="f-save">保存</button>
+        </div>
+      </div>
+      <div class="card todo-list" id="rows" style="margin-top:12px"></div>
+      <p class="filter-note" id="foot"></p>
+    </div>
+    <div id="toast"></div>
+  </div>
+
+  <script src="./tabs.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const { api, toast, esc, fmt, boot } = window.JarvisTabs;
+      const FILTERS = ['全部', '今天', '待办', '已完成'];
+      let state = { rows: [], filter: '全部' };
+
+      // 与 app.html 一致：按标题折叠，取最新一条（append-only，不修改原行）。
+      function folded() {
+        const map = new Map();
+        for (const r of state.rows) {
+          const prev = map.get(r.title);
+          if (!prev || Number(r.created_at) > Number(prev.created_at)) map.set(r.title, r);
+        }
+        return [...map.values()].sort((a, b) => Number(b.created_at) - Number(a.created_at));
+      }
+
+      function today(s) {
+        if (!s) return false;
+        const d = new Date(s + 'T00:00:00');
+        const n = new Date();
+        return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
+      }
+
+      function isDone(t) { return t.status === 'done'; }
+
+      function render() {
+        const all = folded();
+        const pending = all.filter((t) => !isDone(t) && t.status !== 'doing');
+        const doing = all.filter((t) => t.status === 'doing');
+        const done = all.filter((t) => isDone(t));
+        document.getElementById('stats').innerHTML =
+          [['待办', pending.length], ['进行中', doing.length], ['已完成', done.length]]
+            .map(([label, n]) => `<div class="stat"><b>${n}</b><small>${label}</small></div>`).join('');
+
+        document.getElementById('filters').innerHTML = FILTERS.map((f) =>
+          `<button type="button" class="chip${f === state.filter ? ' active' : ''}" data-f="${esc(f)}">${esc(f)}</button>`
+        ).join('');
+        document.querySelectorAll('[data-f]').forEach((b) => b.addEventListener('click', () => {
+          state.filter = b.dataset.f; render();
+        }));
+
+        let list = all;
+        if (state.filter === '今天') list = all.filter((t) => today(t.due_at) || today(new Date(Number(t.created_at)).toISOString().slice(0, 10)));
+        if (state.filter === '待办') list = pending;
+        if (state.filter === '已完成') list = done;
+
+        const rows = document.getElementById('rows');
+        rows.innerHTML = list.length
+          ? list.map((t) => `<div class="todo-item${isDone(t) ? ' done' : ''}" data-id="${esc(t.id)}">
+              <input type="checkbox"${isDone(t) ? ' checked' : ''} data-check="${esc(t.id)}" aria-label="完成 ${esc(t.title)}" />
+              <span class="body"><b>${esc(t.title)}</b>
+                <span class="meta">${esc(t.due_at ? '截止 ' + t.due_at : '创建 ' + fmt(t.created_at))}${t.status === 'doing' ? ' · 进行中' : ''}</span>
+              </span>
+            </div>`).join('')
+          : `<div class="empty">
+              <div class="emoji">🎉</div>
+              <h2>还没有任何任务</h2>
+              <p>${state.filter === '全部' ? '点右上角 ＋ 添加第一个任务。' : '当前筛选下没有任务。'}</p>
+              <p class="note">参赛原型写「说一句话加任务」，一期对话写库尚未打通。</p>
+            </div>`;
+        document.querySelectorAll('[data-check]').forEach((cb) => cb.addEventListener('change', async () => {
+          if (isDone(all.find((t) => t.id === cb.dataset.check))) return;
+          const t = all.find((x) => x.id === cb.dataset.check);
+          if (!t) return;
+          try {
+            await api('/api/tasks', { method: 'POST', headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ title: t.title, domain: t.domain || 'assistant', status: 'done', due_at: t.due_at }) });
+            toast('已完成：' + t.title);
+            await load();
+          } catch (e) { toast('保存失败：' + e.message); cb.checked = false; }
+        }));
+        document.getElementById('foot').textContent =
+          `共 ${all.length} 条（按标题折叠取最新状态） · 只显示最近 200 条`;
+      }
+
+      async function load() {
+        const d = await api('/api/tasks?limit=200').catch((e) => { toast('读取失败：' + e.message); return { rows: [] }; });
+        state.rows = d.rows || []; render();
+      }
+
+      boot('todo').then((ok) => {
+        if (!ok) return;
+        document.getElementById('wrap').classList.remove('hidden');
+        document.getElementById('add-btn').addEventListener('click', () => {
+          document.getElementById('form').classList.toggle('hidden');
+          document.getElementById('f-title').focus();
+        });
+        document.getElementById('f-cancel').addEventListener('click', () => document.getElementById('form').classList.add('hidden'));
+        document.getElementById('f-save').addEventListener('click', async () => {
+          const title = (document.getElementById('f-title').value || '').trim();
+          if (!title) { toast('写一下要做什么'); return; }
+          const due_at = document.getElementById('f-due').value || null;
+          try {
+            await api('/api/tasks', { method: 'POST', headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ title, domain: 'assistant', status: 'pending', due_at }) });
+            document.getElementById('f-title').value = '';
+            document.getElementById('f-due').value = '';
+            document.getElementById('form').classList.add('hidden');
+            toast('已添加'); await load();
+          } catch (e) { toast('保存失败：' + e.message); }
+        });
+        load();
+      });
+    })();
+  </script>
+</body>
+</html>
