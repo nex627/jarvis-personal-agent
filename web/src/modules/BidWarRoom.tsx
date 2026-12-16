@@ -3200,7 +3200,14 @@ function ProjectsSection({
             return (
               <tr key={p.id} className="hover:bg-[#FAF8F4]">
                 <td className="max-w-[360px] px-4 py-2.5">
-                  <div className="line-clamp-2 text-[13px] font-semibold leading-snug text-navy-900" title={l.title}>{l.title}</div>
+                  <button
+                    type="button"
+                    onClick={() => onOpen(p.id, 'parse')}
+                    title={`${l.title}（点击进入解析页面）`}
+                    className="line-clamp-2 text-left text-[13px] font-semibold leading-snug text-navy-900 hover:text-primary hover:underline"
+                  >
+                    {l.title}
+                  </button>
                   <div className="mt-1 truncate text-[11px] text-muted-foreground">
                     {l.purchaser ?? '—'} · {l.region ?? '—'} · {p.org}
                   </div>
