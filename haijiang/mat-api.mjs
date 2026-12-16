@@ -928,8 +928,9 @@ const server = http.createServer(async (req, res) => {
           }),
         });
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const bj = await r.json().catch(() => ({}));
         audit('mat', 'mat_project', id, 'sync_bid', null, cur.bid_project_id, 'system');
-        return json(res, 200, { ok: true, totalKg: total, bidProjectId: cur.bid_project_id });
+        return json(res, 200, { ok: true, totalKg: total, bidProjectId: cur.bid_project_id, bidStatus: bj.status || null });
       } catch (e) {
         return json(res, 502, { error: `同步失败：${String(e.message).slice(0, 120)}` });
       }

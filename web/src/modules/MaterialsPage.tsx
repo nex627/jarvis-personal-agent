@@ -628,7 +628,10 @@ export default function MaterialsPage() {
                       const j = await r.json();
                       if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
                       setError(null);
-                      alert(`已同步至投标项目：${(Number(j.totalKg) / 1000).toLocaleString('zh-CN')} t`);
+                      alert(
+                        `已同步至投标项目：${(Number(j.totalKg) / 1000).toLocaleString('zh-CN')} t` +
+                          (j.bidStatus === 'computed' ? '；投标项目状态已变为「已核算」，可据此报价并继续写标书' : ''),
+                      );
                     } catch (e) {
                       setError(`同步失败：${(e as Error).message}`);
                     }

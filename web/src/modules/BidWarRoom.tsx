@@ -321,10 +321,11 @@ const PROJECT_TABS: { key: ProjectTab; label: string; icon: ReactNode }[] = [
 ];
 
 /* ── 项目：承载招投标业务字段的对象（原型台账的七列就靠它）────────────── */
-export type ProjectStatus = 'claimed' | 'drafting' | 'checking' | 'final' | 'submitted';
+export type ProjectStatus = 'claimed' | 'computed' | 'drafting' | 'checking' | 'final' | 'submitted';
 
 export const PROJECT_STATUS_LABEL: Record<ProjectStatus, string> = {
   claimed: '已认领',
+  computed: '已核算',
   drafting: '编标中',
   checking: '查重待过',
   final: '已定稿',
@@ -529,6 +530,16 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
       .then((r) => (r.ok ? r.json() : { estimation: null }))
       .then((j: { estimation: typeof est }) => setEst(j.estimation ?? null))
       .catch(() => setEst(null));
+    // 同时拉一次项目快照：估量同步后状态可能已变「已核算」，不能让页面停在旧状态
+    fetch(withBasePath(`${API}/projects/${encodeURIComponent(id)}`), { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { project?: ApiProject } | null) => {
+        if (j?.project) {
+          const fresh = toProject(j.project);
+          onProjects(projects.map((x) => (x.id === fresh.id ? fresh : x)));
+        }
+      })
+      .catch(() => {});
   };
 
   const purchaserCount = useMemo(() => {
@@ -598,6 +609,10 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
     if (!subject) return;
     // 查重不再进对话：直接切到「查重与质检」页，页内点「开始查重」
     if (task === 'dup') { setProjectTab('check'); return; }
+    // 新业务链：决定投 → 核算成本 → 写标书。还没核算（未挂估量结果）时先提示一句，不拦着（用户可继续）
+    if (task === 'draft' && !est) {
+      setNotice('提示：该项目还没有核算成本（未做估量）。新流程是「决定投 → 核算成本 → 写标书」，建议先点「转估量」核算后再写；也可以直接继续写。');
+    }
     setJumpBusy(task);
     setErr(null);
     try {
@@ -793,7 +808,7 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
   /** 送去查重：进入「查重与质检」，正文已落库会自动带入待查框 */
   const goCheck = (id: string) => {
     const cur = projects.find((p) => p.id === id);
-    if (cur && (cur.status === 'claimed' || cur.status === 'drafting')) patchProject(id, { status: 'checking' });
+    if (cur && (cur.status === 'claimed' || cur.status === 'computed' || cur.status === 'drafting')) patchProject(id, { status: 'checking' });
     setProjectTab('check');
   };
 
@@ -811,7 +826,7 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
 
   /** 台账手动推进 / 回退一格：给不走自动判定的情况留出口 */
   const stepStatus = (id: string, dir: 1 | -1) => {
-    const order: ProjectStatus[] = ['claimed', 'drafting', 'checking', 'final', 'submitted'];
+    const order: ProjectStatus[] = ['claimed', 'computed', 'drafting', 'checking', 'final', 'submitted'];
     const cur = projects.find((p) => p.id === id);
     if (!cur) return;
     const i = order.indexOf(cur.status);
@@ -878,6 +893,15 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
               >
                 {PROJECT_STATUS_LABEL[subject!.status]}
               </span>
+              {/* 未核算提示（仅提示，不强制）：新流程是 决定投 → 核算成本 → 写标书 */}
+              {!est && (
+                <span
+                  className="hidden whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 lg:inline"
+                  title="建议先核算成本再写标书；不做估量也可以直接写（仅提示，不强制）"
+                >
+                  未核算
+                </span>
+              )}
               {/* 已有标书 -> 查看标书（切到标书生成页看全文）；没有 -> 写标书（跳标书专家对话页） */}
               {subject!.draftText && subject!.draftText.trim().length ? (
                 <Button
@@ -894,7 +918,11 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
                   size="sm"
                   disabled={jumpBusy != null}
                   onClick={() => void jumpProjectChat('draft')}
-                  title="带着提示词跳到标书专家对话页写标书（整篇，可多轮修改；写完由智能体保存回项目台账并落文件）"
+                  title={
+                    est
+                      ? '带着提示词跳到标书专家对话页写标书（整篇，可多轮修改；写完由智能体保存回项目台账并落文件）'
+                      : '该项目还没有核算成本（未做估量）。建议先点「转估量」核算；也可以直接写标书（仅提示，不强制）'
+                  }
                 >
                   {jumpBusy === 'draft' ? '跳转中…' : '写标书'}
                 </Button>
@@ -909,10 +937,11 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
               >
                 {backBusy ? '处理中…' : '转回商机'}
               </Button>
-              {/* INT-02：拆除/资产处置类项目一键建估量项目，项目信息带过去 */}
+              {/* 核算成本：决定投之后先核算（没有估量就建估量项目，信息带过去）；不强制，写标书前只提示 */}
               <Button
                 variant="outline"
                 size="sm"
+                title="决定投之后先核算成本：为该投标项目建一个估量项目，上传清单/图纸/照片出铜钢铝量，再回来写标书"
                 onClick={async () => {
                   const l = subject!.scored.lead;
                   try {
@@ -931,8 +960,9 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
                       }),
                     });
                     if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                    await r.json().catch(() => ({}));
                     setErr(null);
-                    setNotice('已创建估量项目，去「物料估量 → 估量台账」上传清单/图纸后出数。');
+                    setNotice('已创建估量项目，请去「物料估量 → 估量台账」上传清单/图纸/照片出数，并点「同步至投标」回填；之后项目状态会变为「已核算」。');
                   } catch (e) {
                     setErr(`转估量失败：${(e as Error).message}`);
                   }
@@ -1021,10 +1051,14 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
                 <span>
                   {subject!.org} · {subject!.owner}
                 </span>
-                {est && (
+                {est ? (
                   <span className="rounded-full bg-primary/[0.08] px-2 py-0.5 font-medium text-primary">
-                    已挂估量 · {est.totalKg == null ? '未出数' : `${(est.totalKg / 1000).toLocaleString('zh-CN')} t`}
+                    已核算 · {est.totalKg == null ? '未出数' : `${(est.totalKg / 1000).toLocaleString('zh-CN')} t`}
                     {est.costYuan != null ? ` · 成本 ${(est.costYuan / 10000).toFixed(2)} 万` : ''}
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+                    未核算 · 建议先核算成本再写标书
                   </span>
                 )}
               </div>
@@ -1137,6 +1171,7 @@ function WorkbenchTab({
   const pipe = [
     { key: 'unclaimed', label: '待认领', n: Math.max(0, openRows.length - projects.length) },
     { key: 'claimed', label: '已认领', n: projects.filter((p) => p.status === 'claimed').length },
+    { key: 'computed', label: '已核算', n: projects.filter((p) => p.status === 'computed').length },
     { key: 'drafting', label: '编标中', n: projects.filter((p) => p.status === 'drafting').length },
     { key: 'checking', label: '查重待过', n: projects.filter((p) => p.status === 'checking').length },
     { key: 'done', label: '已定稿', n: projects.filter((p) => p.status === 'final' || p.status === 'submitted').length },
@@ -3049,6 +3084,7 @@ function CheckTab({
 /* ── 项目台账：列照原型七列（项目 / 预算 / 状态 / 截止 / 得分 / 负责人 / 结果）── */
 const PROJECT_STATUS_CLS: Record<ProjectStatus, string> = {
   claimed: 'bg-navy-900/[0.05] text-navy-900/70',
+  computed: 'bg-teal-50 text-teal-700',
   drafting: 'bg-blue-50 text-blue-700',
   checking: 'bg-amber-50 text-amber-700',
   final: 'bg-emerald-50 text-emerald-700',
@@ -3112,7 +3148,7 @@ function ProjectsSection({
   onReconvert: (p: Project) => Promise<Project | null>;
 }) {
   const byStatus = (k: ProjectStatus) => projects.filter((p) => p.status === k).length;
-  const ORDER: ProjectStatus[] = ['claimed', 'drafting', 'checking', 'final', 'submitted'];
+  const ORDER: ProjectStatus[] = ['claimed', 'computed', 'drafting', 'checking', 'final', 'submitted'];
   const nextOf = (k: ProjectStatus) => ORDER[Math.min(ORDER.length - 1, ORDER.indexOf(k) + 1)];
 
   const navigate = useNavigate();
@@ -3160,8 +3196,8 @@ function ProjectsSection({
 
   return (
     <div>
-      <div className="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-5">
-        {(['claimed', 'drafting', 'checking', 'final', 'submitted'] as ProjectStatus[]).map((k) => (
+      <div className="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-6">
+        {(['claimed', 'computed', 'drafting', 'checking', 'final', 'submitted'] as ProjectStatus[]).map((k) => (
           <div key={k} className="rounded-xl border border-navy-900/[0.08] bg-white p-4 shadow-sm">
             <div className="text-[11px] font-medium text-muted-foreground">{PROJECT_STATUS_LABEL[k]}</div>
             <div className="mt-2 text-[26px] font-bold leading-none tabular-nums text-navy-900">{byStatus(k)}</div>

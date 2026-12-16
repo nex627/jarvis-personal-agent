@@ -638,7 +638,7 @@ function darkReport({ lead, draft, devices, bidderOrg, names }) {
    · project_key 是唯一身份（来自采集侧 leads.project_key），不另造 key；
    · 立项时把匹配分与依据**快照**进项目，之后线索或规则变了不影响历史判断；
    · 状态推进只走 PATCH，并且每次写 audit_log —— 不允许直接 UPDATE 绕过留痕。 */
-const BID_STATUSES = new Set(['claimed', 'drafting', 'checking', 'final', 'submitted', 'abandoned']);
+const BID_STATUSES = new Set(['claimed', 'computed', 'drafting', 'checking', 'final', 'submitted', 'abandoned']);
 const BID_RESULTS = new Set(['pending', 'won', 'lost']);
 const newProjectId = () => 'bp_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -2158,8 +2158,12 @@ JSON 结构：
         at: nowIso(),
       };
       if (!payload.matProjectId) return json(res, 400, { error: 'matProjectId 必填' });
+      /* 2026-12-16：估量结果同步到投标项目 → 项目状态进入「已核算」（仅在尚未开始编标时推进） */
+      if (cur.status === 'claimed') {
+        db.prepare("UPDATE bid_projects SET status = 'computed', version = COALESCE(version,1) + 1, moved_at = ? WHERE id = ?").run(nowIso(), id);
+      }
       audit('bid', 'bid_project', id, 'attach_estimation', null, JSON.stringify(payload), b.by);
-      return json(res, 200, { ok: true, estimation: payload });
+      return json(res, 200, { ok: true, estimation: payload, status: cur.status === 'claimed' ? 'computed' : cur.status });
     }
 
     // ── 项目转回商机（2026-12-16）：项目标记 abandoned，线索状态恢复 ok，商机雷达可再次转项目 ──
@@ -2321,7 +2325,7 @@ JSON 结构：
       if (req.method !== 'GET') return json(res, 405, { error: 'GET only' });
       const rows = listProjects(url);
       const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-      const statusLabel = { claimed: '待认领', drafting: '编标中', checking: '查重待过', final: '已定稿', submitted: '已投标', abandoned: '已放弃' };
+      const statusLabel = { claimed: '待认领', computed: '已核算', drafting: '编标中', checking: '查重待过', final: '已定稿', submitted: '已投标', abandoned: '已放弃' };
       const resultLabel = { pending: '待定标', won: '已中标', lost: '未中标' };
       const header = ['项目名称', '招标人', '区域', '预算(元)', '状态', '截止时间', 'AI匹配分', '负责人', '结果', '投标主体'];
       const lines = [header.map(esc).join(',')];
