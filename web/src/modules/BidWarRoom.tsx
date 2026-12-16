@@ -1057,15 +1057,7 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
           rulesOpen={rulesOpen}
           onRulesOpen={setRulesOpen}
           onRules={setRules}
-          convertedIds={projects.map((p) => p.scored.lead.id)}
           onConvert={convert}
-          onOpen={openProject}
-          projectIdOf={(leadId) => projects.find((p) => p.scored.lead.id === leadId)?.id}
-          onBackDone={(leadId) => {
-            const p = projects.find((x) => x.scored.lead.id === leadId);
-            if (p) onProjects(projects.filter((x) => x.id !== p.id));
-            refreshLeadsAfterStatus();
-          }}
         />
       )}
 
@@ -1337,11 +1329,7 @@ function RadarTab({
   rulesOpen,
   onRulesOpen,
   onRules,
-  convertedIds,
   onConvert,
-  onOpen,
-  projectIdOf,
-  onBackDone,
 }: {
   rows: Scored[];
   kpi: { high: number; low: number; expired: number; near: number; converted: number };
@@ -1353,14 +1341,7 @@ function RadarTab({
   rulesOpen: boolean;
   onRulesOpen: (v: boolean) => void;
   onRules: (r: RuleDef[]) => void;
-  /** 已立项线索的 lead.id 列表（线索状态缺失时的兜底判断） */
-  convertedIds: string[];
   onConvert: (s: Scored) => void;
-  /** 已立项的商机点「进入项目」：直接进三级项目页 */
-  onOpen: (id: string) => void;
-  projectIdOf: (leadId: string) => string | undefined;
-  /** 商机里点「转回商机」成功后：把本地项目列表里对应项目移除 */
-  onBackDone?: (leadId: string) => void;
 }) {
   return (
     <div>
@@ -1413,9 +1394,6 @@ function RadarTab({
           const overdue = s.lead.daysLeft != null && s.lead.daysLeft < 0;
           const b = overdue ? EXPIRED_META : BAND_META[s.band];
           const near3 = s.lead.daysLeft != null && s.lead.daysLeft >= 0 && s.lead.daysLeft <= 3;
-          // 是否已转项目：以库里线索状态为准（转项目时改为 converted，转回商机时恢复 ok）；
-          // convertedIds 作兜底（数据里没有 status 字段的老 JSON）
-          const done = s.lead.status === 'converted' || convertedIds.includes(s.lead.id);
           return (
             <div
               key={s.lead.id}
@@ -1444,9 +1422,7 @@ function RadarTab({
                         设资质门槛
                       </span>
                     )}
-                    {done && (
-                      <span className="rounded-full bg-primary/[0.08] px-2 py-0.5 text-[11px] font-medium text-primary">已转项目</span>
-                    )}
+
                   </div>
 
                   <div className="mt-2 line-clamp-2 text-[13px] font-semibold leading-snug text-navy-900" title={s.lead.title}>
@@ -1505,38 +1481,6 @@ function RadarTab({
                   </div>
                   {overdue ? (
                     <span className="text-[11px] text-muted-foreground">已过期 · 仅作复盘</span>
-                  ) : done ? (
-                    <div className="flex flex-col items-stretch gap-1.5">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => { const pid = projectIdOf(s.lead.id); if (pid) onOpen(pid); else alert('已转为项目；请在「项目台账」中打开该项目'); }}
-                      >
-                        进入项目
-                        <ChevronRight className="h-3.5 w-3.5" />
-                      </Button>
-                      {projectIdOf(s.lead.id) && (
-                        <button
-                          type="button"
-                          className="text-[11px] text-muted-foreground hover:text-primary hover:underline"
-                          title="取消已转状态：项目标记为已放弃，商机恢复为可投，可重新转项目"
-                          onClick={async () => {
-                            const pid = projectIdOf(s.lead.id);
-                            if (!pid) return;
-                            try {
-                              const r = await fetch(withBasePath(`/hj-api/projects/${encodeURIComponent(pid)}/back-to-lead`), { method: 'POST' });
-                              const j = await r.json().catch(() => ({}));
-                              if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
-                              onBackDone?.(s.lead.id);
-                            } catch (e) {
-                              alert(`转回商机失败：${(e as Error).message}`);
-                            }
-                          }}
-                        >
-                          转回商机
-                        </button>
-                      )}
-                    </div>
                   ) : (
                     <Button variant="outline" size="sm" onClick={() => onConvert(s)}>
                       转项目
