@@ -658,8 +658,8 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
         openProject(p.id, 'parse');
         setNotice(d.error);
       } else {
-        // 转项目成功：改的是商机状态（商机雷达上显示「已转项目」，可进项目或转回商机），不自动跳走
-        setNotice('已转为项目：商机状态改为「已转项目」，可在项目台账查看，或在商机里点「进入项目」。');
+        // 转项目成功：改的是商机状态（线索标 converted），该项目从商机雷达的可投列表里消失；去项目台账继续，或台账行末「转回商机」
+        setNotice('已转为项目：这条商机已从商机雷达移出，可在「项目台账」查看；如需取消，在台账行末点「转回商机」。');
         refreshLeadsAfterStatus();
       }
     } catch (e) {
