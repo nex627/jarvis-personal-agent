@@ -15,6 +15,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import nodePath from 'node:path';
 import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import zlib from 'node:zlib';
 import { buildDocx } from './docx-builder.mjs';
@@ -26,13 +27,18 @@ const MCP_URL = process.env.HJ_MCP_URL || 'http://127.0.0.1:9205/';
 const BIND = process.env.HJ_BIND || '0.0.0.0';
 
 /* 采集：与定时任务跑同一个脚本，参数也一致，避免"手动采的和自动采的不是一回事" */
-const CRAWL_SCRIPT = process.env.HJ_CRAWL_SCRIPT || '/opt/haijiang/crawl-daily.mjs';
+/* 本机联调默认值：部署在 /opt/haijiang 时脚本与数据都在 v8，本机则指向仓库 haijiang/ 目录
+   （chat 2026-12-16：本地没设 HJ_CRAWL_SCRIPT 时默认 /opt/haijiang/crawl-daily.mjs 不存在，
+   Node 报 MODULE_NOT_FOUND，stderr 最后一行是 Node.js v22.23.4——页面就显示'采集未完成：Node.js v22.23.4'）*/
+const HJ_DIR = nodePath.dirname(fileURLToPath(import.meta.url));
+const IS_WIN = process.platform === 'win32';
+const CRAWL_SCRIPT = process.env.HJ_CRAWL_SCRIPT || nodePath.join(HJ_DIR, 'crawl-daily.mjs');
 /* 脚本工作目录与数据目录：本地联调必须可覆盖，否则读的是线上路径 */
-const CRAWL_CWD = process.env.HJ_CRAWL_CWD || '/opt/haijiang';
-const CRAWL_DATA_DIR = process.env.HAIJIANG_DATA_DIR || '/opt/haijiang/data';
+const CRAWL_CWD = process.env.HJ_CRAWL_CWD || HJ_DIR;
+const CRAWL_DATA_DIR = process.env.HAIJIANG_DATA_DIR || (IS_WIN ? nodePath.join(HJ_DIR, 'db') : '/opt/haijiang/data');
 const CRAWL_DAYS = process.env.HJ_CRAWL_DAYS || '90';
 const CRAWL_DAYS_NUM = Number(CRAWL_DAYS) || 90;
-const CRAWL_WEB_DIR = process.env.HJ_CRAWL_WEB_DIR || '/opt/sanshi-base-test/web/dist/leads';
+const CRAWL_WEB_DIR = process.env.HJ_CRAWL_WEB_DIR || (IS_WIN ? nodePath.join(HJ_DIR, 'webdata', 'leads') : '/opt/sanshi-base-test/web/dist/leads');
 
 const db = new DatabaseSync(DB_FILE);
 
@@ -312,13 +318,21 @@ function startCrawl() {
     env: { ...process.env, HAIJIANG_WEB_DIR: CRAWL_WEB_DIR, HAIJIANG_DATA_DIR: CRAWL_DATA_DIR },
   });
 
+  /* stderr 里有 Node 自己的噪声行（ExperimentalWarning / Use `node --trace-warnings` / 版本横幅
+     "Node.js v22.23.4"）。以前只留最后一行，于是崩溃时页面显示「采集未完成：Node.js v22.23.4」，
+     真正的错误（MODULE_NOT_FOUND / stack）反而被冲掉。这里先过滤噪声，再保留真正的错误行。 */
+  const NOISE = /^(Node\.js v|\(node:\d+\)|Use `node --trace-warnings`|ExperimentalWarning)/;
   const onData = (buf) => {
     const lines = String(buf)
       .split('\n')
       .map((s) => s.replace(/^\[leads\]\s*/, '').trim())
-      .filter(Boolean);
-    // 只留最后一行做进度：脚本一行一句，最后一句就是"现在做到哪"
-    if (lines.length) crawl.progress = lines[lines.length - 1].slice(0, 140);
+      .filter((ln) => ln && !NOISE.test(ln));
+    if (!lines.length) return;
+    // 只留最后一行做进度；但若是明显错误（Error / MODULE_NOT_FOUND / ENOENT 等）也记下来
+    const last = lines[lines.length - 1];
+    crawl.progress = last.slice(0, 140);
+    const errLine = [...lines].reverse().find((ln) => /(Error:|MODULE_NOT_FOUND|ENOENT|EACCES|Cannot find module|not found)/i.test(ln));
+    if (errLine) crawl.error = errLine.slice(0, 200);
   };
   child.stdout.on('data', onData);
   child.stderr.on('data', onData);
