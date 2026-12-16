@@ -289,6 +289,7 @@ export default function LeadsPage() {
         generatedAt={data?.generatedAt ?? null}
         projects={bidProjects}
         onProjects={setBidProjects}
+        onLeadsRefresh={(leads) => setData((prev) => (prev ? { ...prev, leads } : prev))}
         actions={
           <div className="flex items-center gap-2">
             {/* 立即采集：与定时任务跑同一个脚本。异步 + 轮询，因为全量一次要 21 秒，

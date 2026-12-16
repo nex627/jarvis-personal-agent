@@ -624,7 +624,7 @@ export default function MaterialsPage() {
                   size="sm"
                   onClick={async () => {
                     try {
-                      const r = await fetch(`/mat-api/projects/${encodeURIComponent(detail.id)}/sync-bid`, { method: 'POST' });
+                      const r = await fetch(withBasePath(`/mat-api/projects/${encodeURIComponent(detail.id)}/sync-bid`), { method: 'POST' });
                       const j = await r.json();
                       if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
                       setError(null);

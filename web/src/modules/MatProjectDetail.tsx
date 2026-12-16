@@ -86,7 +86,6 @@ export default function MatProjectDetail({
   const conflicts = project.conflicts ?? [];
   const zones = project.zones ?? [];
   const nameplates = project.nameplates ?? [];
-  const params = project.params ?? [];
   const traces = project.traces ?? [];
   const openConflicts = conflicts.filter((c) => !c.resolved);
   const totalKg = MATS.reduce((s, m) => s + (project[m.key] ?? 0), 0);
@@ -196,7 +195,7 @@ export default function MatProjectDetail({
                 <span className="h-px flex-1 bg-navy-900/[0.08]" />
               </div>
               <TabReport project={project} traces={traces} band={band} range={range} totalKg={totalKg} onChanged={onChanged} />
-              <TabParams project={project} params={params} />
+              {/* 材质参数（老师傅经验）统一在「知识库 → 材质参数」维护，详情页不再重复挂一份参数库 */}
             </div>
           </>
         )}
@@ -215,7 +214,6 @@ export default function MatProjectDetail({
         {tab === 'report' && !FEATURE.matMergeParseReport && (
           <>
             <TabReport project={project} traces={traces} band={band} range={range} totalKg={totalKg} onChanged={onChanged} />
-            <TabParams project={project} params={params} />
           </>
         )}
       </div>
@@ -1107,70 +1105,8 @@ function TabVision({
   );
 }
 
-/* ── tab5 参数库 ───────────────────────────────────────────────────────── */
-const COEF_ITEMS = [
-  { key: 'rust', label: '锈蚀折减', value: 0.92 },
-  { key: 'tear', label: '拆解损耗', value: 0.96 },
-  { key: 'fixed', label: '不可拆部分扣除', value: 0.98 },
-  { key: 'mix', label: '混料扣杂', value: 0.97 },
-];
-
-function TabParams({ project, params }: { project: MatProject; params: NonNullable<MatProject['params']> }) {
-  const product = COEF_ITEMS.reduce((s, c) => s * c.value, 1);
-  if (params.length === 0) {
-    return (
-      <Card title="材质构成参数库">
-        <div className="px-4 py-6 text-center text-[12px] text-muted-foreground">
-          这个项目的材质参数还没入库。参数库按设备类型沉淀，第一个项目录入后同类可复用。
-        </div>
-      </Card>
-    );
-  }
-  return (
-    <>
-      <Card title="材质构成参数库" right={<><span className="text-[11px] text-muted-foreground">老师傅经验结构化</span></>}>
-        <Table heads={['设备 / 构件', '规格', '钢 %', '铜 %', '铝 %', '不锈钢 %', '单重基准', '历史偏差']}>
-          {params.map((p) => {
-              const num1 = (v: unknown) => (v == null || !Number.isFinite(Number(v)) ? '—' : Number(v).toFixed(1));
-              return (
-            <tr key={p.name}>
-              <td className="px-4 py-2.5 text-[12px] font-medium text-navy-900">{p.name}</td>
-              <td className="px-4 py-2.5 text-[12px] text-navy-900/65">{p.spec ?? '—'}</td>
-              <td className="px-4 py-2.5 text-[12px] text-navy-900/75">{num1(p.steel)}</td>
-              <td className="px-4 py-2.5 text-[12px] text-navy-900/75">{num1(p.copper)}</td>
-              <td className="px-4 py-2.5 text-[12px] text-navy-900/75">{num1(p.alu)}</td>
-              <td className="px-4 py-2.5 text-[12px] text-navy-900/75">{num1(p.stainless)}</td>
-              <td className="px-4 py-2.5 text-[12px] text-navy-900/65">{p.unitWeight ?? '—'}</td>
-              <td className="px-4 py-2.5 text-[11px] text-navy-900/55">{p.deviation ?? '—'}</td>
-            </tr>
-              );
-            })}
-        </Table>
-      </Card>
-
-      <Card title="折减系数" right={<span className="text-[11px] text-muted-foreground">影响最终净金属量</span>}>
-        <div className="grid grid-cols-2 gap-x-6 gap-y-2 px-4 py-3 sm:grid-cols-5">
-          {COEF_ITEMS.map((c) => (
-            <div key={c.key}>
-              <div className="text-[11px] text-muted-foreground">{c.label}</div>
-              <div className="font-mono text-[14px] text-navy-900">{c.value.toFixed(2)}</div>
-            </div>
-          ))}
-          <div>
-            <div className="text-[11px] text-muted-foreground">综合系数</div>
-            <div className="font-mono text-[14px] font-medium text-bronze-700">{product.toFixed(3)}</div>
-          </div>
-        </div>
-        <div className="border-t border-navy-900/[0.05] px-4 py-2 text-[11px] leading-relaxed text-navy-900/50">
-          系数默认取海江历史项目实测校准值，可按项目特性调整；调整留痕，用于误差追溯。
-          {project.coefProduct != null && (
-            <> 本项目数据里记录的综合系数为 {project.coefProduct.toFixed(3)}，与分项乘积一致。</>
-          )}
-        </div>
-      </Card>
-    </>
-  );
-}
+/* 原「材质构成参数库 / 折减系数」卡片已移除：老师傅经验（材质参数）统一在 知识库 → 材质参数（/kb?tab=param）维护，
+   估量详情页只保留识别结果与估量报告，不再重复挂一份参数库。 */
 
 /* ── tab6 汇总 ─────────────────────────────────────────────────────────── */
 function TabReport({

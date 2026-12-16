@@ -18,6 +18,7 @@ import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import zlib from 'node:zlib';
 import { buildDocx } from './docx-builder.mjs';
+import { exportLeads, WEB_ROOT } from './leads-export.mjs';
 
 const PORT = Number(process.env.HJ_API_PORT || 9207);
 const DB_FILE = process.env.HJ_DB_FILE || '/opt/haijiang/data/leads.db';
@@ -30,6 +31,7 @@ const CRAWL_SCRIPT = process.env.HJ_CRAWL_SCRIPT || '/opt/haijiang/crawl-daily.m
 const CRAWL_CWD = process.env.HJ_CRAWL_CWD || '/opt/haijiang';
 const CRAWL_DATA_DIR = process.env.HAIJIANG_DATA_DIR || '/opt/haijiang/data';
 const CRAWL_DAYS = process.env.HJ_CRAWL_DAYS || '90';
+const CRAWL_DAYS_NUM = Number(CRAWL_DAYS) || 90;
 const CRAWL_WEB_DIR = process.env.HJ_CRAWL_WEB_DIR || '/opt/sanshi-base-test/web/dist/leads';
 
 const db = new DatabaseSync(DB_FILE);
@@ -686,15 +688,17 @@ function projectOut(r) {
     parseStatus: r.parse_status || 'pending',
     version: r.version ?? 1,
     resultSource: r.result_source || null,
+    leadStatus: r.lead_status || null,
   };
 }
 
 function listProjects(url) {
   const status = (url.searchParams.get('status') || '').trim();
   const q = (url.searchParams.get('q') || '').trim();
-  let sql = `SELECT p.*, COALESCE(pr.status,'pending') AS parse_status
+  let sql = `SELECT p.*, COALESCE(pr.status,'pending') AS parse_status, l.status AS lead_status
              FROM bid_projects p
              LEFT JOIN bid_parse_results pr ON pr.project_id = p.id
+             LEFT JOIN leads l ON l.id = p.lead_id
              WHERE p.status <> 'abandoned'`;
   const args = [];
   if (status) {
@@ -713,8 +717,9 @@ function listProjects(url) {
 function getProject(id) {
   const r = db
     .prepare(
-      `SELECT p.*, COALESCE(pr.status,'pending') AS parse_status
+      `SELECT p.*, COALESCE(pr.status,'pending') AS parse_status, l.status AS lead_status
        FROM bid_projects p LEFT JOIN bid_parse_results pr ON pr.project_id = p.id
+       LEFT JOIN leads l ON l.id = p.lead_id
        WHERE p.id = ?`,
     )
     .get(id);
@@ -1586,6 +1591,9 @@ const server = http.createServer(async (req, res) => {
         'INSERT OR IGNORE INTO bid_parse_results (project_id, status) VALUES (?, ?)',
       ).run(id, 'pending');
       audit('bid', 'bid_project', id, 'convert', null, projectKey, b.owner);
+      /* 商机转项目：把线索状态记为已转化（商机雷达据此显示「已转项目」，采集脚本不会覆盖 status） */
+      try { db.prepare("UPDATE leads SET status = 'converted' WHERE id = ?").run(String(b.leadId || lead?.id || '')); } catch {}
+      try { exportLeads({ db, days: CRAWL_DAYS_NUM }); } catch (e) { console.warn('[convert] exportLeads:', e.message); }
       return json(res, 200, { created: true, id, project: getProject(id) });
     }
 
@@ -2140,6 +2148,23 @@ JSON 结构：
       return json(res, 200, { ok: true, estimation: payload });
     }
 
+    // ── 项目转回商机（2026-12-16）：项目标记 abandoned，线索状态恢复 ok，商机雷达可再次转项目 ──
+    {
+      const mBack = path.match(/^\/projects\/([^/]+)\/back-to-lead$/);
+      if (mBack && req.method === 'POST') {
+        const id = decodeURIComponent(mBack[1]);
+        const cur = db.prepare('SELECT * FROM bid_projects WHERE id = ?').get(id);
+        if (!cur) return json(res, 404, { error: '项目不存在', id });
+        if (cur.status === 'abandoned') return json(res, 400, { error: '该项目已经是商机状态' });
+        if (cur.status === 'submitted') return json(res, 400, { error: '已投标的项目不能转回商机' });
+        db.prepare("UPDATE bid_projects SET status = 'abandoned', moved_at = ?, version = COALESCE(version,1) + 1 WHERE id = ?").run(nowIso(), id);
+        try { if (cur.lead_id) db.prepare("UPDATE leads SET status = 'ok' WHERE id = ?").run(cur.lead_id); } catch {}
+        try { exportLeads({ db, days: CRAWL_DAYS_NUM }); } catch (e) { console.warn('[back-to-lead] exportLeads:', e.message); }
+        audit('bid', 'bid_project', id, 'back_to_lead', cur.status, 'abandoned', 'current');
+        return json(res, 200, { ok: true, id, leadId: cur.lead_id || null, message: '已转回商机，可在商机雷达重新转项目' });
+      }
+    }
+
     // ── 查重 ───────────────────────────────────────────────────────
     if (path === '/uniqueness') {
       if (req.method !== 'GET') return json(res, 405, { error: 'GET only' });
@@ -2266,6 +2291,16 @@ JSON 结构：
     }
 
     /* ══ 新路由（2026-12-15 第二轮）══════════════════════════════════ */
+
+    // ── 重新导出 leads-data.json（状态回写后让页面立即看到已转/未转）──
+    if (path === '/leads-refresh' && req.method === 'POST') {
+      try {
+        const r = exportLeads({ db, days: CRAWL_DAYS_NUM });
+        return json(res, 200, { ok: true, total: r.payload?.leads?.length ?? null, rootError: r.rootError || null });
+      } catch (e) {
+        return json(res, 500, { ok: false, error: e.message });
+      }
+    }
 
     // ── BID-P04 项目台账导出 CSV（subject to 状态筛选，行/列与台账一致）──
     if (path === '/projects-export.csv') {

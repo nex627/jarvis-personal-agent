@@ -84,6 +84,8 @@ type LeadRow = {
   daysLeft: number | null;
   isNew: boolean;
   hitKeyword?: string | null;
+  /** 线索状态：new / ok / converted（已转项目）/ ignored */
+  status?: string;
 };
 
 type Stats = {
@@ -480,9 +482,11 @@ export type BidWarRoomPropsEx = BidWarRoomProps & {
   /** 立项列表由页面层持有，页面切换不丢 */
   projects: Project[];
   onProjects: (next: Project[]) => void;
+  /** 转项目/转回商机后，用最新 leads-data.json 的线索列表覆盖当前数据（状态徽标随之更新） */
+  onLeadsRefresh?: (leads: LeadRow[]) => void;
 };
 
-export default function BidWarRoom({ leads, stats, generatedAt, projects, onProjects, actions }: BidWarRoomPropsEx) {
+export default function BidWarRoom({ leads, stats, generatedAt, projects, onProjects, actions, onLeadsRefresh }: BidWarRoomPropsEx) {
   /* ★ 2026-12-14（NAV-03 / NAV-06）：二级/三级位置写进 URL。
      此前只改 useState —— 刷新回默认页、浏览器回退直接跳出应用（实测退到 /chat）。
      现在 ?tab=radar&project=bp_xxx，刷新与前进后退都落在原位。 */
@@ -583,6 +587,8 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
   const [jumpBusy, setJumpBusy] = useState<string | null>(null);
   const jumpProjectChat = async (task: 'draft' | 'revise' | 'dup') => {
     if (!subject) return;
+    // 查重不再进对话：直接切到「查重与质检」页，页内点「开始查重」
+    if (task === 'dup') { setProjectTab('check'); return; }
     setJumpBusy(task);
     setErr(null);
     try {
@@ -596,6 +602,17 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
   /** INT-01：本项目挂接的估量结果（没挂就是 null，不显示空壳） */
   const [est, setEst] = useState<{ matProjectId: string; totalKg: number | null; copperKg: number | null; steelKg: number | null; costYuan: number | null; confidence: string | null; at: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  /** 转项目/转回商机后重新导出 leads-data.json，让商机雷达立刻看到状态变化（失败不阻断） */
+  const refreshLeadsAfterStatus = () => {
+    fetch(withBasePath('/hj-api/leads-refresh'), { method: 'POST' })
+      .then(() => fetch(withBasePath(`/leads-data.json?t=${Date.now()}`), { cache: 'no-store' }))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (j && Array.isArray(j.leads)) onLeadsRefresh?.(j.leads);
+      })
+      .catch(() => {});
+  };
 
   /* 商机 → 项目。同一线索只立一个项目：服务端 ux_bid_project_active 兜底，
      已存在时返回 409 + 已有 id，这里直接跳过去。 */
@@ -626,10 +643,16 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
       });
       const p = toProject(d.project);
       onProjects(d.created ? [p, ...projects] : [p, ...projects.filter((x) => x.id !== p.id)]);
-      openProject(p.id, 'parse');
       setErr(null);
       // 同一项目不能多次投标：服务端拦下重复立项时说明原因，并直接打开原项目
-      if (d.error) setNotice(d.error);
+      if (d.error) {
+        openProject(p.id, 'parse');
+        setNotice(d.error);
+      } else {
+        // 转项目成功：改的是商机状态（商机雷达上显示「已转项目」，可进项目或转回商机），不自动跳走
+        setNotice('已转为项目：商机状态改为「已转项目」，可在项目台账查看，或在商机里点「进入项目」。');
+        refreshLeadsAfterStatus();
+      }
     } catch (e) {
       setErr(`立项失败：${(e as Error).message}`);
     }
@@ -687,6 +710,25 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
       }
     } catch (e) {
       setErr(`刷新项目失败：${(e as Error).message}`);
+    }
+  };
+
+  /** 项目转回商机（2026-12-16）：后端把项目标 abandoned、线索状态恢复 ok，页面回到商机雷达 */
+  const [backBusy, setBackBusy] = useState(false);
+  const backToLead = async (id: string) => {
+    setBackBusy(true);
+    try {
+      const r = await fetch(withBasePath(`/hj-api/projects/${encodeURIComponent(id)}/back-to-lead`), { method: 'POST' });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+      onProjects(projects.filter((p) => p.id !== id));
+      setSection('radar');
+      setNotice(j.message || '已转回商机，可在商机雷达重新转项目');
+      setErr(null);
+    } catch (e) {
+      setErr(`转回商机失败：${(e as Error).message}`);
+    } finally {
+      setBackBusy(false);
     }
   };
 
@@ -784,15 +826,36 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
               >
                 {PROJECT_STATUS_LABEL[subject!.status]}
               </span>
-              {/* 写标书入口：直接跳标书专家对话页（带预填提示词），不在页内生成正文 */}
+              {/* 已有标书 -> 查看标书（切到标书生成页看全文）；没有 -> 写标书（跳标书专家对话页） */}
+              {subject!.draftText && subject!.draftText.trim().length ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setProjectTab('draft')}
+                  title="查看已保存的标书正文（可编辑、导出 Word、跟智能体对话修改）"
+                >
+                  查看标书
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={jumpBusy != null}
+                  onClick={() => void jumpProjectChat('draft')}
+                  title="带着提示词跳到标书专家对话页写标书（整篇，可多轮修改；写完由智能体保存回项目台账并落文件）"
+                >
+                  {jumpBusy === 'draft' ? '跳转中…' : '写标书'}
+                </Button>
+              )}
+              {/* 项目转回商机：项目标记 abandoned、线索状态恢复 ok（商机雷达可再次转项目） */}
               <Button
                 variant="outline"
                 size="sm"
-                disabled={jumpBusy != null}
-                onClick={() => void jumpProjectChat('draft')}
-                title="带着提示词跳到标书专家对话页写标书（整篇，可多轮修改；写完由智能体保存回项目台账并落文件）"
+                disabled={subject!.status === 'submitted' || backBusy}
+                onClick={() => void backToLead(subject!.id)}
+                title={subject!.status === 'submitted' ? '已投标的项目不能转回商机' : '把项目转回商机：项目标记为已放弃，商机雷达可以再次转项目'}
               >
-                {jumpBusy === 'draft' ? '跳转中…' : '写标书'}
+                {backBusy ? '处理中…' : '转回商机'}
               </Button>
               {/* INT-02：拆除/资产处置类项目一键建估量项目，项目信息带过去 */}
               <Button
@@ -946,6 +1009,11 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
           onConvert={convert}
           onOpen={openProject}
           projectIdOf={(leadId) => projects.find((p) => p.scored.lead.id === leadId)?.id}
+          onBackDone={(leadId) => {
+            const p = projects.find((x) => x.scored.lead.id === leadId);
+            if (p) onProjects(projects.filter((x) => x.id !== p.id));
+            refreshLeadsAfterStatus();
+          }}
         />
       )}
 
@@ -1219,6 +1287,7 @@ function RadarTab({
   onConvert,
   onOpen,
   projectIdOf,
+  onBackDone,
 }: {
   rows: Scored[];
   kpi: { high: number; low: number; expired: number; near: number };
@@ -1236,6 +1305,8 @@ function RadarTab({
   /** 已立项的商机点「进入项目」：直接进三级项目页 */
   onOpen: (id: string) => void;
   projectIdOf: (leadId: string) => string | undefined;
+  /** 商机里点「转回商机」成功后：把本地项目列表里对应项目移除 */
+  onBackDone?: (leadId: string) => void;
 }) {
   return (
     <div>
@@ -1288,7 +1359,9 @@ function RadarTab({
           const overdue = s.lead.daysLeft != null && s.lead.daysLeft < 0;
           const b = overdue ? EXPIRED_META : BAND_META[s.band];
           const near3 = s.lead.daysLeft != null && s.lead.daysLeft >= 0 && s.lead.daysLeft <= 3;
-          const done = convertedIds.includes(s.lead.id);
+          // 是否已转项目：以库里线索状态为准（转项目时改为 converted，转回商机时恢复 ok）；
+          // convertedIds 作兜底（数据里没有 status 字段的老 JSON）
+          const done = s.lead.status === 'converted' || convertedIds.includes(s.lead.id);
           return (
             <div
               key={s.lead.id}
@@ -1316,6 +1389,9 @@ function RadarTab({
                       >
                         设资质门槛
                       </span>
+                    )}
+                    {done && (
+                      <span className="rounded-full bg-primary/[0.08] px-2 py-0.5 text-[11px] font-medium text-primary">已转项目</span>
                     )}
                   </div>
 
@@ -1376,10 +1452,37 @@ function RadarTab({
                   {overdue ? (
                     <span className="text-[11px] text-muted-foreground">已过期 · 仅作复盘</span>
                   ) : done ? (
-                    <Button variant="outline" size="sm" onClick={() => { const pid = projectIdOf(s.lead.id); if (pid) onOpen(pid); }}>
-                      进入项目
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </Button>
+                    <div className="flex flex-col items-stretch gap-1.5">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => { const pid = projectIdOf(s.lead.id); if (pid) onOpen(pid); else alert('已转为项目；请在「项目台账」中打开该项目'); }}
+                      >
+                        进入项目
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </Button>
+                      {projectIdOf(s.lead.id) && (
+                        <button
+                          type="button"
+                          className="text-[11px] text-muted-foreground hover:text-primary hover:underline"
+                          title="取消已转状态：项目标记为已放弃，商机恢复为可投，可重新转项目"
+                          onClick={async () => {
+                            const pid = projectIdOf(s.lead.id);
+                            if (!pid) return;
+                            try {
+                              const r = await fetch(withBasePath(`/hj-api/projects/${encodeURIComponent(pid)}/back-to-lead`), { method: 'POST' });
+                              const j = await r.json().catch(() => ({}));
+                              if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+                              onBackDone?.(s.lead.id);
+                            } catch (e) {
+                              alert(`转回商机失败：${(e as Error).message}`);
+                            }
+                          }}
+                        >
+                          转回商机
+                        </button>
+                      )}
+                    </div>
                   ) : (
                     <Button variant="outline" size="sm" onClick={() => onConvert(s)}>
                       转项目
@@ -2613,11 +2716,16 @@ function CheckTab({
         <Card
           title="文本雷同自查（辅助）"
           right={
-            dup ? (
-              <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', riskBadge(dup.riskLevel))}>{riskLabel(dup.riskLevel)}</span>
-            ) : (
-              <Pending text="未执行" />
-            )
+            <div className="flex items-center gap-2">
+              {dup ? (
+                <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', riskBadge(dup.riskLevel))}>{riskLabel(dup.riskLevel)}</span>
+              ) : (
+                <Pending text="未执行" />
+              )}
+              <Button size="sm" disabled={dupBusy} onClick={() => void runDup()}>
+                {dupBusy ? '查重中…' : '开始查重'}
+              </Button>
+            </div>
           }
         >
           <div className="px-4 py-4">
@@ -2672,9 +2780,6 @@ function CheckTab({
                 className="w-full rounded-lg border border-navy-900/[0.12] bg-white px-3 py-2 text-xs leading-relaxed text-navy-900 outline-none focus:border-primary/50"
               />
               <div className="mt-2 flex flex-wrap items-center gap-3">
-                <Button size="sm" disabled={dupBusy} onClick={() => void runDup()}>
-                  {dupBusy ? '比对中…' : '开始查重'}
-                </Button>
                 <span className="text-[11px] text-muted-foreground">
                   口径：单段相似度 ≥70% 高风险（评标常见否决线），40–70% 中风险建议改写，＜40% 低风险属通用话术。
                 </span>
@@ -2934,17 +3039,17 @@ const RESULT_LABEL: Record<Project['result'], string> = {
 /* 2026-12-16：写标书 / 查重 统一跳当前账号的标书专家对话页（带预填提示词，不自动发送）。
    入口动作：① 找到当前账号的标书专家会话 → ② 把本项目招标文件与知识库自有素材同步进会话工作区
    → ③ 跳 /chat/<folder>?ask=<提示词>（输入框预填，用户可改再发送）。
-   写完由智能体调 bid.save_draft 回写项目台账并落文件；查重调 bid.dup_check。 */
+   写完由智能体调 bid.save_draft 回写项目台账并落文件（查重不再走对话，改在「查重与质检」页内执行）。 */
 async function openExpertChat(
   nav: (to: string) => void,
-  task: 'draft' | 'revise' | 'dup',
+  task: 'draft' | 'revise',
   projectId: string,
   title: string,
 ): Promise<void> {
   const gr = await fetch(withBasePath('/api/groups'), { cache: 'no-store' });
   if (!gr.ok) throw new Error(`读取智能体会话失败（HTTP ${gr.status}）`);
   const gj = (await gr.json().catch(() => ({}))) as { groups?: Record<string, { folder?: string; agent_profile_id?: string }> };
-  const hit = Object.values(gj.groups || {}).find((g) => g && /::staff-bid$/.test(String(g.agent_profile_id || '')));
+  const hit = Object.values(gj.groups || {}).find((g) => g && (/::staff-bid$/.test(String(g.agent_profile_id || '')) || /标书专家/.test(String((g as { name?: string }).name || ''))));
   if (!hit?.folder) throw new Error('当前账号下没有「标书专家」会话，请先用该账号在对话页与标书专家建一个会话');
   const sr = await fetch(withBasePath(`/hj-api/projects/${encodeURIComponent(projectId)}/sync-workspace`), {
     method: 'POST',
@@ -2958,9 +3063,7 @@ async function openExpertChat(
   const draftFile = typeof sj.draftFile === 'string' ? sj.draftFile : '';
   const prompt = task === 'draft'
     ? `请为投标项目「${title}」（项目ID：${projectId}）撰写一份完整的投标文件正文：整篇成稿，不要拆成提纲或按章节拼凑；我后续会继续提修改意见，请在同一会话里接着改。\n\n资料：本会话工作区里已放入本项目招标文件（${files}）和《投标人自有资料.md》（${mats} 份知识库自有素材）；只依据这些资料与平台已有信息，资料不足处写【待补：具体缺什么】，不得编造资质、业绩、证书编号、报价等事实。\n\n写完必须调用工具 bid.save_draft（projectId="${projectId}"，text=完整正文）把正文保存回项目台账（数据库）并落成文件；我提出修改后再调用 bid.save_draft 覆盖保存。`
-    : task === 'revise'
-      ? `请对投标项目「${title}」（项目ID：${projectId}）已保存的标书正文继续修改（可多轮，在同一会话里接着改）。\n\n资料：本会话工作区里已放入本项目招标文件（${files}）、《投标人自有资料.md》（${mats} 份知识库自有素材）${draftFile ? `，以及当前已保存的标书正文《${draftFile}》（请先读取它，在其基础上改）` : '；项目台账里还没有已保存的标书正文，若工作区里也没有正文，请按现有资料整篇写一份'}；只依据这些资料与平台已有信息，资料不足处写【待补：具体缺什么】，不得编造资质、业绩、证书编号、报价等事实。\n\n我的修改意见：请把要改的内容写在这里（例如：补充/重写某一部分、调整篇幅或语气、改写高风险段落、把全文【待补】汇总成清单等）。\n\n改完必须调用工具 bid.save_draft（projectId="${projectId}"，text=完整正文）把最新正文覆盖保存回项目台账（数据库）并落成文件。`
-      : `请对投标项目「${title}」（项目ID：${projectId}）执行内部查重：调用工具 bid.dup_check（projectId="${projectId}"）。只比对本公司历史标书/素材库与在库其它投标项目正文，不比对同行公开标书。把返回的总相似度、风险等级、高风险段落简要列出，并给出修改建议；如果项目还没有正文，先提示我先写标书。`;
+    : `请对投标项目「${title}」（项目ID：${projectId}）已保存的标书正文继续修改（可多轮，在同一会话里接着改）。\n\n资料：本会话工作区里已放入本项目招标文件（${files}）、《投标人自有资料.md》（${mats} 份知识库自有素材）${draftFile ? `，以及当前已保存的标书正文《${draftFile}》（请先读取它，在其基础上改）` : '；项目台账里还没有已保存的标书正文，若工作区里也没有正文，请按现有资料整篇写一份'}；只依据这些资料与平台已有信息，资料不足处写【待补：具体缺什么】，不得编造资质、业绩、证书编号、报价等事实。\n\n我的修改意见：请把要改的内容写在这里（例如：补充/重写某一部分、调整篇幅或语气、改写高风险段落、把全文【待补】汇总成清单等）。\n\n改完必须调用工具 bid.save_draft（projectId="${projectId}"，text=完整正文）把最新正文覆盖保存回项目台账（数据库）并落成文件。`;
   nav(`/chat/${encodeURIComponent(hit.folder)}?ask=${encodeURIComponent(prompt)}`);
 }
 
@@ -2972,7 +3075,7 @@ function ProjectsSection({
   onResult,
 }: {
   projects: Project[];
-  onOpen: (id: string) => void;
+  onOpen: (id: string, tab?: ProjectTab) => void;
   onGoRadar: () => void;
   onStep: (id: string, dir: 1 | -1) => void;
   onResult: (id: string, result: Project['result']) => void;
@@ -2984,7 +3087,7 @@ function ProjectsSection({
   const navigate = useNavigate();
   const [chatBusy, setChatBusy] = useState<string | null>(null);
   const [chatErr, setChatErr] = useState<string | null>(null);
-  const goExpertChat = async (task: 'draft' | 'dup', p: Project) => {
+  const goExpertChat = async (task: 'draft', p: Project) => {
     const key = `${task}:${p.id}`;
     setChatBusy(key);
     setChatErr(null);
@@ -3133,23 +3236,36 @@ function ProjectsSection({
                 </td>
                 <td className="whitespace-nowrap px-4 py-2.5 text-right">
                   <div className="flex items-center justify-end gap-2.5">
+                    {(() => {
+                      const hasDraft = !!(p.draftText && p.draftText.trim().length);
+                      return hasDraft ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpen(p.id, 'draft')}
+                          title="打开项目页查看已保存的标书正文（可编辑、导出 Word、跟智能体对话修改）"
+                          className="text-xs font-medium text-primary hover:underline"
+                        >
+                          查看标书
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={chatBusy != null}
+                          onClick={() => void goExpertChat('draft', p)}
+                          title="带着提示词跳到标书专家对话页写标书（整篇，可多轮修改；写完由智能体保存回项目台账并落文件）"
+                          className="text-xs font-medium text-primary hover:underline disabled:opacity-50"
+                        >
+                          {chatBusy === `draft:${p.id}` ? '跳转中…' : '写标书'}
+                        </button>
+                      );
+                    })()}
                     <button
                       type="button"
-                      disabled={chatBusy != null}
-                      onClick={() => void goExpertChat('draft', p)}
-                      title="带着提示词跳到标书专家对话页写标书（整篇，可多轮修改；写完由智能体保存回项目台账并落文件）"
-                      className="text-xs font-medium text-primary hover:underline disabled:opacity-50"
+                      onClick={() => onOpen(p.id, 'check')}
+                      title="打开「查重与质检」页：页内点「开始查重」得出结果（不再跳转智能体对话）"
+                      className="text-xs font-medium text-primary hover:underline"
                     >
-                      {chatBusy === `draft:${p.id}` ? '跳转中…' : '写标书'}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={chatBusy != null}
-                      onClick={() => void goExpertChat('dup', p)}
-                      title="带着提示词跳到标书专家对话页做内部查重（比对本公司历史标书/素材库 + 在库其它投标项目）"
-                      className="text-xs font-medium text-primary hover:underline disabled:opacity-50"
-                    >
-                      {chatBusy === `dup:${p.id}` ? '跳转中…' : '查重'}
+                      查重
                     </button>
                     <button
                       type="button"
