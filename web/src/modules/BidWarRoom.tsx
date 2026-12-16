@@ -1330,7 +1330,6 @@ function RadarTab({
           { label: '高匹配', value: String(kpi.high), meta: '匹配分 ≥80，优先跟进', icon: <Target className="h-3.5 w-3.5" />, tone: 'green' },
           { label: '低匹配', value: String(kpi.low), meta: '匹配分 <80，需人工判断', icon: <Gauge className="h-3.5 w-3.5" />, tone: 'amber' },
           { label: '已过期', value: String(kpi.expired), meta: '过报名截止，仅作复盘', icon: <AlertTriangle className="h-3.5 w-3.5" />, tone: 'blue' },
-          { label: '已转项目', value: String(kpi.converted), meta: '已立项，去项目台账看', icon: <Layers className="h-3.5 w-3.5" />, tone: 'green' },
           { label: '7 天内截止', value: String(kpi.near), meta: '本周必须决策', icon: <CalendarClock className="h-3.5 w-3.5" />, tone: 'purple' },
         ]}
       />
