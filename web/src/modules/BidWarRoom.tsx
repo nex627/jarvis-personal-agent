@@ -517,10 +517,13 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
     setParams(p);
   };
 
-  /** 进项目页：设置对象 + 切到指定 tab */
+  /** 进项目页：设置对象 + 切到指定 tab（一次 setParams 同时写 project 与 ptab，避免先后两次 set 互相覆盖） */
   const openProject = (id: string, tab: ProjectTab = 'parse') => {
-    setProjectTab(tab);
-    setSection('project', id);
+    const p = new URLSearchParams(params);
+    p.set('tab', 'project');
+    p.set('project', id);
+    p.set('ptab', tab);
+    setParams(p, { replace: false });
     // 顺带取挂接的估量结果（估量 → 投标的数据回流）
     fetch(withBasePath(`${API}/projects/${encodeURIComponent(id)}/estimation`), { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : { estimation: null }))
@@ -713,16 +716,18 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
     }
   };
 
-  /** 项目转回商机（2026-12-16）：后端把项目标 abandoned、线索状态恢复 ok，页面回到商机雷达 */
+  /** 项目转回商机（2026-12-16）：后端把项目标 abandoned、线索状态恢复 ok；
+      默认跳回商机雷达（项目页顶部按钮）；stay=true 时留在当前页（项目台账行末按钮，仅移除该行 + 刷新线索状态） */
   const [backBusy, setBackBusy] = useState(false);
-  const backToLead = async (id: string) => {
+  const backToLead = async (id: string, opts?: { stay?: boolean }) => {
     setBackBusy(true);
     try {
       const r = await fetch(withBasePath(`/hj-api/projects/${encodeURIComponent(id)}/back-to-lead`), { method: 'POST' });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
       onProjects(projects.filter((p) => p.id !== id));
-      setSection('radar');
+      refreshLeadsAfterStatus();
+      if (!opts?.stay) setSection('radar');
       setNotice(j.message || '已转回商机，可在商机雷达重新转项目');
       setErr(null);
     } catch (e) {
@@ -1024,6 +1029,7 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
           onGoRadar={() => setSection('radar')}
           onStep={stepStatus}
           onResult={(id, result) => patchProject(id, { result })}
+          onBackToLead={(id) => void backToLead(id, { stay: true })}
         />
       )}
 
@@ -3073,12 +3079,15 @@ function ProjectsSection({
   onGoRadar,
   onStep,
   onResult,
+  onBackToLead,
 }: {
   projects: Project[];
   onOpen: (id: string, tab?: ProjectTab) => void;
   onGoRadar: () => void;
   onStep: (id: string, dir: 1 | -1) => void;
   onResult: (id: string, result: Project['result']) => void;
+  /** 项目台账行末「转回商机」：项目标 abandoned、线索恢复 ok（商机雷达可重新转项目） */
+  onBackToLead: (id: string) => void;
 }) {
   const byStatus = (k: ProjectStatus) => projects.filter((p) => p.status === k).length;
   const ORDER: ProjectStatus[] = ['claimed', 'drafting', 'checking', 'final', 'submitted'];
@@ -3267,6 +3276,18 @@ function ProjectsSection({
                     >
                       查重
                     </button>
+                    {p.status !== 'submitted' ? (
+                      <button
+                        type="button"
+                        onClick={() => onBackToLead(p.id)}
+                        title="转回商机：项目标记为已放弃、商机恢复可投，可在商机雷达重新转项目"
+                        className="text-xs font-medium text-navy-900/50 hover:text-primary hover:underline"
+                      >
+                        转回商机
+                      </button>
+                    ) : (
+                      <span className="text-xs text-navy-900/25" title="已投标的项目不能转回商机">转回商机</span>
+                    )}
                     <button
                       type="button"
                       onClick={() => onOpen(p.id)}
