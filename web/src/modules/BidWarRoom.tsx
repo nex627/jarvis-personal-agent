@@ -522,7 +522,7 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
     setProjectTab(tab);
     setSection('project', id);
     // 顺带取挂接的估量结果（估量 → 投标的数据回流）
-    fetch(`${API}/projects/${encodeURIComponent(id)}/estimation`, { cache: 'no-store' })
+    fetch(withBasePath(`${API}/projects/${encodeURIComponent(id)}/estimation`), { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : { estimation: null }))
       .then((j: { estimation: typeof est }) => setEst(j.estimation ?? null))
       .catch(() => setEst(null));
