@@ -66,7 +66,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, KpiGrid, Table } from './ModuleUI';
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 
 /* ── 数据结构（与 leads-data.json 对齐）───────────────────────────────── */
 type LeadRow = {
@@ -612,8 +611,6 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
   /** INT-01：本项目挂接的估量结果（没挂就是 null，不显示空壳） */
   const [est, setEst] = useState<{ matProjectId: string; totalKg: number | null; copperKg: number | null; steelKg: number | null; costYuan: number | null; confidence: string | null; at: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  /** 商机雷达/工作台点标题 → 右侧滑出商机详情（不改 URL；转项目在详情里可做） */
-  const [leadDetail, setLeadDetail] = useState<Scored | null>(null);
 
   /** 转项目/转回商机后重新导出 leads-data.json，让商机雷达立刻看到状态变化（失败不阻断） */
   const refreshLeadsAfterStatus = () => {
@@ -1045,7 +1042,6 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
           onGoProjects={() => setSection('projects')}
           onConvert={convert}
           onOpenProject={(id) => openProject(id, 'parse')}
-          onOpenLead={setLeadDetail}
         />
       )}
 
@@ -1062,7 +1058,6 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
           onRulesOpen={setRulesOpen}
           onRules={setRules}
           onConvert={convert}
-          onOpenLead={setLeadDetail}
         />
       )}
 
@@ -1107,14 +1102,6 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
         />
       )}
 
-      {/* 商机详情：商机列表/工作台点标题滑出，右侧面板；不改 URL */}
-      <LeadDetailSheet
-        lead={leadDetail}
-        onClose={() => setLeadDetail(null)}
-        onConvert={(s) => { void convert(s); }}
-        onOpenProject={(id) => { setLeadDetail(null); openProject(id, 'parse'); }}
-        projectIdOf={(leadId) => projects.find((p) => p.scored.lead.id === leadId)?.id}
-      />
     </div>
   );
 }
@@ -1132,7 +1119,6 @@ function WorkbenchTab({
   onGoProjects,
   onConvert,
   onOpenProject,
-  onOpenLead,
 }: {
   kpi: { high: number; low: number; expired: number; near: number; converted: number };
   openRows: Scored[];
@@ -1142,8 +1128,6 @@ function WorkbenchTab({
   /** 项目跟进里点一行 → 进三级项目页 */
   onOpenProject: (id: string) => void;
   onConvert: (s: Scored) => void;
-  /** 今日待办点标题 → 打开商机详情抽屉 */
-  onOpenLead: (s: Scored) => void;
 }) {
   const todo = useMemo(
     () => openRows.filter((s) => (s.lead.daysLeft != null && s.lead.daysLeft <= 7) || s.band === 'high').slice(0, 6),
@@ -1203,14 +1187,21 @@ function WorkbenchTab({
                   {s.score}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <button
-                    type="button"
-                    onClick={() => onOpenLead(s)}
-                    title={`${s.lead.title}（点击查看商机详情）`}
-                    className="block w-full truncate text-left text-[13px] font-semibold text-navy-900 hover:text-primary hover:underline"
-                  >
-                    {s.lead.title}
-                  </button>
+                  {s.lead.url ? (
+                    <a
+                      href={s.lead.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={`${s.lead.title}（点击打开公告原链接）`}
+                      className="block w-full truncate text-left text-[13px] font-semibold text-navy-900 hover:text-primary hover:underline"
+                    >
+                      {s.lead.title}
+                    </a>
+                  ) : (
+                    <div className="truncate text-[13px] font-semibold text-navy-900" title={s.lead.title}>
+                      {s.lead.title}
+                    </div>
+                  )}
                   <div className="mt-1 flex items-center gap-2 text-[11px] text-muted-foreground">
                     <span className={cn(s.lead.daysLeft != null && s.lead.daysLeft <= 3 ? 'font-medium text-rose-600' : '')}>
                       {leftText(s.lead.daysLeft)}
@@ -1354,7 +1345,6 @@ function RadarTab({
   onRulesOpen,
   onRules,
   onConvert,
-  onOpenLead,
 }: {
   rows: Scored[];
   kpi: { high: number; low: number; expired: number; near: number; converted: number };
@@ -1367,8 +1357,6 @@ function RadarTab({
   onRulesOpen: (v: boolean) => void;
   onRules: (r: RuleDef[]) => void;
   onConvert: (s: Scored) => void;
-  /** 点卡片标题 → 打开商机详情抽屉 */
-  onOpenLead: (s: Scored) => void;
 }) {
   return (
     <div>
@@ -1452,14 +1440,21 @@ function RadarTab({
 
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => onOpenLead(s)}
-                    title={`${s.lead.title}（点击查看商机详情）`}
-                    className="mt-2 line-clamp-2 text-left text-[13px] font-semibold leading-snug text-navy-900 hover:text-primary hover:underline"
-                  >
-                    {s.lead.title}
-                  </button>
+                  {s.lead.url ? (
+                    <a
+                      href={s.lead.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={`${s.lead.title}（点击打开公告原链接）`}
+                      className="mt-2 line-clamp-2 block text-left text-[13px] font-semibold leading-snug text-navy-900 hover:text-primary hover:underline"
+                    >
+                      {s.lead.title}
+                    </a>
+                  ) : (
+                    <div className="mt-2 line-clamp-2 text-[13px] font-semibold leading-snug text-navy-900" title={s.lead.title}>
+                      {s.lead.title}
+                    </div>
+                  )}
 
                   <div className="mt-2.5 flex flex-wrap items-center gap-x-6 gap-y-1.5 text-xs text-muted-foreground">
                     <span>预算 <b className="font-semibold tabular-nums text-navy-900">{money(s.lead.budgetYuan)}</b></span>
@@ -1532,123 +1527,6 @@ function RadarTab({
         )}
       </div>
     </div>
-  );
-}
-
-/* ── 商机详情抽屉（2026-12-16）────────────────────────────────────────
-   商机雷达/工作台点标题滑出：把这条公告的全部信息（招标人/预算/截止/匹配依据/原文链接）
-   集中在一处；能做的动作也放这里（转项目 / 已转项目的进入项目）。不改 URL。 */
-function LeadDetailSheet({
-  lead,
-  onClose,
-  onConvert,
-  onOpenProject,
-  projectIdOf,
-}: {
-  lead: Scored | null;
-  onClose: () => void;
-  onConvert: (s: Scored) => void;
-  onOpenProject: (id: string) => void;
-  projectIdOf: (leadId: string) => string | undefined;
-}) {
-  const s = lead;
-  const pid = s ? projectIdOf(s.lead.id) : undefined;
-  const overdue = !!s && s.lead.daysLeft != null && s.lead.daysLeft < 0;
-  return (
-    <Sheet open={!!s} onOpenChange={(v) => { if (!v) onClose(); }}>
-      <SheetContent className="mat-lg-pop w-full overflow-y-auto sm:max-w-md">
-        {s && (
-          <>
-            <SheetHeader>
-              <SheetTitle className="text-[15px] leading-snug">{s.lead.title}</SheetTitle>
-              <SheetDescription className="text-[11px] leading-relaxed">
-                {[s.lead.region, s.lead.agency].filter(Boolean).join(' · ') || '来源未标'}
-                {s.lead.round >= 2 ? ` · 第 ${s.lead.round} 轮` : ''}
-                {s.lead.isNew ? ' · 新' : ''}
-              </SheetDescription>
-            </SheetHeader>
-            <div className="mt-4 space-y-3">
-              <div className="grid grid-cols-2 gap-2">
-                <div className="rounded-lg border border-navy-900/[0.08] px-3 py-2">
-                  <div className="text-[11px] text-muted-foreground">匹配分</div>
-                  <div className="mt-1 text-[15px] font-bold tabular-nums text-navy-900">
-                    {s.score}
-                    <span className="ml-1 text-[11px] font-normal text-muted-foreground">{s.band === 'high' ? '高匹配' : '低匹配'}</span>
-                  </div>
-                </div>
-                <div className="rounded-lg border border-navy-900/[0.08] px-3 py-2">
-                  <div className="text-[11px] text-muted-foreground">剩余时间</div>
-                  <div className="mt-1 text-[15px] font-bold tabular-nums text-navy-900">{leftText(s.lead.daysLeft)}</div>
-                </div>
-                <div className="rounded-lg border border-navy-900/[0.08] px-3 py-2">
-                  <div className="text-[11px] text-muted-foreground">预算</div>
-                  <div className="mt-1 text-xs font-semibold tabular-nums text-navy-900">{money(s.lead.budgetYuan)}</div>
-                </div>
-                <div className="rounded-lg border border-navy-900/[0.08] px-3 py-2">
-                  <div className="text-[11px] text-muted-foreground">报名截止</div>
-                  <div className="mt-1 text-xs tabular-nums text-navy-900">{s.lead.deadline ? shortDate(s.lead.deadline) : '公告未列明'}</div>
-                </div>
-              </div>
-
-              <div className="rounded-lg border border-navy-900/[0.08] px-3 py-2 text-xs">
-                <div className="text-[11px] text-muted-foreground">招标人</div>
-                <div className="mt-1 text-navy-900">{s.lead.purchaser ?? '未公示'}</div>
-              </div>
-
-              <div>
-                <div className="mb-1.5 text-[11px] font-medium text-muted-foreground">匹配依据</div>
-                {s.reasons.length === 0 ? (
-                  <div className="text-[11px] text-muted-foreground">仅基线分，无规则命中。</div>
-                ) : (
-                  <div className="flex flex-wrap gap-1.5">
-                    {s.reasons.map((r, i) => (
-                      <span
-                        key={`${r.label}-${i}`}
-                        title={r.detail}
-                        className={cn(
-                          'inline-flex items-center gap-1 whitespace-nowrap rounded px-2 py-0.5 text-[11px] font-medium',
-                          r.delta > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700',
-                        )}
-                      >
-                        {r.label}
-                        <span className="tabular-nums opacity-70">{r.delta > 0 ? '+' : ''}{r.delta}</span>
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {s.lead.url && (
-                <a
-                  href={s.lead.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-block text-xs font-medium text-primary hover:underline"
-                >
-                  查看公告原文
-                </a>
-              )}
-
-              <div className="flex items-center gap-2 border-t border-navy-900/[0.06] pt-3">
-                {overdue ? (
-                  <span className="text-[11px] text-muted-foreground">已过期 · 仅作复盘，不能转项目</span>
-                ) : pid ? (
-                  <Button size="sm" variant="outline" onClick={() => onOpenProject(pid)}>
-                    进入项目
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </Button>
-                ) : (
-                  <Button size="sm" onClick={() => onConvert(s)}>
-                    转项目
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </Button>
-                )}
-              </div>
-            </div>
-          </>
-        )}
-      </SheetContent>
-    </Sheet>
   );
 }
 
