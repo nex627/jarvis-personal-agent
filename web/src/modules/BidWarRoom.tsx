@@ -505,7 +505,7 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
   const [rules, setRules] = useState<RuleDef[]>(DEFAULT_RULES);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [q, setQ] = useState('');
-  const [bandFilter, setBandFilter] = useState<'all' | Scored['band'] | 'expired' | 'converted'>('all');
+  const [bandFilter, setBandFilter] = useState<'all' | Scored['band'] | 'expired'>('all');
   /** 当前进入的项目：以 URL 的 project 参数为准（刷新/回退都能还原） */
   const subjectId = urlProject;
   /** 项目页内当前 tab（三级页内切换，不是二级菜单） */
@@ -565,11 +565,9 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
     const base =
       bandFilter === 'expired'
         ? expiredRows
-        : bandFilter === 'converted'
-          ? convertedRows
-          : bandFilter === 'all'
-            ? openRows
-            : openRows.filter((s) => s.band === bandFilter);
+        : bandFilter === 'all'
+          ? openRows
+          : openRows.filter((s) => s.band === bandFilter);
     if (!kw) return base;
     return base.filter((s) =>
       `${s.lead.title} ${s.lead.purchaser ?? ''} ${s.lead.agency ?? ''} ${s.lead.region ?? ''}`.includes(kw),
@@ -722,6 +720,47 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
     } catch (e) {
       setErr(`刷新项目失败：${(e as Error).message}`);
     }
+  };
+
+  /** 台账操作前确认项目仍在投：若该项目已被转回商机（线索已不在 converted），自动重新转项目（幂等），
+      返回生效中的项目；已转回/重建失败时抛错给出原因，不静默继续 */
+  const ensureProjectLive = async (p: Project): Promise<Project | null> => {
+    const cur = projects.find((x) => x.id === p.id);
+    if (!cur) throw new Error('项目已不在台账中，请刷新页面');
+    try {
+      const lr = await fetch(withBasePath(`/leads-data.json?t=${Date.now()}`), { cache: 'no-store' });
+      if (lr.ok) {
+        const lj = await lr.json();
+        const lead = (lj.leads || []).find((x: { id?: string }) => x.id === p.scored.lead.id);
+        if (lead && lead.status === 'converted') return cur; // 线索已是在投项目，直接继续
+      }
+    } catch { /* 读不到线索状态时继续按库里的项目状态判断 */ }
+    // 线索不是 converted：可能是项目已转回商机，或数据没刷新——按 lead 重新立项目
+    const cr = await fetch(withBasePath('/hj-api/projects'), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        leadId: p.scored.lead.id,
+        projectKey: p.scored.lead.projectKey,
+        title: p.scored.lead.title,
+        purchaser: p.scored.lead.purchaser ?? undefined,
+        region: p.scored.lead.region ?? undefined,
+        budgetYuan: p.scored.lead.budgetYuan ?? undefined,
+        deadline: p.scored.lead.deadline ?? undefined,
+        round: p.scored.lead.round,
+        matchScore: p.scored.score,
+        matchBand: p.scored.band,
+        matchReasons: p.scored.reasons,
+        owner: '当前账号',
+        bidderOrg: p.org,
+      }),
+    });
+    const cj = await cr.json().catch(() => ({}));
+    if (!cr.ok && cr.status !== 409) throw new Error(cj.error || `HTTP ${cr.status}`);
+    const np = cj.project ? toProject(cj.project as ApiProject) : null;
+    if (np) onProjects([np, ...projects.filter((x) => x.id !== p.id && x.id !== np.id)]);
+    refreshLeadsAfterStatus();
+    return np || cur;
   };
 
   /** 项目转回商机（2026-12-16）：后端把项目标 abandoned、线索状态恢复 ok；
@@ -1038,6 +1077,7 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
           onStep={stepStatus}
           onResult={(id, result) => patchProject(id, { result })}
           onBackToLead={(id) => void backToLead(id, { stay: true })}
+          onReconvert={ensureProjectLive}
         />
       )}
 
@@ -1307,8 +1347,8 @@ function RadarTab({
   kpi: { high: number; low: number; expired: number; near: number; converted: number };
   q: string;
   onQ: (v: string) => void;
-  band: 'all' | Scored['band'] | 'expired' | 'converted';
-  onBand: (v: 'all' | Scored['band'] | 'expired' | 'converted') => void;
+  band: 'all' | Scored['band'] | 'expired';
+  onBand: (v: 'all' | Scored['band'] | 'expired') => void;
   rules: RuleDef[];
   rulesOpen: boolean;
   onRulesOpen: (v: boolean) => void;
@@ -1336,13 +1376,12 @@ function RadarTab({
 
       {/* 筛选一行完成，不新起第二排（materials 页同款节律：Tabs + 动作 + 搜索） */}
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <Tabs value={band} onValueChange={(v) => onBand(v as 'all' | Scored['band'] | 'expired' | 'converted')}>
+        <Tabs value={band} onValueChange={(v) => onBand(v as 'all' | Scored['band'] | 'expired')}>
           <TabsList>
             <TabsTrigger value="all" className="text-xs">全部</TabsTrigger>
             <TabsTrigger value="high" className="text-xs">高匹配</TabsTrigger>
             <TabsTrigger value="low" className="text-xs">低匹配</TabsTrigger>
             <TabsTrigger value="expired" className="text-xs">已过期</TabsTrigger>
-            <TabsTrigger value="converted" className="text-xs">已转项目</TabsTrigger>
           </TabsList>
         </Tabs>
 
@@ -1365,9 +1404,7 @@ function RadarTab({
           <span className="text-[11px] text-muted-foreground">
             {band === 'expired'
               ? `已过期商机 ${rows.length} 条（过报名截止，仅作复盘样本）`
-              : band === 'converted'
-                ? `已转项目商机 ${rows.length} 条（已立项，去项目台账继续；可点「转回商机」恢复可投）`
-                : `可投商机 ${rows.length} 条（已排除 ${kpi.expired} 条已过期、${kpi.converted} 条已转项目）`}
+              : `可投商机 ${rows.length} 条（已排除 ${kpi.expired} 条已过期、${kpi.converted} 条已转项目）`}
           </span>
           <span className="text-[11px] text-muted-foreground">按匹配分排序</span>
         </div>
@@ -1514,7 +1551,7 @@ function RadarTab({
 
         {rows.length === 0 && (
           <div className="rounded-xl border border-navy-900/[0.08] bg-white px-4 py-16 text-center text-xs text-muted-foreground">
-            {band === 'expired' ? '当前没有已过期的商机。' : band === 'converted' ? '还没有转为项目的商机。' : '当前筛选下没有可投商机。清掉筛选或换关键词再看。'}
+            {band === 'expired' ? '当前没有已过期的商机。' : '当前筛选下没有可投商机。清掉筛选或换关键词再看。'}
           </div>
         )}
       </div>
@@ -3091,6 +3128,7 @@ function ProjectsSection({
   onStep,
   onResult,
   onBackToLead,
+  onReconvert,
 }: {
   projects: Project[];
   onOpen: (id: string, tab?: ProjectTab) => void;
@@ -3099,6 +3137,8 @@ function ProjectsSection({
   onResult: (id: string, result: Project['result']) => void;
   /** 项目台账行末「转回商机」：项目标 abandoned、线索恢复 ok（商机雷达可重新转项目） */
   onBackToLead: (id: string) => void;
+  /** 台账操作（写标书/查重）前发现项目的 lead 不在 converted：自动重新转项目，返回生效中的项目 */
+  onReconvert: (p: Project) => Promise<Project | null>;
 }) {
   const byStatus = (k: ProjectStatus) => projects.filter((p) => p.status === k).length;
   const ORDER: ProjectStatus[] = ['claimed', 'drafting', 'checking', 'final', 'submitted'];
@@ -3112,14 +3152,16 @@ function ProjectsSection({
     setChatBusy(key);
     setChatErr(null);
     try {
-      await openExpertChat(navigate, task, p.id, p.scored.lead.title);
+      // 项目可能已被转回商机（库里标 abandoned）：先自动重新转项目，拿到生效中的项目再跳对话
+      const live = await onReconvert(p);
+      const pid = live?.id || p.id;
+      await openExpertChat(navigate, task, pid, p.scored.lead.title);
     } catch (e) {
       setChatErr((e as Error).message);
     } finally {
       setChatBusy(null);
     }
   };
-
   /* BID-P03：AI 预估得分（解析评分项 × 引用素材覆盖度，接口算好带依据） */
   const [forecasts, setForecasts] = useState<Record<string, { parseDone: boolean; totalWeight: number; estimated: number; items: number }>>({});
   const idsKey = projects.map((p) => p.id).join(',');
