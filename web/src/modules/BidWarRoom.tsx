@@ -505,7 +505,7 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
   const [rules, setRules] = useState<RuleDef[]>(DEFAULT_RULES);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [q, setQ] = useState('');
-  const [bandFilter, setBandFilter] = useState<'all' | Scored['band'] | 'expired'>('all');
+  const [bandFilter, setBandFilter] = useState<'all' | Scored['band'] | 'expired' | 'converted'>('all');
   /** 当前进入的项目：以 URL 的 project 参数为准（刷新/回退都能还原） */
   const subjectId = urlProject;
   /** 项目页内当前 tab（三级页内切换，不是二级菜单） */
@@ -542,32 +542,39 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
     [leads, rules, purchaserCount],
   );
 
-  /** 已截止的不进决策，留在库里当复盘样本 */
+  /** 线索是否已转项目：以库里线索状态 converted 为准（转项目写 converted、转回商机恢复 ok） */
+  const isConverted = useCallback((s: Scored) => s.lead.status === 'converted', []);
+  const convertedRows = useMemo(() => scored.filter((s) => isConverted(s)), [scored, isConverted]);
+  const liveRows = useMemo(() => scored.filter((s) => !isConverted(s)), [scored, isConverted]);
+
+  /** 可投商机：未过期 且 未转项目（转项目后从可投里消失，KPI 也不计入） */
   const openRows = useMemo(
-    () => scored.filter((s) => !(s.lead.daysLeft != null && s.lead.daysLeft < 0)),
-    [scored],
+    () => liveRows.filter((s) => !(s.lead.daysLeft != null && s.lead.daysLeft < 0)),
+    [liveRows],
   );
 
-  /** 已过期：过报名截止日（daysLeft < 0），单独一个筛选，不再混进低匹配 */
+  /** 已过期：过报名截止日（daysLeft < 0），单独一个筛选，不再混进低匹配（已转项目的过期商机不算可投） */
   const expiredRows = useMemo(
-    () => scored.filter((s) => s.lead.daysLeft != null && s.lead.daysLeft < 0),
-    [scored],
+    () => liveRows.filter((s) => s.lead.daysLeft != null && s.lead.daysLeft < 0),
+    [liveRows],
   );
 
   const radarRows = useMemo(() => {
     const kw = q.trim();
-    /* 高/低匹配只看可投（未过期）；已过期单独筛选，不按分档 */
+    /* 高/低匹配只看可投（未过期且未转项目）；已过期、已转项目单独筛选，不按分档 */
     const base =
       bandFilter === 'expired'
         ? expiredRows
-        : bandFilter === 'all'
-          ? openRows
-          : openRows.filter((s) => s.band === bandFilter);
+        : bandFilter === 'converted'
+          ? convertedRows
+          : bandFilter === 'all'
+            ? openRows
+            : openRows.filter((s) => s.band === bandFilter);
     if (!kw) return base;
     return base.filter((s) =>
       `${s.lead.title} ${s.lead.purchaser ?? ''} ${s.lead.agency ?? ''} ${s.lead.region ?? ''}`.includes(kw),
     );
-  }, [openRows, expiredRows, q, bandFilter]);
+  }, [openRows, expiredRows, convertedRows, q, bandFilter]);
 
   const kpi = useMemo(
     () => ({
@@ -575,8 +582,9 @@ export default function BidWarRoom({ leads, stats, generatedAt, projects, onProj
       low: openRows.filter((s) => s.band === 'low').length,
       expired: expiredRows.length,
       near: openRows.filter((s) => s.lead.daysLeft != null && s.lead.daysLeft <= 7).length,
+      converted: convertedRows.length,
     }),
-    [openRows, expiredRows],
+    [openRows, expiredRows, convertedRows],
   );
 
   /* 当前对象：只有从台账/商机显式进入才有。没有就是空态——
@@ -1079,7 +1087,7 @@ function WorkbenchTab({
   onConvert,
   onOpenProject,
 }: {
-  kpi: { high: number; low: number; expired: number; near: number };
+  kpi: { high: number; low: number; expired: number; near: number; converted: number };
   openRows: Scored[];
   projects: Project[];
   onGoRadar: () => void;
@@ -1296,16 +1304,16 @@ function RadarTab({
   onBackDone,
 }: {
   rows: Scored[];
-  kpi: { high: number; low: number; expired: number; near: number };
+  kpi: { high: number; low: number; expired: number; near: number; converted: number };
   q: string;
   onQ: (v: string) => void;
-  band: 'all' | Scored['band'] | 'expired';
-  onBand: (v: 'all' | Scored['band'] | 'expired') => void;
+  band: 'all' | Scored['band'] | 'expired' | 'converted';
+  onBand: (v: 'all' | Scored['band'] | 'expired' | 'converted') => void;
   rules: RuleDef[];
   rulesOpen: boolean;
   onRulesOpen: (v: boolean) => void;
   onRules: (r: RuleDef[]) => void;
-  /** 已立项线索的 lead.id 列表 */
+  /** 已立项线索的 lead.id 列表（线索状态缺失时的兜底判断） */
   convertedIds: string[];
   onConvert: (s: Scored) => void;
   /** 已立项的商机点「进入项目」：直接进三级项目页 */
@@ -1322,18 +1330,20 @@ function RadarTab({
           { label: '高匹配', value: String(kpi.high), meta: '匹配分 ≥80，优先跟进', icon: <Target className="h-3.5 w-3.5" />, tone: 'green' },
           { label: '低匹配', value: String(kpi.low), meta: '匹配分 <80，需人工判断', icon: <Gauge className="h-3.5 w-3.5" />, tone: 'amber' },
           { label: '已过期', value: String(kpi.expired), meta: '过报名截止，仅作复盘', icon: <AlertTriangle className="h-3.5 w-3.5" />, tone: 'blue' },
+          { label: '已转项目', value: String(kpi.converted), meta: '已立项，去项目台账看', icon: <Layers className="h-3.5 w-3.5" />, tone: 'green' },
           { label: '7 天内截止', value: String(kpi.near), meta: '本周必须决策', icon: <CalendarClock className="h-3.5 w-3.5" />, tone: 'purple' },
         ]}
       />
 
       {/* 筛选一行完成，不新起第二排（materials 页同款节律：Tabs + 动作 + 搜索） */}
       <div className="mb-3 flex flex-wrap items-center gap-3">
-        <Tabs value={band} onValueChange={(v) => onBand(v as 'all' | Scored['band'] | 'expired')}>
+        <Tabs value={band} onValueChange={(v) => onBand(v as 'all' | Scored['band'] | 'expired' | 'converted')}>
           <TabsList>
             <TabsTrigger value="all" className="text-xs">全部</TabsTrigger>
             <TabsTrigger value="high" className="text-xs">高匹配</TabsTrigger>
             <TabsTrigger value="low" className="text-xs">低匹配</TabsTrigger>
             <TabsTrigger value="expired" className="text-xs">已过期</TabsTrigger>
+            <TabsTrigger value="converted" className="text-xs">已转项目</TabsTrigger>
           </TabsList>
         </Tabs>
 
@@ -1356,7 +1366,9 @@ function RadarTab({
           <span className="text-[11px] text-muted-foreground">
             {band === 'expired'
               ? `已过期商机 ${rows.length} 条（过报名截止，仅作复盘样本）`
-              : `可投商机 ${rows.length} 条（已排除 ${kpi.expired} 条已过期）`}
+              : band === 'converted'
+                ? `已转项目商机 ${rows.length} 条（已立项，去项目台账继续；可点「转回商机」恢复可投）`
+                : `可投商机 ${rows.length} 条（已排除 ${kpi.expired} 条已过期、${kpi.converted} 条已转项目）`}
           </span>
           <span className="text-[11px] text-muted-foreground">按匹配分排序</span>
         </div>
@@ -1503,7 +1515,7 @@ function RadarTab({
 
         {rows.length === 0 && (
           <div className="rounded-xl border border-navy-900/[0.08] bg-white px-4 py-16 text-center text-xs text-muted-foreground">
-            {band === 'expired' ? '当前没有已过期的商机。' : '当前筛选下没有可投商机。清掉筛选或换关键词再看。'}
+            {band === 'expired' ? '当前没有已过期的商机。' : band === 'converted' ? '还没有转为项目的商机。' : '当前筛选下没有可投商机。清掉筛选或换关键词再看。'}
           </div>
         )}
       </div>
