@@ -23,7 +23,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
-  Calculator,
   ChevronRight,
   FileText,
   FileWarning,
@@ -698,13 +697,6 @@ export default function MaterialsPage() {
         large
         /* 已屏蔽：「平均置信度」KPI（静态 16%，无实时计算）—— FEATURE.matConfidenceKpi */
         items={[
-          {
-            label: '在估项目',
-            value: data ? String(stats.active) : '–',
-            meta: `共 ${counts.all} 个·已出数 ${counts.evaluated}`,
-            icon: <Calculator className="h-3.5 w-3.5" />,
-            tone: 'blue',
-          },
           {
             label: '平均置信度',
             value: data ? `≤${Math.round(stats.avgConfidence * 100)}%` : '–',
