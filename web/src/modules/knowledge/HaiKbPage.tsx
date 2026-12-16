@@ -15,11 +15,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, KpiGrid, ModulePageShell, Table, Tag } from '@/modules/ModuleUI';
 import KbEntrySheet, { type KbKind } from './KbEntrySheet';
+import { withBasePath } from '@/utils/url';
 
 const API = '/mat-api';
 
 async function kbApi<T>(path: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(`${API}${path}`, {
+  const r = await fetch(withBasePath(`${API}${path}`), {
     headers: { 'content-type': 'application/json' },
     cache: 'no-store',
     ...init,
@@ -118,8 +119,20 @@ export default function HaiKbPage() {
   const refresh = useCallback(() => {
     return Promise.all([kbApi<Overview>('/kb/overview'), kbApi<{ rows: CertRow[] }>('/kb/certificates?includeArchived=1')])
       .then(([o, c]) => {
-        setOv(o);
-        setCerts(c.rows ?? []);
+        /* 接口返回异常（空对象 / 缺字段）时给默认值兜底，别让整页白屏 */
+        const oa = o?.assets;
+        const oc = o?.cert;
+        setOv({
+          assets: {
+            bid_material: oa?.bid_material ?? 0,
+            material_param: oa?.material_param ?? 0,
+            certificate: oa?.certificate ?? 0,
+          },
+          refs: o?.refs ?? 0,
+          cert: { expired: oc?.expired ?? 0, in30: oc?.in30 ?? 0, in90: oc?.in90 ?? 0 },
+          recent: o?.recent ?? [],
+        });
+        setCerts(c?.rows ?? []);
         setErr(null);
       })
       .catch((e: Error) => setErr(`读取知识库失败：${e.message}`));

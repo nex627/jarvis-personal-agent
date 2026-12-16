@@ -89,12 +89,11 @@ export type MatProject = {
   customer: string;
   scene: 'bid' | 'acquisition';
   source: string;
-  /** 估量项目只有一态：出数即「已出数」（原来的 AI 出数/待复核/已复核三层已去掉） */
+  /** 估量项目只有一态：出数即「已出数」 */
   status: 'estimated';
   updatedAt: string;
   confidence: ConfKey;
   deviceCount: number;
-  deviceMismatch: { drawing: number; photo: number } | null;
   copperKg: number | null;
   steelKg: number | null;
   costYuan: number | null;
@@ -204,7 +203,7 @@ type Payload = {
   generatedAt: string;
   note: string;
   priceTable: PriceTable;
-  stats: { active: number; avgConfidence: number };
+  stats: { avgConfidence: number };
   projects: MatProject[];
 };
 
@@ -302,7 +301,6 @@ function toMat(row: ApiMat): MatProject {
     updatedAt: row.updatedAt,
     confidence: (row.confidence as MatProject['confidence']) ?? 'clean_list',
     deviceCount: row.deviceCount ?? 0,
-    deviceMismatch: row.deviceMismatch ?? null,
     copperKg: row.copperKg ?? null,
     steelKg: row.steelKg ?? null,
     costYuan: row.costYuan ?? null,
@@ -334,7 +332,7 @@ export default function MaterialsPage() {
   /** 服务端项目列表（P0）：台账/历史都读它 */
   const [serverProjects, setServerProjects] = useState<MatProject[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<'all' | 'lowconf' | 'mismatch'>('all');
+  const [filter, setFilter] = useState<'all' | 'lowconf'>('all');
   const [query, setQuery] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [priceOpen, setPriceOpen] = useState(false);
@@ -440,7 +438,6 @@ export default function MaterialsPage() {
         updatedAt: b.importedAt,
         confidence: 'clean_list' as const,
         deviceCount: 0,
-        deviceMismatch: null,
         copperKg: null,
         steelKg: null,
         costYuan: null,
@@ -511,23 +508,15 @@ export default function MaterialsPage() {
   /* ★ 唯一口径（2026-12-14 修正）：KPI 与筛选标签读同一份 counts。
      此前两处各算一套（KPI「在估 5」排除已复核，筛选「全部 9」含已复核），
      并排放着必然显得对不上 —— 不是算错，是名字没说清"全部"含不含已归档。 */
-  const counts = useMemo(() => {
-    const L = projects;
-    return {
-      all: L.length,
-      evaluated: L.filter((x) => x.status === 'estimated').length,
-      lowconf: L.filter((x) => x.confidence === 'count_only' || x.confidence === 'old_drawing').length,
-      mismatch: L.filter((x) => x.deviceMismatch).length,
-    };
-  }, [projects]);
+  const lowconfCount = useMemo(
+    () => projects.filter((x) => x.confidence === 'count_only' || x.confidence === 'old_drawing').length,
+    [projects],
+  );
 
   /* KPI 从项目实时聚合 */
   const stats = useMemo(() => {
-    return {
-      active: counts.all,
-      avgConfidence: data?.stats.avgConfidence ?? 0,
-    };
-  }, [projects, data, counts]);
+    return { avgConfidence: data?.stats.avgConfidence ?? 0 };
+  }, [data]);
 
   const open = useMemo(() => projects.find((p) => p.id === openId) ?? null, [projects, openId]);
   /** 当前详情页的项目（detailId 有值时整页显示详情，列表让位） */
@@ -542,7 +531,6 @@ export default function MaterialsPage() {
     /* 估量台账：全部项目（复核环节已去掉，不再按状态分「在估/已归档」） */
     let L = projects;
     if (filter === 'lowconf') L = L.filter((x) => x.confidence === 'count_only' || x.confidence === 'old_drawing');
-    if (filter === 'mismatch') L = L.filter((x) => !!x.deviceMismatch);
     const q = query.trim().toLowerCase();
     if (q) L = L.filter((x) => [x.name, x.customer, x.source].join(' ').toLowerCase().includes(q));
     return [...L].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
@@ -715,15 +703,14 @@ export default function MaterialsPage() {
           <TabsList>
             {(
               [
-                { key: 'all', label: '全部项目' },
-                { key: 'lowconf', label: '低置信度' },
-                { key: 'mismatch', label: '图纸与现场不符' },
+                { key: 'all', label: '全部项目', n: projects.length },
+                { key: 'lowconf', label: '低置信度', n: lowconfCount },
               ] as const
             ).map((f) => (
               // padding 放宽在 globals.css .mat-lg 里按 [data-slot="tabs-trigger"] 统一做
               <TabsTrigger key={f.key} value={f.key} className="text-xs">
                 {f.label}
-                <span className="ml-1.5 text-[11px] tabular-nums opacity-70">{data ? counts[f.key] : '–'}</span>
+                <span className="ml-1.5 text-[11px] tabular-nums opacity-70">{data ? String(f.n) : '–'}</span>
               </TabsTrigger>
             ))}
           </TabsList>
@@ -785,13 +772,7 @@ export default function MaterialsPage() {
                   </>
                 )}
                 <td className="whitespace-nowrap px-4 py-2.5 tabular-nums">
-                  {x.deviceMismatch ? (
-                    <span className="font-semibold text-amber-700" title={`图纸 ${x.deviceMismatch.drawing} 台，现场照片 ${x.deviceMismatch.photo} 台`}>
-                      {x.deviceMismatch.drawing} / {x.deviceMismatch.photo}
-                    </span>
-                  ) : (
-                    `${x.deviceCount} 台`
-                  )}
+                  {x.deviceCount} 台
                 </td>
                 <td className="whitespace-nowrap px-4 py-2.5 tabular-nums">
                   {x.copperKg == null ? '—' : `${x.copperKg.toFixed(1)} / ${x.steelKg == null ? '—' : x.steelKg.toFixed(1)} kg`}
@@ -1486,13 +1467,6 @@ function MatDrawer({
             </div>
           )}
 
-          {/* ④ 现场与图纸不符提示（有 mismatch 才渲染） */}
-          {p?.deviceMismatch && (
-            <div className="mt-3 rounded-lg border border-amber-600/25 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800">
-              <b className="font-semibold">图纸与现场不符</b>：图纸 {p.deviceMismatch.drawing} 台，现场照片{' '}
-              {p.deviceMismatch.photo} 台。差异行需现场核实后再定稿。
-            </div>
-          )}
         </div>
 
         {/* ⑤ 合计 + 警示 + 操作 */}
