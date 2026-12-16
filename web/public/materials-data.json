@@ -6,22 +6,499 @@
     "updatedAt": "2026-12-09",
     "disclaimer": "演示参考价（2026-12 市场中间价区间），非正式报价；实际成本以询价为准，铜价随行就市。",
     "materials": [
-      { "name": "铜（铜排）", "price": "78 元/kg", "basis": "电解铜约 75 元/kg + 铜排加工费" },
-      { "name": "钢（Q235 冷轧板）", "price": "5.8 元/kg", "basis": "市场中间价" },
-      { "name": "铝（铝排）", "price": "22 元/kg", "basis": "市场中间价" }
+      {
+        "name": "铜（铜排）",
+        "price": "78 元/kg",
+        "basis": "电解铜约 75 元/kg + 铜排加工费"
+      },
+      {
+        "name": "钢（Q235 冷轧板）",
+        "price": "5.8 元/kg",
+        "basis": "市场中间价"
+      },
+      {
+        "name": "铝（铝排）",
+        "price": "22 元/kg",
+        "basis": "市场中间价"
+      }
     ],
     "labor": [
-      { "name": "装配调试工时", "price": "320 元/台", "basis": "按台计价（含二次接线、调试）" },
-      { "name": "端子/导线等辅材", "price": "260 元/台", "basis": "按柜打包" }
+      {
+        "name": "装配调试工时",
+        "price": "320 元/台",
+        "basis": "按台计价（含二次接线、调试）"
+      },
+      {
+        "name": "端子/导线等辅材",
+        "price": "260 元/台",
+        "basis": "按柜打包"
+      }
     ]
   },
   "stats": {
-    "pendingReview": 2,
-    "active": 4,
+    "pendingReview": 3,
+    "active": 6,
     "reviewedAmount": 148000,
     "avgConfidence": 0.16
   },
   "projects": [
+    {
+      "id": "mat_demo_01",
+      "name": "沧州临港某化工厂区拆除资产估量",
+      "customer": "沧州临港某化工有限公司",
+      "scene": "acquisition",
+      "source": "图纸 v3 + 航拍正射 + 照片 214 张 + 巡检视频 4 段",
+      "status": "pending_review",
+      "updatedAt": "2026-12-14 09:22",
+      "confidence": "clean_list",
+      "completeness": 92,
+      "deviceCount": 1286,
+      "deviceMismatch": {
+        "drawing": 4,
+        "photo": 3
+      },
+      "copperKg": 412000,
+      "steelKg": 6180000,
+      "aluminumKg": 250000,
+      "stainlessKg": 168000,
+      "coefProduct": 0.84,
+      "costYuan": 2860000,
+      "costBreakdown": {
+        "material": 2410000,
+        "component": 380000,
+        "labor": 70000
+      },
+      "note": "图纸 v3 与航拍双源校验，图纸与现场一致率 87.6%；4 项口径待客户书面确认。",
+      "caveat": "铝/不锈钢为本项目新增统计维度；木材、混凝土配重未计入，旧线体配重需按非金属扣除规则处理。",
+      "range": {
+        "low": 6554,
+        "high": 7466
+      },
+      "versions": [
+        {
+          "v": "v1",
+          "label": "初版",
+          "receivedAt": "12-08",
+          "deviceCount": 1180,
+          "copperKg": 352000,
+          "steelKg": 5480000,
+          "diff": "—"
+        },
+        {
+          "v": "v2",
+          "label": "增补",
+          "receivedAt": "12-10",
+          "deviceCount": 1240,
+          "copperKg": 388000,
+          "steelKg": 5920000,
+          "diff": "+18 项新增 / 7 项删除"
+        },
+        {
+          "v": "v3",
+          "label": "技改版",
+          "receivedAt": "12-14",
+          "deviceCount": 1286,
+          "copperKg": 412000,
+          "steelKg": 6180000,
+          "diff": "+2 台除尘机组 / 管廊延长 86 m"
+        }
+      ],
+      "devices": [
+        {
+          "id": "D1",
+          "name": "低压配电柜",
+          "size": "GGD2-08 / 8 回路",
+          "qty": 68,
+          "copper": [
+            {
+              "spec": "TMY-80×8",
+              "meters": 6.5,
+              "kg": 36.93,
+              "basis": "国标 GB/T 5585.1：宽×厚×米数×8.9/1000"
+            },
+            {
+              "spec": "TMY-100×8",
+              "meters": 4.2,
+              "kg": 29.9,
+              "basis": "同上"
+            }
+          ],
+          "steelKg": 115.72,
+          "steelBasis": "六面展开面积 × 板厚 2.0mm × 7.85"
+        },
+        {
+          "id": "D2",
+          "name": "三相异步电机",
+          "size": "Y2-280M-4 / 90kW",
+          "qty": 42,
+          "copper": [
+            {
+              "spec": "铜绕组（按铭牌型号估）",
+              "meters": 0,
+              "kg": 77.5,
+              "basis": "参数库 #CU-0231：单重 0.62 t × 铜占比 12.5%"
+            }
+          ],
+          "steelKg": 359.6,
+          "steelBasis": "机壳 + 端盖，钢占比 58.0%（参数库 #FE-0104）"
+        },
+        {
+          "id": "D3",
+          "name": "板式冷却器",
+          "size": "BR0.5-100-E",
+          "qty": 26,
+          "copper": [
+            {
+              "spec": "接口铜管",
+              "meters": 0,
+              "kg": 5.3,
+              "basis": "铜占比 1.4%（参数库 #CU-0341）"
+            }
+          ],
+          "steelKg": 11.9,
+          "steelBasis": "框架钢 12.0%；板片按不锈钢 82.0%（材质待核验）"
+        }
+      ],
+      "files": [
+        {
+          "name": "厂区总平面图.dxf",
+          "version": "v3",
+          "kind": "CAD",
+          "result": "42 图层 · 1,286 构件",
+          "ok": true
+        },
+        {
+          "name": "设备安装图.dxf",
+          "version": "v1 → v2",
+          "kind": "CAD",
+          "result": "版本差异 37 处",
+          "ok": true
+        },
+        {
+          "name": "电气单线图.pdf",
+          "version": "v2",
+          "kind": "PDF",
+          "result": "回路 186 条",
+          "ok": true
+        },
+        {
+          "name": "竣工图（扫描）.pdf",
+          "version": "—",
+          "kind": "扫描",
+          "result": "扫描精度 84% · 3 处手写待确认",
+          "ok": false
+        },
+        {
+          "name": "航拍正射影像.tif",
+          "version": "12-12",
+          "kind": "航拍",
+          "result": "与图纸配准重叠 92%",
+          "ok": true,
+          "preview": "/uploads/demo/航拍正射-厂区.png"
+        },
+        {
+          "name": "现场照片 214 张",
+          "version": "—",
+          "kind": "照片",
+          "result": "识别 187 张 · 27 张模糊",
+          "ok": true,
+          "preview": "/uploads/demo/现场-配电柜.png"
+        },
+        {
+          "name": "巡检录像 4 段 / 42 min",
+          "version": "—",
+          "kind": "视频",
+          "result": "抽帧 1,260 · 点云已生成",
+          "ok": true
+        },
+        {
+          "name": "设备台账.xlsx",
+          "version": "—",
+          "kind": "台账",
+          "result": "台账未上传 · 建议补充",
+          "ok": false
+        }
+      ],
+      "components": [
+        {
+          "id": "C1",
+          "type": "钢结构支架",
+          "spec": "Q235B · H 型钢 200×200",
+          "qty": 186,
+          "unit": "件",
+          "origin": "图纸",
+          "drawingNo": "A-103 / 结构-07",
+          "material": "钢",
+          "unitWeight": "1.72 t/件"
+        },
+        {
+          "id": "C2",
+          "type": "电缆桥架",
+          "spec": "400×150 镀锌",
+          "qty": 1240,
+          "unit": "m",
+          "origin": "图纸",
+          "drawingNo": "E-204",
+          "material": "钢（镀锌）",
+          "unitWeight": "8.6 kg/m"
+        },
+        {
+          "id": "C3",
+          "type": "低压配电柜",
+          "spec": "GGD 型 8 回路",
+          "qty": 68,
+          "unit": "台",
+          "origin": "图纸",
+          "drawingNo": "E-118",
+          "material": "钢 + 铜",
+          "unitWeight": "1.42 t/台"
+        },
+        {
+          "id": "C4",
+          "type": "三相异步电机",
+          "spec": "Y2-280M-4 / 90 kW",
+          "qty": 42,
+          "unit": "台",
+          "origin": "影像",
+          "material": "钢 + 铜 + 铝",
+          "unitWeight": "0.62 t/台",
+          "inferred": true
+        },
+        {
+          "id": "C5",
+          "type": "动力电缆",
+          "spec": "YJV-4×185",
+          "qty": 8600,
+          "unit": "m",
+          "origin": "图纸",
+          "drawingNo": "E-311",
+          "material": "铜",
+          "unitWeight": "6.9 kg/m"
+        },
+        {
+          "id": "C6",
+          "type": "板式冷却器",
+          "spec": "BR0.5-100-E",
+          "qty": 26,
+          "unit": "台",
+          "origin": "图纸",
+          "drawingNo": "P-206",
+          "material": "不锈钢（推断）",
+          "unitWeight": "0.38 t/台",
+          "inferred": true
+        },
+        {
+          "id": "C7",
+          "type": "干式变压器",
+          "spec": "SCB10-1000",
+          "qty": 3,
+          "unit": "台",
+          "origin": "图纸",
+          "drawingNo": "E-120",
+          "material": "钢 + 铜",
+          "unitWeight": "2.86 t/台"
+        },
+        {
+          "id": "C8",
+          "type": "除尘机组",
+          "spec": "DMC-96 脉冲",
+          "qty": 2,
+          "unit": "台",
+          "origin": "影像",
+          "material": "钢 + 不锈钢",
+          "unitWeight": "3.20 t/台",
+          "inferred": true
+        }
+      ],
+      "conflicts": [
+        {
+          "id": "X1",
+          "kind": "drawing_only",
+          "text": "图纸 E-118 标明 3# 配电室 2 台干式变压器，现场影像未见，可能已迁改",
+          "impact": "暂按不计入，待客户确认（涉及铜 17.8 t）",
+          "resolved": false
+        },
+        {
+          "id": "X2",
+          "kind": "drawing_only",
+          "text": "老管廊支架 12 处，图纸有、现场已拆",
+          "impact": "已从清单剔除",
+          "resolved": true
+        },
+        {
+          "id": "X3",
+          "kind": "site_only",
+          "text": "B 区新增 2 台除尘机组 + 钢支架约 46 t，v3 图纸已含，v1/v2 无",
+          "impact": "以 v3 为准",
+          "resolved": true
+        },
+        {
+          "id": "X4",
+          "kind": "site_only",
+          "text": "E 区临时钢平台约 12 t，无任何图纸，仅影像可见",
+          "impact": "客户未确认是否计入",
+          "resolved": false
+        },
+        {
+          "id": "X5",
+          "kind": "material_check",
+          "text": "26 台板式冷却器材质按不锈钢推断，需确认是否含钛板",
+          "impact": "影响 ±8.2 t 不锈钢计价",
+          "resolved": false
+        },
+        {
+          "id": "X6",
+          "kind": "material_check",
+          "text": "6 台电机型号模糊，铜绕组占比按同类均值 12.5% 取值",
+          "impact": "误差贡献 ±3.4%",
+          "resolved": false
+        }
+      ],
+      "zones": [
+        {
+          "code": "A",
+          "name": "主车间",
+          "status": "已配准"
+        },
+        {
+          "code": "B",
+          "name": "新增除尘机组",
+          "status": "已配准"
+        },
+        {
+          "code": "C",
+          "name": "罐区",
+          "status": "遮挡 18%"
+        },
+        {
+          "code": "D",
+          "name": "配电室",
+          "status": "已配准"
+        },
+        {
+          "code": "E",
+          "name": "临时钢平台",
+          "status": "未上图"
+        }
+      ],
+      "nameplates": [
+        {
+          "group": "电机 M-01 ~ M-24",
+          "model": "Y2-280M-4 / 90 kW",
+          "conf": 0.96,
+          "basis": "铭牌照片 + 厂家参数表",
+          "photo": "/uploads/demo/铭牌-电机.png"
+        },
+        {
+          "group": "电机 M-25 ~ M-30",
+          "model": "Y2-250M-4 / 55 kW",
+          "conf": 0.91,
+          "basis": "铭牌照片"
+        },
+        {
+          "group": "电机 M-31 ~ M-36",
+          "model": "型号模糊（疑似 Y 系列）",
+          "conf": 0.42,
+          "basis": "按同类均值推断",
+          "inferred": true
+        },
+        {
+          "group": "配电柜 GGD 68 台",
+          "model": "GGD2-08",
+          "conf": 0.88,
+          "basis": "柜体标识 + 单线图回路数比对"
+        }
+      ],
+      "params": [
+        {
+          "name": "三相异步电机",
+          "spec": "Y2-280M / 90 kW",
+          "steel": 58,
+          "copper": 12.5,
+          "alu": 6,
+          "stainless": 0,
+          "unitWeight": "0.62 t",
+          "deviation": "±4.2%"
+        },
+        {
+          "name": "低压配电柜",
+          "spec": "GGD 型",
+          "steel": 74,
+          "copper": 8.6,
+          "alu": 1.2,
+          "stainless": 0,
+          "unitWeight": "1.42 t",
+          "deviation": "±3.8%"
+        },
+        {
+          "name": "干式变压器",
+          "spec": "SCB10-1000",
+          "steel": 46,
+          "copper": 31,
+          "alu": 4.5,
+          "stainless": 0,
+          "unitWeight": "2.86 t",
+          "deviation": "±5.1%"
+        },
+        {
+          "name": "板式冷却器",
+          "spec": "BR0.5 系列",
+          "steel": 12,
+          "copper": 1.4,
+          "alu": 0,
+          "stainless": 82,
+          "unitWeight": "0.38 t",
+          "deviation": "±7.6%"
+        },
+        {
+          "name": "动力电缆",
+          "spec": "YJV-4×185",
+          "steel": 0,
+          "copper": 68.5,
+          "alu": 0,
+          "stainless": 0,
+          "unitWeight": "6.9 kg/m",
+          "deviation": "±2.4%"
+        },
+        {
+          "name": "钢结构支架",
+          "spec": "Q235B H 型钢",
+          "steel": 97.5,
+          "copper": 0,
+          "alu": 0,
+          "stainless": 0,
+          "unitWeight": "按密度",
+          "deviation": "±1.8%"
+        },
+        {
+          "name": "除尘机组",
+          "spec": "DMC-96 脉冲",
+          "steel": 86,
+          "copper": 1.8,
+          "alu": 0.6,
+          "stainless": 4,
+          "unitWeight": "3.20 t",
+          "deviation": "±8.4%"
+        }
+      ],
+      "traces": [
+        {
+          "material": "铜",
+          "text": "动力电缆 YJV-4×185，8,600 m × 6.9 kg/m × 铜占比 68.5% × 综合系数 = 312 t",
+          "source": "图纸 E-311（v2）· 影像校验一致 · 参数条目 #CU-0182 · 偏差基准 ±2.4%"
+        },
+        {
+          "material": "铜",
+          "text": "三相异步电机 Y2-280M-4，42 台 × 0.62 t × 铜 12.5% × 综合系数 = 27.3 t",
+          "source": "现场照片 #P-0142 铭牌识别（置信度 0.96）· 参数条目 #CU-0231"
+        },
+        {
+          "material": "钢",
+          "text": "B 区新增除尘机组，2 台 × 3.2 t × 钢 86% × 综合系数 = 4.64 t",
+          "source": "v3 图纸新增项 + 航拍 B 区红框识别 · 参数条目 #FE-0917 · 偏差基准 ±8.4%"
+        }
+      ]
+    },
     {
       "id": "mat_001",
       "name": "唐山三友集团氯碱车间 GGD 低压柜更新采购",
@@ -36,113 +513,254 @@
       "copperKg": 1054.51,
       "steelKg": 1891.54,
       "costYuan": 126912.71,
-      "costBreakdown": { "material": 93222.71, "component": 31450, "labor": 2240 },
+      "costBreakdown": {
+        "material": 93222.71,
+        "component": 31450,
+        "labor": 2240
+      },
       "note": "内置真实清单样本（pdc-bom.json，280 行）实测：extract_bom 14 台 → calc_weight → cost_estimate。演示主案例。",
       "caveat": "无实物过磅重量，实物误差未验证；铜排未计损耗（实际下料一般加 8~12%）",
-      "versions": [
+      "versions": [],
+      "devices": [],
+      "aluminumKg": null,
+      "stainlessKg": null,
+      "files": [
         {
-          "v": "v1",
-          "label": "设计图",
-          "receivedAt": "2026-11-20",
-          "deviceCount": 7,
-          "copperKg": 1054.51,
-          "steelKg": 1891.54,
-          "costYuan": 126912.71
+          "name": "配电柜配置清单.xlsx",
+          "version": "v1",
+          "kind": "台账",
+          "result": "7 个柜型 · 280 行明细",
+          "ok": true
         },
         {
-          "v": "v2",
-          "label": "施工图",
-          "receivedAt": "2026-12-02",
-          "deviceCount": 7,
-          "copperKg": 1072.9,
-          "steelKg": 1891.54,
-          "costYuan": 128547.0,
-          "diff": "比 v1 铜 +18.39kg（D2 馈线柜下柜新增 1 条 100×8 接地排）"
+          "name": "一次系统图.pdf",
+          "version": "v1",
+          "kind": "PDF",
+          "result": "回路 42 条",
+          "ok": true
         }
       ],
-      "devices": [
+      "components": [
         {
-          "id": "D1",
-          "name": "低压进线柜",
-          "size": "800*1000*2200",
-          "qty": 1,
-          "copper": [
-            { "spec": "TMY-80×8", "meters": 6.5, "kg": 36.93, "basis": "国标 GB/T 5585.1：宽×厚×米数×8.9/1000" },
-            { "spec": "TMY-100×8", "meters": 4.2, "kg": 29.9, "basis": "同上" }
-          ],
-          "steelKg": 115.72,
-          "steelBasis": "六面展开面积 × 板厚 2.0mm × 7.85"
+          "id": "T1",
+          "type": "低压配电柜",
+          "spec": "GGD2-08 · 8 回路",
+          "qty": 7,
+          "unit": "台",
+          "origin": "台账",
+          "drawingNo": "—",
+          "material": "钢 + 铜",
+          "unitWeight": "1.42 t/台"
         },
         {
-          "id": "D2",
-          "name": "低压馈线柜",
-          "size": "600*1000*2200",
-          "qty": 1,
-          "copper": [
-            { "spec": "TMY-60×6", "meters": 9.8, "kg": 31.41, "basis": "国标系数同上" },
-            { "spec": "TMY-80×8", "meters": 12.0, "kg": 68.16, "basis": "同上" }
-          ],
-          "steelKg": 111.02,
-          "steelBasis": "同上"
+          "id": "T2",
+          "type": "母线槽",
+          "spec": "400A 铜排",
+          "qty": 86,
+          "unit": "m",
+          "origin": "台账",
+          "drawingNo": "—",
+          "material": "铜",
+          "unitWeight": "12.4 kg/m"
+        },
+        {
+          "id": "T3",
+          "type": "动力电缆",
+          "spec": "YJV-4×95",
+          "qty": 620,
+          "unit": "m",
+          "origin": "台账",
+          "drawingNo": "—",
+          "material": "铜",
+          "unitWeight": "3.6 kg/m"
+        }
+      ],
+      "zones": [],
+      "nameplates": [],
+      "conflicts": [],
+      "params": [
+        {
+          "name": "低压配电柜",
+          "spec": "GGD2-08",
+          "steel": 74,
+          "copper": 8.6,
+          "alu": 1.2,
+          "stainless": 0,
+          "unitWeight": "1.42 t",
+          "deviation": "±3.8%"
+        }
+      ],
+      "traces": [
+        {
+          "material": "铜",
+          "text": "低压配电柜 GGD2-08，7 台 × 1.42 t × 铜 8.6% × 综合系数 = 74.6 kg",
+          "source": "清单 #T1 · 参数库条目 #CU-0231"
+        },
+        {
+          "material": "钢",
+          "text": "柜体与支架，7 台 × 1.42 t × 钢 74% = 735 kg",
+          "source": "清单 #T1 · 参数库"
         }
       ]
     },
-  {
-  "id": "mat_002",
-  "name": "京唐港区集装箱堆场箱变采购项目",
-  "customer": "河北港口集团",
-  "scene": "bid",
-  "source": "图纸",
-  "status": "pending_review",
-  "updatedAt": "2026-12-09",
-  "confidence": "drawing",
-  "drawings": [
-   {
-    "name": "低压室铜母排布置图",
-    "drawingNo": "JTFD-2026-1129-02",
-    "version": "v1 施工图",
-    "receivedAt": "2026-12-06",
-    "url": "materials-drawings/jingtang-lowvoltage.html"
-   }
-  ],
+    {
+      "id": "mat_002",
+      "name": "京唐港区集装箱堆场箱变采购项目",
+      "customer": "河北港口集团",
+      "scene": "bid",
+      "source": "图纸",
+      "status": "pending_review",
+      "updatedAt": "2026-12-09",
+      "confidence": "drawing",
+      "drawings": [
+        {
+          "name": "低压室铜母排布置图",
+          "drawingNo": "JTFD-2026-1129-02",
+          "version": "v1 施工图",
+          "receivedAt": "2026-12-06",
+          "url": "materials-drawings/jingtang-lowvoltage.html"
+        }
+      ],
       "deviceCount": 5,
-      "deviceMismatch": { "drawing": 5, "photo": 6 },
+      "deviceMismatch": {
+        "drawing": 5,
+        "photo": 6
+      },
       "copperKg": 386.2,
       "steelKg": 741.5,
-      "costYuan": 47280.0,
-      "costBreakdown": { "material": 35305.9, "component": 9860, "labor": 1600 },
+      "costYuan": 47280,
+      "costBreakdown": {
+        "material": 35305.9,
+        "component": 9860,
+        "labor": 1600
+      },
       "note": "图纸推算（铜排规格能读，米数按标注），报的是区间中值。",
       "caveat": "图纸标注缺 1 处（D3 出线柜下柜），区间按 ±20% 给。",
-      "range": { "low": 37824, "high": 56736 },
+      "range": {
+        "low": 37824,
+        "high": 56736
+      },
       "versions": [
         {
           "v": "v1",
-          "label": "施工图",
-          "receivedAt": "2026-12-06",
+          "label": "初版",
+          "receivedAt": "11-28",
           "deviceCount": 5,
-          "copperKg": 386.2,
-          "steelKg": 741.5,
-          "costYuan": 47280.0
-        }
-      ],
-      "devices": [
-        {
-          "id": "D1",
-          "name": "箱变高压室",
-          "size": "1200*1000*2000",
-          "qty": 1,
-          "copper": [{ "spec": "TMY-60×6", "meters": 14.5, "kg": 46.44, "basis": "图纸标注" }],
-          "steelKg": 152.4,
-          "steelBasis": "六面展开 × 2.0mm"
+          "copperKg": 352000,
+          "steelKg": 690000,
+          "diff": "—"
         },
         {
-          "id": "D2",
-          "name": "箱变低压室",
-          "size": "1200*1000*2200",
-          "qty": 1,
-          "copper": [{ "spec": "TMY-80×8", "meters": 9.0, "kg": 51.12, "basis": "图纸标注" }],
-          "steelKg": 166.2,
-          "steelBasis": "同上"
+          "v": "v2",
+          "label": "补充铜排规格",
+          "receivedAt": "12-02",
+          "deviceCount": 5,
+          "copperKg": 386200,
+          "steelKg": 741500,
+          "diff": "铜排规格 E-101 明确"
+        }
+      ],
+      "devices": [],
+      "aluminumKg": null,
+      "stainlessKg": null,
+      "files": [
+        {
+          "name": "箱变基础图.dwg",
+          "version": "v2",
+          "kind": "CAD",
+          "result": "12 图层 · 5 台箱变",
+          "ok": true
+        },
+        {
+          "name": "箱变技术协议.pdf",
+          "version": "v1",
+          "kind": "PDF",
+          "result": "铜排规格已读",
+          "ok": true
+        },
+        {
+          "name": "铭牌照片",
+          "version": "—",
+          "kind": "照片",
+          "result": "缺铭牌特写",
+          "ok": false
+        }
+      ],
+      "components": [
+        {
+          "id": "J1",
+          "type": "箱式变电站",
+          "spec": "YBW-12/0.4-630",
+          "qty": 5,
+          "unit": "台",
+          "origin": "图纸",
+          "drawingNo": "E-101",
+          "material": "钢 + 铜",
+          "unitWeight": "3.2 t/台"
+        },
+        {
+          "id": "J2",
+          "type": "高压环网柜",
+          "spec": "HXGN-12",
+          "qty": 5,
+          "unit": "台",
+          "origin": "图纸",
+          "drawingNo": "E-102",
+          "material": "钢 + 铜",
+          "unitWeight": "0.86 t/台"
+        },
+        {
+          "id": "J3",
+          "type": "低压出线柜",
+          "spec": "GGD",
+          "qty": 10,
+          "unit": "台",
+          "origin": "图纸",
+          "drawingNo": "E-103",
+          "material": "钢 + 铜",
+          "unitWeight": "1.2 t/台"
+        }
+      ],
+      "zones": [],
+      "nameplates": [],
+      "conflicts": [
+        {
+          "id": "JX1",
+          "kind": "material_check",
+          "text": "箱变铜排规格图纸可读，但铜含量需按厂家样本核验",
+          "impact": "影响 ±6%",
+          "resolved": false
+        },
+        {
+          "id": "JX2",
+          "kind": "drawing_only",
+          "text": "东侧 2 台箱变图纸有、现场未见（可能尚未到货）",
+          "impact": "暂按图纸计入",
+          "resolved": false
+        }
+      ],
+      "params": [
+        {
+          "name": "箱式变电站",
+          "spec": "YBW-12/0.4-630",
+          "steel": 46,
+          "copper": 31,
+          "alu": 4.5,
+          "stainless": 0,
+          "unitWeight": "3.2 t",
+          "deviation": "±5.1%"
+        }
+      ],
+      "traces": [
+        {
+          "material": "铜",
+          "text": "箱变 YBW-12，5 台 × 3.2 t × 铜 31% = 4.96 t",
+          "source": "图纸 E-101（v2）· 参数库 #CU-0101"
+        },
+        {
+          "material": "钢",
+          "text": "箱变壳体，5 台 × 3.2 t × 钢 46% = 7.36 t",
+          "source": "图纸 E-101 · 参数库"
         }
       ]
     },
@@ -160,10 +778,89 @@
       "copperKg": null,
       "steelKg": null,
       "costYuan": null,
-      "note": "航拍 + 现场照片：只能数设备数量（OCR 柜号 11 台）。铜在柜体内部，照片物理上拍不到 —— 不承诺含量，这条不能松。",
+      "note": "航拍 + 现场照片：只能数设备数量（OCR 柜号 11 台）。铜在柜体内部，照片物理上拍不到 —— 不承诺含量，这条不能松。 仅数量档：不承诺含量，需开柜清点或补图纸后才能出金属量。",
       "caveat": "照片/航拍不承诺含量，只给数量 ±5%。含量需开柜清点或拿图纸。",
       "versions": [],
-      "devices": []
+      "devices": [],
+      "aluminumKg": null,
+      "stainlessKg": null,
+      "files": [
+        {
+          "name": "航拍正射影像.tif",
+          "version": "12-13",
+          "kind": "航拍",
+          "result": "配准重叠 88%",
+          "ok": true,
+          "preview": "/uploads/demo/航拍正射-厂区.png"
+        },
+        {
+          "name": "现场照片 96 张",
+          "version": "—",
+          "kind": "照片",
+          "result": "识别 88 张 · 8 张模糊",
+          "ok": true,
+          "preview": "/uploads/demo/现场-配电柜.png"
+        },
+        {
+          "name": "配置清单",
+          "version": "—",
+          "kind": "台账",
+          "result": "未上传（缺含量依据）",
+          "ok": false
+        }
+      ],
+      "components": [],
+      "zones": [
+        {
+          "code": "A",
+          "name": "主配电室",
+          "status": "已配准"
+        },
+        {
+          "code": "B",
+          "name": "车间配电点",
+          "status": "已配准"
+        },
+        {
+          "code": "C",
+          "name": "临时箱变",
+          "status": "遮挡 22%"
+        }
+      ],
+      "nameplates": [
+        {
+          "group": "GGD 柜 1AA1~1AA6",
+          "model": "GGD2（柜号可读）",
+          "conf": 0.83,
+          "basis": "柜顶编号 OCR",
+          "photo": "/uploads/demo/现场-配电柜.png"
+        },
+        {
+          "group": "GGD 柜 1AA7~1AA11",
+          "model": "柜号模糊",
+          "conf": 0.45,
+          "basis": "按柜体尺寸推断",
+          "inferred": true
+        }
+      ],
+      "conflicts": [
+        {
+          "id": "QX1",
+          "kind": "material_check",
+          "text": "铜在柜体内部，照片物理上拍不到，含量无法判定",
+          "impact": "不出金属量",
+          "resolved": false
+        },
+        {
+          "id": "QX2",
+          "kind": "site_only",
+          "text": "现场 11 台，图纸无（本项无图纸）",
+          "impact": "仅计数",
+          "resolved": false
+        }
+      ],
+      "params": [],
+      "traces": []
     },
     {
       "id": "mat_004",
@@ -175,14 +872,151 @@
       "updatedAt": "2026-12-07",
       "confidence": "old_drawing",
       "deviceCount": 18,
-      "deviceMismatch": { "drawing": 18, "photo": 15 },
-      "copperKg": 2140.0,
-      "steelKg": 4820.0,
+      "deviceMismatch": {
+        "drawing": 18,
+        "photo": 15
+      },
+      "copperKg": 2140,
+      "steelKg": 4820,
       "costYuan": null,
       "note": "老厂图纸残缺（1998 年版，其间改造 3 次未更新），报量级不报数字：铜 2 吨上下、钢 5 吨上下。判定值不值得去现场踏勘用，不能拿它出价。",
       "caveat": "老厂图纸 ±30% 起，必须现场核。与现场不符（图纸 18 台 vs 照片 15 台）。",
-      "versions": [],
-      "devices": []
+      "versions": [
+        {
+          "v": "老图",
+          "label": "1998 版（唯一）",
+          "receivedAt": "1998-06",
+          "deviceCount": 18,
+          "copperKg": 2140000,
+          "steelKg": 4820000,
+          "diff": "3 次改造未更新，无版本依据"
+        }
+      ],
+      "devices": [],
+      "aluminumKg": null,
+      "stainlessKg": null,
+      "files": [
+        {
+          "name": "配电室平面图（1998 扫描）.pdf",
+          "version": "—",
+          "kind": "扫描",
+          "result": "扫描精度 72% · 手写标注 6 处",
+          "ok": false
+        },
+        {
+          "name": "设备台账（纸质重录）.xlsx",
+          "version": "—",
+          "kind": "台账",
+          "result": "18 台，型号大多缺失",
+          "ok": false
+        },
+        {
+          "name": "现场照片 40 张",
+          "version": "—",
+          "kind": "照片",
+          "result": "辅助核对",
+          "ok": true,
+          "preview": "/uploads/demo/现场-配电柜.png"
+        }
+      ],
+      "components": [
+        {
+          "id": "L1",
+          "type": "高压开关柜",
+          "spec": "老式 GG-1A",
+          "qty": 6,
+          "unit": "台",
+          "origin": "图纸",
+          "drawingNo": "老图-01",
+          "material": "钢 + 铜",
+          "unitWeight": "1.9 t/台"
+        },
+        {
+          "id": "L2",
+          "type": "低压配电屏",
+          "spec": "PGL-2",
+          "qty": 12,
+          "unit": "台",
+          "origin": "图纸",
+          "drawingNo": "老图-02",
+          "material": "钢 + 铜",
+          "unitWeight": "1.1 t/台"
+        },
+        {
+          "id": "L3",
+          "type": "动力电缆",
+          "spec": "VLV 老式",
+          "qty": 1800,
+          "unit": "m",
+          "origin": "台账",
+          "drawingNo": "—",
+          "material": "铜（推断）",
+          "unitWeight": "2.8 kg/m"
+        }
+      ],
+      "zones": [
+        {
+          "code": "A",
+          "name": "高压室",
+          "status": "已配准"
+        },
+        {
+          "code": "B",
+          "name": "低压室",
+          "status": "遮挡 30%"
+        }
+      ],
+      "nameplates": [
+        {
+          "group": "高压柜 6 台",
+          "model": "GG-1A（推断）",
+          "conf": 0.4,
+          "basis": "无铭牌，按年代推断",
+          "inferred": true
+        }
+      ],
+      "conflicts": [
+        {
+          "id": "LX1",
+          "kind": "material_check",
+          "text": "老图纸经 3 次改造未更新，实际柜型可能已更换",
+          "impact": "含量按老型号推断，误差大",
+          "resolved": false
+        },
+        {
+          "id": "LX2",
+          "kind": "drawing_only",
+          "text": "图纸 2 面屏现场未见（疑已拆除）",
+          "impact": "暂按不计",
+          "resolved": false
+        },
+        {
+          "id": "LX3",
+          "kind": "material_check",
+          "text": "电缆 VLV 老式铜芯，需确认是否已换铝芯",
+          "impact": "铜含量可能高估",
+          "resolved": false
+        }
+      ],
+      "params": [
+        {
+          "name": "高压开关柜",
+          "spec": "GG-1A",
+          "steel": 62,
+          "copper": 11,
+          "alu": 0,
+          "stainless": 0,
+          "unitWeight": "1.9 t",
+          "deviation": "±12%"
+        }
+      ],
+      "traces": [
+        {
+          "material": "铜",
+          "text": "高压柜 GG-1A，6 台 × 1.9 t × 铜 11% ≈ 1.25 t（老图纸推断，误差大）",
+          "source": "老图-01 · 参数库（老档）"
+        }
+      ]
     },
     {
       "id": "mat_005",
@@ -197,14 +1031,470 @@
       "deviceMismatch": null,
       "copperKg": 512.3,
       "steelKg": 866.1,
-      "costYuan": 62840.0,
-      "costBreakdown": { "material": 46386.5, "component": 14200, "labor": 1280 },
+      "costYuan": 62840,
+      "costBreakdown": {
+        "material": 46386.5,
+        "component": 14200,
+        "labor": 1280
+      },
       "reviewedBy": "王工",
       "reviewedAt": "2026-11-29",
       "note": "已复核示例：复核人签字后才能对外报价。",
       "caveat": null,
       "versions": [],
-      "devices": []
+      "devices": [],
+      "aluminumKg": null,
+      "stainlessKg": null,
+      "actualKg": 1480,
+      "files": [
+        {
+          "name": "配电柜采购清单.xlsx",
+          "version": "v1",
+          "kind": "台账",
+          "result": "4 台柜 · 明细齐全",
+          "ok": true
+        }
+      ],
+      "components": [
+        {
+          "id": "C1",
+          "type": "低压配电柜",
+          "spec": "GGD2-08",
+          "qty": 4,
+          "unit": "台",
+          "origin": "台账",
+          "drawingNo": "—",
+          "material": "钢 + 铜",
+          "unitWeight": "1.42 t/台"
+        }
+      ],
+      "zones": [],
+      "nameplates": [],
+      "conflicts": [],
+      "params": [
+        {
+          "name": "低压配电柜",
+          "spec": "GGD2-08",
+          "steel": 74,
+          "copper": 8.6,
+          "alu": 1.2,
+          "stainless": 0,
+          "unitWeight": "1.42 t",
+          "deviation": "±3.8%"
+        }
+      ],
+      "traces": [
+        {
+          "material": "铜",
+          "text": "配电柜 4 台 × 1.42 t × 铜 8.6% = 0.49 t",
+          "source": "清单 #C1 · 参数库"
+        }
+      ]
+    },
+    {
+      "id": "mat_h01",
+      "name": "黄骅港务局皮带机廊道拆除资产估量",
+      "customer": "沧州黄骅港务局",
+      "scene": "acquisition",
+      "source": "图纸 v2 + 航拍",
+      "status": "reviewed",
+      "updatedAt": "2026-10-22",
+      "confidence": "drawing",
+      "deviceCount": 36,
+      "deviceMismatch": null,
+      "copperKg": 68200,
+      "steelKg": 1240000,
+      "aluminumKg": null,
+      "stainlessKg": null,
+      "actualKg": 1386000,
+      "costYuan": 1650000,
+      "reviewedBy": "张工",
+      "reviewedAt": "2026-10-25",
+      "note": "图纸齐全、含技改图，无铭牌特写。",
+      "caveat": null,
+      "versions": [
+        {
+          "v": "v1",
+          "label": "初版",
+          "receivedAt": "10-10",
+          "deviceCount": 32,
+          "copperKg": 62000,
+          "steelKg": 1120000,
+          "diff": "—"
+        },
+        {
+          "v": "v2",
+          "label": "新增 8 段",
+          "receivedAt": "10-20",
+          "deviceCount": 36,
+          "copperKg": 68200,
+          "steelKg": 1240000,
+          "diff": "+8 段廊道 / +减速机"
+        }
+      ],
+      "devices": [],
+      "completeness": 84,
+      "files": [
+        {
+          "name": "皮带机廊道结构图.dxf",
+          "version": "v2",
+          "kind": "CAD",
+          "result": "48 图层 · 36 段构件",
+          "ok": true
+        },
+        {
+          "name": "技改图（新增段）.pdf",
+          "version": "v1",
+          "kind": "PDF",
+          "result": "新增 8 段",
+          "ok": true
+        },
+        {
+          "name": "航拍正射影像.tif",
+          "version": "10-20",
+          "kind": "航拍",
+          "result": "配准重叠 90%",
+          "ok": true,
+          "preview": "/uploads/demo/航拍正射-厂区.png"
+        }
+      ],
+      "components": [
+        {
+          "id": "H1",
+          "type": "钢结构廊道",
+          "spec": "Q235B 桁架",
+          "qty": 36,
+          "unit": "段",
+          "origin": "图纸",
+          "drawingNo": "G-201",
+          "material": "钢",
+          "unitWeight": "34.4 t/段"
+        },
+        {
+          "id": "H2",
+          "type": "皮带机架",
+          "spec": "DTII 型",
+          "qty": 36,
+          "unit": "套",
+          "origin": "图纸",
+          "drawingNo": "G-202",
+          "material": "钢",
+          "unitWeight": "8.2 t/套"
+        },
+        {
+          "id": "H3",
+          "type": "动力电缆",
+          "spec": "YJV-4×70",
+          "qty": 4200,
+          "unit": "m",
+          "origin": "图纸",
+          "drawingNo": "E-311",
+          "material": "铜",
+          "unitWeight": "2.6 kg/m"
+        }
+      ],
+      "zones": [
+        {
+          "code": "A",
+          "name": "1# 廊道",
+          "status": "已配准"
+        },
+        {
+          "code": "B",
+          "name": "2# 廊道",
+          "status": "已配准"
+        },
+        {
+          "code": "C",
+          "name": "新增段",
+          "status": "已配准"
+        },
+        {
+          "code": "D",
+          "name": "转运站",
+          "status": "遮挡 15%"
+        }
+      ],
+      "nameplates": [
+        {
+          "group": "皮带电机 36 台",
+          "model": "Y2-315M-4 / 132kW",
+          "conf": 0.9,
+          "basis": "铭牌照片",
+          "photo": "/uploads/demo/铭牌-电机.png"
+        },
+        {
+          "group": "减速机 36 台",
+          "model": "型号模糊",
+          "conf": 0.5,
+          "basis": "按同类推断",
+          "inferred": true
+        }
+      ],
+      "conflicts": [
+        {
+          "id": "HX1",
+          "kind": "site_only",
+          "text": "新增 8 段现场已见，v2 图纸已含",
+          "impact": "以 v2 为准",
+          "resolved": true
+        },
+        {
+          "id": "HX2",
+          "kind": "material_check",
+          "text": "36 台减速机材质待核，按铸铁计不含金属回收",
+          "impact": "影响小",
+          "resolved": false
+        }
+      ],
+      "params": [
+        {
+          "name": "钢结构廊道",
+          "spec": "Q235B 桁架",
+          "steel": 97.5,
+          "copper": 0,
+          "alu": 0,
+          "stainless": 0,
+          "unitWeight": "按密度",
+          "deviation": "±1.8%"
+        }
+      ],
+      "traces": [
+        {
+          "material": "钢",
+          "text": "钢结构廊道 36 段 × 34.4 t = 1238 t",
+          "source": "图纸 G-201（v2）· 参数库 #FE-0917"
+        },
+        {
+          "material": "铜",
+          "text": "动力电缆 YJV-4×70，4200 m × 2.6 kg/m × 铜 68.5% = 7.5 t",
+          "source": "图纸 E-311 · 参数库 #CU-0182"
+        }
+      ]
+    },
+    {
+      "id": "mat_h02",
+      "name": "沧县某铸造车间设备估量",
+      "customer": "沧县恒通铸造",
+      "scene": "acquisition",
+      "source": "竣工扫描图 + 照片",
+      "status": "reviewed",
+      "updatedAt": "2026-09-16",
+      "confidence": "old_drawing",
+      "deviceCount": 58,
+      "deviceMismatch": null,
+      "copperKg": 41500,
+      "steelKg": 862000,
+      "aluminumKg": null,
+      "stainlessKg": null,
+      "actualKg": 960000,
+      "costYuan": 1420000,
+      "reviewedBy": "王工",
+      "reviewedAt": "2026-09-20",
+      "note": "仅竣工扫描图，精度 84%。",
+      "caveat": "无技改图，新增设备按影像补入",
+      "versions": [
+        {
+          "v": "扫描版",
+          "label": "竣工图扫描",
+          "receivedAt": "09-16",
+          "deviceCount": 58,
+          "copperKg": 41500,
+          "steelKg": 862000,
+          "diff": "手写 3 处待确认"
+        }
+      ],
+      "devices": [],
+      "completeness": 61,
+      "files": [
+        {
+          "name": "竣工图（扫描）.pdf",
+          "version": "—",
+          "kind": "扫描",
+          "result": "精度 84% · 3 处手写",
+          "ok": false
+        },
+        {
+          "name": "现场照片 320 张",
+          "version": "—",
+          "kind": "照片",
+          "result": "识别 287 张",
+          "ok": true,
+          "preview": "/uploads/demo/现场-配电柜.png"
+        },
+        {
+          "name": "设备台账.xlsx",
+          "version": "—",
+          "kind": "台账",
+          "result": "58 台",
+          "ok": true
+        }
+      ],
+      "components": [
+        {
+          "id": "X1",
+          "type": "中频炉",
+          "spec": "GW-3T",
+          "qty": 4,
+          "unit": "台",
+          "origin": "图纸",
+          "drawingNo": "铸-01",
+          "material": "钢 + 铜",
+          "unitWeight": "12 t/台"
+        },
+        {
+          "id": "X2",
+          "type": "除尘风机",
+          "spec": "DMC-96",
+          "qty": 6,
+          "unit": "台",
+          "origin": "台账",
+          "drawingNo": "—",
+          "material": "钢 + 铜 + 铝",
+          "unitWeight": "3.2 t/台"
+        },
+        {
+          "id": "X3",
+          "type": "铸造行车",
+          "spec": "5T",
+          "qty": 3,
+          "unit": "台",
+          "origin": "图纸",
+          "drawingNo": "铸-05",
+          "material": "钢",
+          "unitWeight": "8.5 t/台"
+        }
+      ],
+      "zones": [
+        {
+          "code": "A",
+          "name": "熔炼车间",
+          "status": "已配准"
+        },
+        {
+          "code": "B",
+          "name": "清理车间",
+          "status": "遮挡 20%"
+        }
+      ],
+      "nameplates": [
+        {
+          "group": "中频炉 4 台",
+          "model": "GW-3T（手写确认）",
+          "conf": 0.72,
+          "basis": "扫描件手写 + 现场核对",
+          "photo": "/uploads/demo/铭牌-电机.png"
+        }
+      ],
+      "conflicts": [
+        {
+          "id": "XX1",
+          "kind": "material_check",
+          "text": "中频炉含铜线圈，铜含量按同类均值推断",
+          "impact": "影响 ±9%",
+          "resolved": false
+        }
+      ],
+      "params": [
+        {
+          "name": "中频炉",
+          "spec": "GW-3T",
+          "steel": 78,
+          "copper": 6.5,
+          "alu": 0,
+          "stainless": 2,
+          "unitWeight": "12 t",
+          "deviation": "±9%"
+        }
+      ],
+      "traces": [
+        {
+          "material": "钢",
+          "text": "中频炉 4 台 × 12 t × 钢 78% = 37.4 t",
+          "source": "图纸铸-01 · 参数库"
+        },
+        {
+          "material": "铜",
+          "text": "中频炉线圈，4 台 × 12 t × 铜 6.5% = 3.1 t",
+          "source": "扫描图推断 · 参数库"
+        }
+      ]
+    },
+    {
+      "id": "mat_h03",
+      "name": "渤海新区某厂区旧线体拆除",
+      "customer": "渤海新区产业园",
+      "scene": "acquisition",
+      "source": "现场照片",
+      "status": "reviewed",
+      "updatedAt": "2026-08-08",
+      "confidence": "count_only",
+      "deviceCount": 22,
+      "deviceMismatch": null,
+      "copperKg": null,
+      "steelKg": null,
+      "aluminumKg": null,
+      "stainlessKg": null,
+      "actualKg": null,
+      "costYuan": null,
+      "reviewedBy": "张工",
+      "reviewedAt": "2026-08-12",
+      "note": "仅照片可数数量，未出金属量，等客户补图纸。",
+      "caveat": "无图纸，仅数量",
+      "versions": [],
+      "devices": [],
+      "completeness": 38,
+      "files": [
+        {
+          "name": "现场照片 180 张",
+          "version": "—",
+          "kind": "照片",
+          "result": "识别 162 张 · 可数数量",
+          "ok": true,
+          "preview": "/uploads/demo/现场-配电柜.png"
+        },
+        {
+          "name": "配置清单",
+          "version": "—",
+          "kind": "台账",
+          "result": "未上传",
+          "ok": false
+        }
+      ],
+      "components": [],
+      "zones": [
+        {
+          "code": "A",
+          "name": "旧线体 1 区",
+          "status": "已配准"
+        },
+        {
+          "code": "B",
+          "name": "旧线体 2 区",
+          "status": "遮挡 25%"
+        }
+      ],
+      "nameplates": [
+        {
+          "group": "旧线体设备 22 台",
+          "model": "型号不可辨",
+          "conf": 0.3,
+          "basis": "仅照片可数",
+          "inferred": true,
+          "photo": "/uploads/demo/现场-配电柜.png"
+        }
+      ],
+      "conflicts": [
+        {
+          "id": "BX1",
+          "kind": "material_check",
+          "text": "旧线体含混凝土配重，按金属密度会高估",
+          "impact": "不出量",
+          "resolved": false
+        }
+      ],
+      "params": [],
+      "traces": []
     }
   ]
 }

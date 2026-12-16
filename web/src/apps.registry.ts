@@ -10,7 +10,7 @@
 //
 // 2026-11-26 新增（docs/194 §2）：此前这三个只在侧栏有入口，/apps 页看不到，
 // 用户点「智能应用」发现少东西。现在 /apps 与侧栏都从这份声明渲染，不再各写一遍。
-import { Calculator, FileSearch, Globe, GraduationCap, Handshake, Mail, Share2 } from 'lucide-react';
+import { Calculator, FileSearch, Globe, GraduationCap, Handshake, Library, Mail, Share2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 export interface BuiltinApp {
@@ -70,19 +70,29 @@ export const BUILTIN_APPS: BuiltinApp[] = [
   // （/opt/haijiang/crawl-daily.mjs → web/dist/leads-data.json），页面只负责渲染。
   {
     key: 'leads',
-    name: '标书线索',
-    summary: '河北公共资源交易平台的招标线索台账，重招项目按轮次串联',
+    name: '招投标',
+    summary: '招标线索采集与投标工作流：工作台、商机雷达、招标解析、标书生成、查重质检、项目台账',
     path: '/leads',
     icon: FileSearch,
   },
-  // 2026-12-10：核算项目（海江演示）。与标书线索同壳（modules/MaterialsPage.tsx）。
-  // 一行一个待核算项目，版本挂在行下；置信度四档，低档行带灰底不能拿去报价。
+  // 2026-12-10：物料估量（海江演示）。与招投标同壳（modules/MaterialsPage.tsx）。
+  // 一行一个待估量项目，版本挂在行下；置信度四档，低档行带灰底不能拿去报价。
+  // 2026-12-14 更名：核算项目 → 物料估量（「核算」语气太准，且与投标侧「项目台账」抢词）。
   // 场景两类：卖设备算成本 / 收购估含量（客户原话"收购业务就是 2"，同一套含量模型）。
   {
     key: 'materials',
-    name: '核算项目',
+    name: '物料估量',
     summary: '铜钢铝含量预估与成本估算，图纸版本对比，AI 出数人复核',
     path: '/materials',
     icon: Calculator,
+  },
+  // 2026-12-14：海江知识库。三类资产（投标素材 / 材质参数 / 证照效期）分库管理，
+  // 但对两个应用是同一个检索入口；与平台通用知识库 /knowledge 并存，职责不同。
+  {
+    key: 'haikb',
+    name: '海江知识库',
+    summary: '投标素材、材质参数、证照效期三类资产，供标书生成与估量计算调用',
+    path: '/kb',
+    icon: Library,
   },
 ];

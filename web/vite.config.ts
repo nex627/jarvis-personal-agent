@@ -196,6 +196,17 @@ export default defineConfig({
       '/console/v1': BASE_API_PROXY_TARGET,
       // DEV 登录端点（仅本地联调用；生产由统一登录态接管）
       '/dev/': BASE_API_PROXY_TARGET,
+      // 海江两应用后端（2026-12-14）：本地默认 9207/9208，线上由 nginx 反代同路径
+      '/hj-api': {
+        target: process.env.HJ_API_TARGET || 'http://127.0.0.1:9207',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/hj-api/, ''),
+      },
+      '/mat-api': {
+        target: process.env.MAT_API_TARGET || 'http://127.0.0.1:9208',
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/mat-api/, ''),
+      },
     },
   },
   resolve: {

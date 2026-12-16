@@ -1,7 +1,7 @@
 import { tenantBrandName } from '@/config/tenant';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useUiStyle } from '../hooks/useUiStyle';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
   BarChart3,
@@ -68,6 +68,9 @@ export function ChatPage() {
   const { uiStyle } = useUiStyle();
   const { groupFolder } = useParams<{ groupFolder?: string }>();
   const navigate = useNavigate();
+  /** 列表页「写标书/查重」跳转带入的预填提示词（?ask=...），只做输入框预填、不自动发送 */
+  const [chatSearch] = useSearchParams();
+  const initialAsk = chatSearch.get('ask') || undefined;
   // 窄 selector：整 store 订阅会让整个页面跟着流式输出每帧重渲染。
   const groups = useChatStore((s) => s.groups);
   const currentGroup = useChatStore((s) => s.currentGroup);
@@ -553,6 +556,7 @@ export function ChatPage() {
           <ChatView
             groupJid={activeGroupJid}
             onBack={handleBackToList}
+            initialDraft={initialAsk}
           />
         </div>
       ) : (

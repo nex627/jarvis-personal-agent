@@ -106,6 +106,8 @@ interface MessageInputProps {
     action: FollowUpQueueAction,
     content?: string,
   ) => Promise<boolean> | boolean;
+  /** 入口带入的预填提示词（从列表页「写标书/查重」跳转来，用户可改再发送） */
+  initialContent?: string;
 }
 
 /**
@@ -132,8 +134,11 @@ export function MessageInput({
   isRunning = false,
   queuedFollowUps = [],
   onFollowUpAction,
+  initialContent,
 }: MessageInputProps) {
-  const [content, setContent] = useState('');
+  const [content, setContent] = useState(initialContent || '');
+  /** 入口预填只应用一次（发送/清空或切换会话后不再回填） */
+  const appliedInitialRef = useRef<string | undefined>(undefined);
   /** 「+」菜单（图片/文件/文件夹/项目资源）开关 */
   const [plusOpen, setPlusOpen] = useState(false);
   const plusRef = useRef<HTMLDivElement>(null);
@@ -273,8 +278,13 @@ export function MessageInput({
     }
     prevGroupJidRef.current = groupJid;
 
-    // Load draft for new group
-    const draft = groupJid ? drafts[groupJid] || '' : '';
+    // Load draft for new group（从列表页跳转带入的预填提示词只应用一次，优先于本地草稿）
+    const pendingInitial =
+      initialContent && appliedInitialRef.current !== initialContent
+        ? initialContent
+        : '';
+    if (pendingInitial) appliedInitialRef.current = pendingInitial;
+    const draft = pendingInitial || (groupJid ? drafts[groupJid] || '' : '');
     setContent(draft);
     // Drop pending attachments staged for the previous group — they must not
     // leak into the newly-selected conversation (会话隔离). Release image

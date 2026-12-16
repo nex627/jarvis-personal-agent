@@ -66,7 +66,7 @@ export default function NewProjectDialog({
     <Dialog open={open} onOpenChange={(v) => !v && close()}>
       <DialogContent className="mat-lg-pop sm:max-w-lg" showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle className="text-[15px]">新增核算项目</DialogTitle>
+          <DialogTitle className="text-[15px]">新增估量任务</DialogTitle>
           <DialogDescription className="text-[11px] leading-relaxed">
             先建项目锚定归属；资料在建好后的项目页里随时上传（清单/照片/图纸），
             AI 在背后核算、结果回填台账。

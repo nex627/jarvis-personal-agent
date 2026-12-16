@@ -223,7 +223,16 @@ export function AppLayout() {
   const appearance = useAuthStore((s) => s.appearance);
   useEffect(() => {
     const appName = sceneBrandName(location.pathname, appearance?.appName || undefined);
-    document.title = totalUnread > 0 ? `(${totalUnread}) ${appName}` : appName;
+    // NAV-05：浏览器 Tab 标题跟随当前应用（此前三个模块都只显示租户品牌名，分不出在哪一页）
+    const moduleName = location.pathname.startsWith('/leads')
+      ? '招投标'
+      : location.pathname.startsWith('/materials')
+        ? '物料估量'
+        : location.pathname.startsWith('/kb')
+          ? '海江知识库'
+          : '';
+    const title = moduleName ? `${moduleName} · ${appName}` : appName;
+    document.title = totalUnread > 0 ? `(${totalUnread}) ${title}` : title;
   }, [totalUnread, appearance?.appName, location.pathname]);
 
   // 全局监听 agent_status，确保不在 ChatView 页面时也能更新 sub-agent 状态

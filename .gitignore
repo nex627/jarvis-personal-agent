@@ -80,3 +80,12 @@ snapshots/
 .bak*/
 .backups/
 .tmp-diff/
+
+# 海江两应用：运行时数据（SQLite / 上传物 / 备份）不入库，仅源码入库
+haijiang/db/
+haijiang/data/
+haijiang/data2/
+haijiang/node_modules/
+
+# 运行期上传物（聊天附件等）
+web/public/uploads/

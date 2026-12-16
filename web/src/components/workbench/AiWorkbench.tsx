@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Layers3, MoreHorizontal, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import { useChatStore } from '../../stores/chat';
@@ -72,6 +72,9 @@ export function AiWorkbench({
   onNewConversation,
 }: AiWorkbenchProps) {
   const [searchParams, setSearchParams] = useSearchParams();
+  /** 列表页「写标书/查重」跳转带入的预填提示词（?ask=...）：只在当前 URL 指向的会话里预填，切会话不重复带入 */
+  const { groupFolder: routeFolder } = useParams<{ groupFolder?: string }>();
+  const askFromUrl = searchParams.get('ask') || undefined;
   const loadGroups = useChatStore((s) => s.loadGroups);
   const selectGroup = useChatStore((s) => s.selectGroup);
   const loadTodos = useBusinessStore((s) => s.loadTodos);
@@ -218,6 +221,11 @@ export function AiWorkbench({
       groupJid={jid}
       onBack={handleBack}
       hideSessionSidebar
+      initialDraft={
+        askFromUrl && routeFolder && groups[jid]?.folder === routeFolder
+          ? askFromUrl
+          : undefined
+      }
     />
   );
 

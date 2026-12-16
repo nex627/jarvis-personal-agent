@@ -7,15 +7,38 @@ import { Plus, Search } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 
-export function ModulePageShell({ title, actions, large, children }: { title: string; actions?: ReactNode; large?: boolean; children: ReactNode }) {
+/**
+ * 模块页外壳：固定页头（h-14）+ 内容区。
+ *
+ * noHeader：页面自己已经有贴顶导航条时用（2026-12-14 招投标改成顶部横向导航，
+ * 页头「标题+采集按钮」与导航条会并成两条横条）。置 true 后不渲染页头，
+ * title/actions 由页面自己在导航条里排 —— 不要两边都写，否则就是两条。
+ */
+export function ModulePageShell({
+  title,
+  actions,
+  large,
+  noHeader,
+  children,
+}: {
+  /** 页头标题。noHeader 时页面自己的导航条里已有应用名，这里不渲染 */
+  title: string;
+  actions?: ReactNode;
+  large?: boolean;
+  noHeader?: boolean;
+  children: ReactNode;
+}) {
   return (
     <div className={large ? 'mat-lg min-h-full bg-[#FAF9F6]' : 'min-h-full bg-[#FAF9F6]'}>
-      <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-navy-900/[0.07] bg-[#FAF9F6]/95 px-6 backdrop-blur">
-        {/* large 档页头 15→17px：用 .mat-page-title 精确点名，不靠通用映射 */}
-        <h1 className={large ? 'mat-page-title truncate font-semibold text-navy-900' : 'truncate text-[15px] font-semibold text-navy-900'}>{title}</h1>
-        <div className="ml-auto flex items-center gap-2">{actions}</div>
-      </header>
-      <div className="px-6 py-6">{children}</div>
+      {!noHeader && (
+        <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-navy-900/[0.07] bg-[#FAF9F6]/95 px-6 backdrop-blur">
+          {/* large 档页头 15→17px：用 .mat-page-title 精确点名，不靠通用映射 */}
+          <h1 className={large ? 'mat-page-title truncate font-semibold text-navy-900' : 'truncate text-[15px] font-semibold text-navy-900'}>{title}</h1>
+          <div className="ml-auto flex items-center gap-2">{actions}</div>
+        </header>
+      )}
+      {/* noHeader：去掉上下内边距，让页面自己的贴顶导航条真正贴住顶部（y=0） */}
+      <div className={noHeader ? 'px-4 pb-4 lg:px-6' : 'px-6 py-6'}>{children}</div>
     </div>
   );
 }

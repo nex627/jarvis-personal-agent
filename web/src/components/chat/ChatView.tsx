@@ -100,9 +100,11 @@ interface ChatViewProps {
    * 默认 false —— 老 ChatPage（/chat-classic）行为不变。
    */
   hideSessionSidebar?: boolean;
+  /** 外部入口带入的预填提示词（列表页「写标书/查重」跳转） */
+  initialDraft?: string;
 }
 
-export function ChatView({ groupJid, onBack, headerLeft, localDocumentSlot, hideSessionSidebar = false }: ChatViewProps) {
+export function ChatView({ groupJid, onBack, headerLeft, localDocumentSlot, hideSessionSidebar = false, initialDraft }: ChatViewProps) {
   const { theme, toggle: toggleTheme } = useTheme();
   const roomV2 = useFeatureFlag('roomV2');
   const [showResetConfirm, setShowResetConfirm] = useState(false);
@@ -1129,6 +1131,7 @@ export function ChatView({ groupJid, onBack, headerLeft, localDocumentSlot, hide
                   onSend={handleActiveAgentSend}
                   groupJid={groupJid}
                   contextLabel={currentContextName}
+                  initialContent={initialDraft}
                   isRunning={currentContextWaiting}
                   onStop={
                     agentStreaming[activeAgentTab]?.interrupted
@@ -1184,6 +1187,7 @@ export function ChatView({ groupJid, onBack, headerLeft, localDocumentSlot, hide
                 <MessageInput
                   onSend={handleSend}
                   groupJid={groupJid}
+                  initialContent={initialDraft}
                   isRunning={currentContextWaiting}
                   onStop={
                     mainInterrupted ? undefined : () => interruptQuery(groupJid)

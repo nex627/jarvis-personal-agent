@@ -258,6 +258,9 @@ const ProposalLibraryPage = lazy(() =>
     default: m.ProposalLibraryPage,
   })),
 );
+/* 海江知识库（2026-12-14）：三类资产分库 + 统一检索，与平台通用知识库 /knowledge 并存 */
+const HaiKbPage = lazy(() => import('./modules/knowledge/HaiKbPage'));
+
 const CrmPage = lazy(() =>
   import('./pages/CrmPage').then((m) => ({ default: m.CrmPage })),
 );
@@ -371,7 +374,7 @@ const PartnerPage = lazy(() =>
 const LeadsPage = lazy(() =>
   import('./modules/LeadsPage').then((m) => ({ default: m.default })),
 );
-/** 核算项目（2026-12-10 海江演示）：与标书线索同壳，一行一个待核算项目。 */
+/** 物料估量（2026-12-10 海江演示）：与招投标同壳，一行一个待估量项目。 */
 const MaterialsPage = lazy(() =>
   import('./modules/MaterialsPage').then((m) => ({ default: m.default })),
 );
@@ -1026,6 +1029,15 @@ const appRoutes = createRoutesFromElements(
           </Suspense>
         }
       />
+      {/* 海江知识库：三类资产（投标素材 / 材质参数 / 证照效期） */}
+      <Route
+        path="/kb"
+        element={
+          <Suspense fallback={<ShellFallback />}>
+            <HaiKbPage />
+          </Suspense>
+        }
+      />
       {/* 标书线索：平台内页面（左侧主导航照常在），数据来自每天 08:30 的采集脚本 */}
       <Route
         path="/leads"
@@ -1035,7 +1047,7 @@ const appRoutes = createRoutesFromElements(
           </Suspense>
         }
       />
-      {/* 核算项目：与标书线索同壳同密度（海江演示），数据先用静态 JSON */}
+      {/* 物料估量：与招投标同壳同密度（海江演示），数据先用静态 JSON */}
       <Route
         path="/materials"
         element={
