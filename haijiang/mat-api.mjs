@@ -329,7 +329,8 @@ function parseCsvText(text) {
 
 
 /* ── 估量项目（P0）────────────────────────────────────────────────────── */
-const MAT_STATUSES = new Set(['estimating', 'pending_review', 'reviewed']);
+/* 估量项目只有一态：出数即「已出数」（原来的 AI 出数/待复核/已复核三层已去掉；历史库里的旧值按同一态读） */
+const MAT_STATUSES = new Set(['estimated']);
 const CONFIDENCE = new Set(['clean_list', 'drawing', 'old_drawing', 'count_only']);
 const BAND_OF = { clean_list: 0.1, drawing: 0.2, old_drawing: 0.3, count_only: null };
 const newMatId = () => 'mp_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -378,9 +379,10 @@ function matOut(r) {
     actualKg: r.actual_kg,
     costYuan: r.cost_yuan,
     coefProduct: r.coef_product,
-    status: r.status,
-    reviewedBy: r.reviewed_by || undefined,
-    reviewedAt: r.reviewed_at || undefined,
+    /* 状态只有一态「已出数」：历史库里的 estimating/pending_review/reviewed 都按同一态返回 */
+    status: 'estimated',
+    reviewedBy: undefined,
+    reviewedAt: undefined,
     note: r.note || '',
     caveat: r.caveat || null,
     updatedAt: r.updated_at,
@@ -414,7 +416,7 @@ function listMat(url) {
 /** 历史校准：预估 vs 实测，偏差与达标判定都在这算，前端不重复算一遍 */
 function historyRows() {
   const rows = db
-    .prepare(`SELECT * FROM mat_projects WHERE status = 'reviewed' ORDER BY COALESCE(reviewed_at, updated_at) DESC`)
+    .prepare(`SELECT * FROM mat_projects WHERE actual_kg IS NOT NULL ORDER BY updated_at DESC`)
     .all();
   return rows.map((r) => {
     const o = matOut(r);
@@ -539,7 +541,7 @@ function paramImpact(paramRow, nextPct) {
     alu: numOrNull(nextPct.aluPct) ?? paramRow.alu_pct,
     stainless: numOrNull(nextPct.stainlessPct) ?? paramRow.stainless_pct,
   };
-  const active = db.prepare("SELECT * FROM mat_projects WHERE status IN ('estimating','pending_review')").all();
+  const active = db.prepare('SELECT * FROM mat_projects').all();
   const affected = [];
   for (const p of active) {
     let payload = {};
@@ -609,7 +611,7 @@ const server = http.createServer(async (req, res) => {
         confidence, Number(b.completeness) || null, Number(b.deviceCount) || 0,
         numOrNull(b.copperKg), numOrNull(b.steelKg), numOrNull(b.aluminumKg), numOrNull(b.stainlessKg),
         numOrNull(b.actualKg), numOrNull(b.costYuan), numOrNull(b.coefProduct),
-        'estimating', b.note || null, b.caveat || null, JSON.stringify(payload), at, at,
+        'estimated', b.note || null, b.caveat || null, JSON.stringify(payload), at, at,
       );
       audit('mat', 'mat_project', id, 'create', null, name, b.by);
       return json(res, 200, { created: true, id, project: matOut(db.prepare('SELECT * FROM mat_projects WHERE id = ?').get(id)) });
@@ -642,10 +644,6 @@ const server = http.createServer(async (req, res) => {
         const st = String(b.status);
         if (!MAT_STATUSES.has(st)) return json(res, 400, { error: `status 非法：${st}` });
         put('status', st);
-        if (st === 'reviewed') {
-          sets.push('reviewed_by = ?', 'reviewed_at = ?');
-          args.push(String(b.by || ''), nowIso());
-        }
       }
       if (b.actualKg !== undefined) put('actual_kg', numOrNull(b.actualKg));
       if (b.note !== undefined) put('note', b.note);

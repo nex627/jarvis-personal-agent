@@ -1132,7 +1132,6 @@ function TabReport({
   const [confirmErr, setConfirmErr] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ text: string; error?: string } | null>(null);
   const [previewBusy, setPreviewBusy] = useState(false);
-  const isReviewed = project.status === 'reviewed';
   /** 四项金属量是否至少有一项出了数：全空时合计行不能显示 0.0 t，要显示「未出数」 */
   const hasAny = MATS.some((m) => project[m.key] != null);
   /** 溯源里带「按知识库参数推断」→ 报告顶部标「推断」 */
@@ -1251,7 +1250,7 @@ function TabReport({
           下载估算表 CSV
         </a>
         <span className="text-[11px] text-navy-900/45">
-          预览与下载同一份 CSV；{isReviewed ? '已复核，可对外报价' : '未复核预览带水印，仅在内部核对使用'}。
+          预览与下载同一份 CSV；估算表为内部核算参考，最终以拆解过磅为准。
         </span>
       </div>
 
@@ -1288,7 +1287,7 @@ function TabReport({
             <div className="flex flex-none items-center justify-between border-b border-navy-900/[0.08] px-4 py-3">
               <div>
                 <div className="text-[13px] font-semibold text-navy-900">估算表预览 · {project.name}</div>
-                <div className="mt-0.5 text-[11px] text-muted-foreground">{isReviewed ? '已复核' : '未复核 · 带水印预览，仅供内部核对'}</div>
+                <div className="mt-0.5 text-[11px] text-muted-foreground">内部核算参考 · 最终以拆解过磅为准</div>
               </div>
               <button type="button" onClick={() => setPreview(null)} className="rounded px-2 py-1 text-[11px] text-muted-foreground hover:bg-navy-900/[0.05]">关闭</button>
             </div>
@@ -1296,14 +1295,7 @@ function TabReport({
               {preview.error ? (
                 <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-[11px] text-destructive">预览失败：{preview.error}</div>
               ) : (
-                <>
-                  {!isReviewed && (
-                    <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
-                      <span className="-rotate-[24deg] select-none text-[42px] font-bold tracking-widest text-rose-500/15">未复核 · 仅供内部核对</span>
-                    </div>
-                  )}
-                  <pre className="whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-navy-900/85">{preview.text.replace(/^\uFEFF/, '')}</pre>
-                </>
+                <pre className="whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-navy-900/85">{preview.text.replace(/^\uFEFF/, '')}</pre>
               )}
             </div>
           </div>

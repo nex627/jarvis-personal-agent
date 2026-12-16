@@ -90,7 +90,8 @@ export type MatProject = {
   customer: string;
   scene: 'bid' | 'acquisition';
   source: string;
-  status: 'estimating' | 'pending_review' | 'reviewed';
+  /** 估量项目只有一态：出数即「已出数」（原来的 AI 出数/待复核/已复核三层已去掉） */
+  status: 'estimated';
   updatedAt: string;
   confidence: ConfKey;
   deviceCount: number;
@@ -204,16 +205,14 @@ type Payload = {
   generatedAt: string;
   note: string;
   priceTable: PriceTable;
-  stats: { pendingReview: number; active: number; reviewedAmount: number; avgConfidence: number };
+  stats: { active: number; avgConfidence: number };
   projects: MatProject[];
 };
 
 /* 置信度四档与低置信度灰底：定义在 mat-shared.ts（唯一口径，工作台也用它） */
 
 const STATUS: Record<MatProject['status'], string> = {
-  estimating: 'AI 出数',
-  pending_review: '待复核',
-  reviewed: '已复核',
+  estimated: '已出数',
 };
 
 /* ── 系数库（§5.1 经验固化：经验是库里的一行记录，不在人脑里）───────────── */
@@ -300,7 +299,7 @@ function toMat(row: ApiMat): MatProject {
     customer: row.customer ?? '',
     scene: (row.scene as MatProject['scene']) ?? 'bid',
     source: row.source ?? '',
-    status: (row.status as MatProject['status']) ?? 'estimating',
+    status: 'estimated',
     updatedAt: row.updatedAt,
     confidence: (row.confidence as MatProject['confidence']) ?? 'clean_list',
     deviceCount: row.deviceCount ?? 0,
@@ -336,13 +335,13 @@ export default function MaterialsPage() {
   /** 服务端项目列表（P0）：台账/历史都读它 */
   const [serverProjects, setServerProjects] = useState<MatProject[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<'all' | 'pending' | 'lowconf' | 'mismatch' | 'reviewed'>('all');
+  const [filter, setFilter] = useState<'all' | 'lowconf' | 'mismatch'>('all');
   const [query, setQuery] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [priceOpen, setPriceOpen] = useState(false);
   /** 抽屉里正在看的版本（默认最新一版） */
   const [verIdx, setVerIdx] = useState(0);
-  /** 估算表预览弹窗（P3 水印导出） */
+  /** 估算表预览弹窗 */
   const [exportProject, setExportProject] = useState<MatProject | null>(null);
   /** 演示版系数库状态 + 修改记录（§5.1） */
   const [coefs, setCoefs] = useState<Record<string, CoefRow>>(() => ({ ...DEFAULT_COEFS }));
@@ -427,7 +426,7 @@ export default function MaterialsPage() {
   }, [refreshProjects]);
 
   /* 项目 = 服务端列表 + 标书转入的待建档（bids 导入还没落库的那几条）。
-     状态覆盖（localStorage）已废弃：复核结果现在写库，刷新不会再丢。 */
+     状态已收敛为一态（已出数），不再有单独的复核覆盖。 */
   const projects = useMemo(() => {
     const existIds = new Set(serverProjects.map((x) => x.id));
     const bidRows: MatProject[] = fromBids
@@ -438,7 +437,7 @@ export default function MaterialsPage() {
         customer: b.customer,
         scene: 'bid' as const,
         source: '清单',
-        status: 'estimating' as const,
+        status: 'estimated' as const,
         updatedAt: b.importedAt,
         confidence: 'clean_list' as const,
         deviceCount: 0,
@@ -494,7 +493,6 @@ export default function MaterialsPage() {
         const dc = o.est.bom.deviceCount ?? o.est.bom.devices?.length ?? 0;
         const ch = o.est.channel === 'devices' ? '设备台账通道（台数×单重×材质占比直算）' : '清单全链核算（extract_bom → calc_weight → cost_estimate）';
         const body: Record<string, unknown> = {
-          status: 'pending_review',
           confidence: 'clean_list',
           copperKg: o.est.weight.copperKg,
           steelKg: o.est.weight.steelKgEstimate,
@@ -516,24 +514,18 @@ export default function MaterialsPage() {
      并排放着必然显得对不上 —— 不是算错，是名字没说清"全部"含不含已归档。 */
   const counts = useMemo(() => {
     const L = projects;
-    const reviewed = L.filter((x) => x.status === 'reviewed');
     return {
       all: L.length,
-      evaluating: L.filter((x) => x.status !== 'reviewed').length,
-      pending: L.filter((x) => x.status === 'pending_review').length,
+      evaluated: L.filter((x) => x.status === 'estimated').length,
       lowconf: L.filter((x) => x.confidence === 'count_only' || x.confidence === 'old_drawing').length,
       mismatch: L.filter((x) => x.deviceMismatch).length,
-      reviewed: reviewed.length,
-      reviewedAmount: reviewed.reduce((s2, x) => s2 + (x.costYuan ?? 0), 0),
     };
   }, [projects]);
 
-  /* KPI 从项目实时聚合，复核/退回后数字跟着变 —— 状态机是活的，不是摆设 */
+  /* KPI 从项目实时聚合 */
   const stats = useMemo(() => {
     return {
-      pendingReview: counts.pending,
-      active: counts.evaluating,
-      reviewedAmount: counts.reviewedAmount,
+      active: counts.all,
       avgConfidence: data?.stats.avgConfidence ?? 0,
     };
   }, [projects, data, counts]);
@@ -548,13 +540,10 @@ export default function MaterialsPage() {
 
 
   const list = useMemo(() => {
-    /* 历史项目 = 已复核归档。与「估量台账」共用一张表，只是口径不同：
-       台账看全部在估的，历史看签过字的（可对外报价的那些）。 */
-    let L = listView === 'history' ? projects.filter((x) => x.status === 'reviewed') : projects;
-    if (filter === 'pending') L = L.filter((x) => x.status === 'pending_review');
+    /* 估量台账：全部项目（复核环节已去掉，不再按状态分「在估/已归档」） */
+    let L = projects;
     if (filter === 'lowconf') L = L.filter((x) => x.confidence === 'count_only' || x.confidence === 'old_drawing');
     if (filter === 'mismatch') L = L.filter((x) => !!x.deviceMismatch);
-    if (filter === 'reviewed') L = L.filter((x) => x.status === 'reviewed');
     const q = query.trim().toLowerCase();
     if (q) L = L.filter((x) => [x.name, x.customer, x.source].join(' ').toLowerCase().includes(q));
     return [...L].sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
@@ -573,7 +562,8 @@ export default function MaterialsPage() {
         ? 'bg-accent font-semibold text-accent-foreground'
         : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
     ].join(' ');
-  const historyCount = projects.filter((x) => x.status === 'reviewed').length;
+  /** 历史校准样本 = 有实测过磅回填的项目（不再按复核状态算） */
+  const historyCount = projects.filter((x) => x.actualKg != null).length;
 
   return (
     <ModulePageShell large noHeader title="物料估量">
@@ -709,25 +699,11 @@ export default function MaterialsPage() {
         /* 已屏蔽：「平均置信度」KPI（静态 16%，无实时计算）—— FEATURE.matConfidenceKpi */
         items={[
           {
-            label: '待复核',
-            value: data ? String(stats.pendingReview) : '–',
-            meta: '等着人签字',
-            icon: <FileWarning className="h-3.5 w-3.5" />,
-            tone: 'amber',
-          },
-          {
             label: '在估项目',
             value: data ? String(stats.active) : '–',
-            meta: `全部 ${counts.all} − 已复核 ${counts.reviewed}`,
+            meta: `共 ${counts.all} 个·已出数 ${counts.evaluated}`,
             icon: <Calculator className="h-3.5 w-3.5" />,
             tone: 'blue',
-          },
-          {
-            label: '已复核金额',
-            value: data ? wan(stats.reviewedAmount) : '–',
-            meta: `${counts.reviewed} 个项目 · 可对外报价`,
-            icon: <ShieldCheck className="h-3.5 w-3.5" />,
-            tone: 'green',
           },
           {
             label: '平均置信度',
@@ -747,12 +723,9 @@ export default function MaterialsPage() {
           <TabsList>
             {(
               [
-                /* 口径写进标签：全部含已归档 / 在估是排除已复核的那部分 */
                 { key: 'all', label: '全部项目' },
-                { key: 'pending', label: '待复核' },
                 { key: 'lowconf', label: '低置信度' },
                 { key: 'mismatch', label: '图纸与现场不符' },
-                { key: 'reviewed', label: '已复核' },
               ] as const
             ).map((f) => (
               // padding 放宽在 globals.css .mat-lg 里按 [data-slot="tabs-trigger"] 统一做
@@ -844,16 +817,7 @@ export default function MaterialsPage() {
                   </span>
                 </td>
                 <td className="whitespace-nowrap px-4 py-2.5 text-right">
-                  <span
-                    className={cn(
-                      'mr-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium',
-                      x.status === 'reviewed'
-                        ? 'bg-emerald-50 text-emerald-700'
-                        : x.status === 'pending_review'
-                          ? 'bg-amber-50 text-amber-700'
-                          : 'bg-blue-50 text-blue-600',
-                    )}
-                  >
+                  <span className="mr-1 inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
                     {STATUS[x.status]}
                   </span>
                   <DropdownMenu>
@@ -872,7 +836,7 @@ export default function MaterialsPage() {
                         onSelect={() => setExportProject(x)}
                         disabled={x.costYuan == null}
                       >
-                        出估算表（未复核带水印）
+                        出估算表
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
@@ -966,25 +930,6 @@ export default function MaterialsPage() {
             localStorage.setItem('mat-coef-edits', JSON.stringify(nextEdits));
           } catch { /* 演示版：隐私模式等场景忽略 */ }
         }}
-        onReview={(reviewer) => {
-          if (!open) return;
-          // 复核结论写库（reviewed_by / reviewed_at 由服务端记），刷新不再丢
-          matApi(`/projects/${encodeURIComponent(open.id)}`, {
-            method: 'PATCH',
-            body: JSON.stringify({ status: 'reviewed', by: reviewer }),
-          })
-            .then(() => refreshProjects())
-            .catch((e: Error) => setError(`复核失败：${e.message}`));
-        }}
-        onReject={(reason, reviewer) => {
-          if (!open) return;
-          matApi(`/projects/${encodeURIComponent(open.id)}`, {
-            method: 'PATCH',
-            body: JSON.stringify({ status: 'estimating', by: reviewer, note: `退回重算：${reason}（${reviewer}）` }),
-          })
-            .then(() => refreshProjects())
-            .catch((e: Error) => setError(`退回失败：${e.message}`));
-        }}
         onExport={() => {
           if (!open) return;
           setExportProject(open);
@@ -992,7 +937,7 @@ export default function MaterialsPage() {
         onUploadOutcome={handleUploadOutcome}
       />
 
-      {/* 出估算表预览（P3：未复核带水印，导出物自己带"不可对外"字样） */}
+      {/* 出估算表预览（复核环节已去掉：估算表统一为内部核算参考） */}
       <ExportPreviewDialog p={exportProject} coefs={coefs} onClose={() => setExportProject(null)} />
 
       {/* 新增核算向导（方案 A）：先建项目锚定归属，AI 在背后核算回填 */}
@@ -1052,11 +997,11 @@ function HistoryView({
 }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [kgInput, setKgInput] = useState('');
-  /* 只认已复核/已归档过的项目做校准样本；在估的不算历史 */
+  /* 校准样本 = 有实测过磅回填的项目（不再要求「已复核」） */
   const rows = projects
-    .filter((x) => x.status === 'reviewed')
+    .filter((x) => x.actualKg != null)
     .slice()
-    .sort((a, b) => String(b.reviewedAt ?? b.updatedAt).localeCompare(String(a.reviewedAt ?? a.updatedAt)));
+    .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
 
   /* 偏差 = (预估 − 实测) / 实测。没有实测值不计算 */
   const calc = (p: MatProject) => {
@@ -1259,7 +1204,7 @@ function HistoryView({
                             <div className="mt-0.5">建议：{attrs[p.id].action}</div>
                           </div>
                         )
-                        : '已记录超差，需复核该类型参数'}
+                        : '已记录超差，需校正该类型参数'}
                 </td>
               </tr>
             );
@@ -1267,7 +1212,7 @@ function HistoryView({
           {rows.length === 0 && (
             <tr>
               <td colSpan={7} className="px-4 py-14 text-center text-xs text-muted-foreground">
-                还没有归档项目。项目复核通过并完成过磅回填后，会出现在这里。
+                还没有校准样本。项目完成过磅回填后，会出现在这里。
               </td>
             </tr>
           )}
@@ -1361,8 +1306,6 @@ function MatDrawer({
   coefs,
   coefEdits,
   onEditCoef,
-  onReview,
-  onReject,
   onExport,
   onUploadOutcome,
 }: {
@@ -1375,8 +1318,6 @@ function MatDrawer({
   coefs: Record<string, CoefRow>;
   coefEdits: CoefEdit[];
   onEditCoef: (key: string, to: number) => void;
-  onReview: (reviewer: string) => void;
-  onReject: (reason: string, reviewer: string) => void;
   onExport: () => void;
   /** 抽屉里上传资料的回调：AI 出数/照片口径回填项目行（22:05 流程改动） */
   onUploadOutcome: (projectId: string, o: UploadOutcome) => void;
@@ -1384,11 +1325,6 @@ function MatDrawer({
   const cur = p && p.versions.length ? p.versions[Math.min(verIdx, p.versions.length - 1)] : null;
   const open = !!p;
 
-  // 复核 / 退回 两个小对话框（P3 状态机：复核必填人，退回必填原因）
-  const [reviewOpen, setReviewOpen] = useState(false);
-  const [reviewer, setReviewer] = useState('');
-  const [rejectOpen, setRejectOpen] = useState(false);
-  const [rejectReason, setRejectReason] = useState('');
   // 抽屉内「上传资料」折叠区（22:05 流程改动：上传随项目，不锁在向导里）
   const [uploadOpen, setUploadOpen] = useState(false);
   useEffect(() => {
@@ -1397,7 +1333,7 @@ function MatDrawer({
   }, [p?.id, p?.source]);
 
   return (
-    <Sheet open={open} onOpenChange={(v) => { if (!v) { onClose(); setReviewOpen(false); setRejectOpen(false); } }}>
+    <Sheet open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
       {/* SheetContent 默认 data-[side=right]:sm:max-w-sm，必须用同一变体前缀覆盖成 3xl */}
       <SheetContent className="mat-lg-pop flex w-full flex-col gap-0 data-[side=right]:sm:max-w-3xl">
         <SheetHeader className="flex-none">
@@ -1472,41 +1408,14 @@ function MatDrawer({
           </div>
         )}
 
-        {/* ② 状态条：AI 出数 → 待复核 → 已复核。未复核不能对外报价。 */}
+        {/* ② 状态条：只有一态「已出数」（复核环节已去掉；估量结果供投标核算参考） */}
         {p && (
           <div className="flex-none px-4 pt-3">
-            <div
-              className={cn(
-                'flex items-center gap-2 rounded-lg px-3 py-2 text-xs',
-                p.status === 'reviewed'
-                  ? 'border border-emerald-600/25 bg-emerald-50 text-emerald-800'
-                  : p.status === 'pending_review'
-                    ? 'border border-amber-600/25 bg-amber-50 text-amber-800'
-                    : 'border border-blue-600/25 bg-blue-50 text-blue-800',
-              )}
-            >
-              {p.status === 'reviewed' ? (
-                <>
-                  <ShieldCheck className="h-3.5 w-3.5 flex-none" />
-                  <span>
-                    已复核（{p.reviewedBy ?? ''} · {p.reviewedAt ?? ''}）· 可对外报价
-                  </span>
-                </>
-              ) : p.status === 'pending_review' ? (
-                <>
-                  <FileWarning className="h-3.5 w-3.5 flex-none" />
-                  <span>
-                    <b className="font-semibold">待复核</b> · AI 已出数，等人签字后才能对外报价
-                  </span>
-                </>
-              ) : (
-                <>
-                  <Calculator className="h-3.5 w-3.5 flex-none" />
-                  <span>
-                    <b className="font-semibold">AI 出数中</b> · 资料不全也能先估，补资料后自动重算
-                  </span>
-                </>
-              )}
+            <div className="flex items-center gap-2 rounded-lg border border-emerald-600/25 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+              <ShieldCheck className="h-3.5 w-3.5 flex-none" />
+              <span>
+                <b className="font-semibold">已出数</b> · 结果供投标核算参考，最终以拆解过磅为准
+              </span>
             </div>
           </div>
         )}
@@ -1651,90 +1560,15 @@ function MatDrawer({
 
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11px] leading-relaxed text-muted-foreground">
-                出估算表（xlsx/docx）未复核时自动带「内部估算，未复核」水印。
+                出估算表（xlsx/docx）为内部核算参考，最终以拆解过磅为准。
               </span>
-              {p.status !== 'reviewed' ? (
-                <div className="ml-auto flex flex-none items-center gap-1.5">
-                  <Button size="sm" variant="outline" onClick={() => { setRejectReason(''); setRejectOpen(true); }}>
-                    退回重算
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={onExport}>
-                    出估算表
-                  </Button>
-                  <Button size="sm" onClick={() => { setReviewer(''); setReviewOpen(true); }}>
-                    <ChevronRight className="mr-1 h-3.5 w-3.5" />
-                    复核通过，可对外
-                  </Button>
-                </div>
-              ) : (
-                <Button size="sm" variant="outline" className="ml-auto flex-none" onClick={onExport}>
-                  出估算表（已复核）
-                </Button>
-              )}
+              <Button size="sm" variant="outline" className="ml-auto flex-none" onClick={onExport}>
+                出估算表
+              </Button>
             </div>
           </div>
         )}
 
-        {/* 复核对话框：复核人必填 —— "算错了谁负责？这张表上有签字的人。" */}
-        <Dialog open={reviewOpen} onOpenChange={setReviewOpen}>
-          <DialogContent className="mat-lg-pop sm:max-w-sm">
-            <DialogHeader>
-              <DialogTitle className="text-[15px]">复核确认</DialogTitle>
-              <DialogDescription className="text-[11px] leading-relaxed">
-                通过后状态变为「已复核 · 可对外报价」，估算表水印自动去掉。
-                复核记录（谁/何时）落在台账里。
-              </DialogDescription>
-            </DialogHeader>
-            <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
-              复核人（必填，落责任）
-              <Input value={reviewer} onChange={(e) => setReviewer(e.target.value)} placeholder="如：张工" className="h-8 text-xs" />
-            </label>
-            <div className="flex justify-end gap-2">
-              <Button size="sm" variant="outline" onClick={() => setReviewOpen(false)}>取消</Button>
-              <Button
-                size="sm"
-                disabled={!reviewer.trim()}
-                onClick={() => {
-                  onReview(reviewer.trim());
-                  setReviewOpen(false);
-                }}
-              >
-                签字通过
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
-
-        {/* 退回对话框：原因必填 —— 退回不是打回去了事，AI 要知道改什么 */}
-        <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
-          <DialogContent className="mat-lg-pop sm:max-w-sm">
-            <DialogHeader>
-              <DialogTitle className="text-[15px]">退回重算</DialogTitle>
-              <DialogDescription className="text-[11px] leading-relaxed">
-                填退回原因（如：D3 柜母排规格与图纸不符），AI 重算后重新走「待复核」。
-              </DialogDescription>
-            </DialogHeader>
-            <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
-              退回原因（必填）
-              <Input value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder="退回原因" className="h-8 text-xs" />
-            </label>
-            <div className="flex justify-end gap-2">
-              <Button size="sm" variant="outline" onClick={() => setRejectOpen(false)}>取消</Button>
-              <Button
-                size="sm"
-                variant="outline"
-                className="border-destructive/40 text-destructive hover:bg-destructive/10"
-                disabled={!rejectReason.trim()}
-                onClick={() => {
-                  onReject(rejectReason.trim(), reviewer || '王工');
-                  setRejectOpen(false);
-                }}
-              >
-                确认退回
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
       </SheetContent>
     </Sheet>
   );
@@ -1819,30 +1653,19 @@ function CoefBasis({
   );
 }
 
-/* ── 出估算表预览（P3 §5.3：未复核带水印 —— 不禁止导出，让导出物自己带字）── */
+/* ── 出估算表预览（复核环节已去掉：估算表统一为内部核算参考）── */
 function ExportPreviewDialog({ p, coefs, onClose }: { p: MatProject | null; coefs: Record<string, CoefRow>; onClose: () => void }) {
-  const reviewed = p?.status === 'reviewed';
   return (
     <Dialog open={!!p} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="mat-lg-pop sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="text-[15px]">估算表预览（docx 生成样式的演示）</DialogTitle>
           <DialogDescription className="text-[11px] leading-relaxed">
-            {reviewed
-              ? `已复核（${p?.reviewedBy ?? ''} · ${p?.reviewedAt ?? ''}）—— 正常版式，可对外。`
-              : '未复核 —— 每页带「内部估算，未复核」水印。我不做成禁止导出：禁止一定有人绕过去；让导出物自己带着字，谁拿出去的一目了然。'}
+            估算表为内部核算参考（含铜/钢/铝/不锈钢与成本估算），最终以拆解过磅为准。
           </DialogDescription>
         </DialogHeader>
         {p && (
           <div className="relative overflow-hidden rounded-lg border border-navy-900/[0.10] bg-white p-5 text-xs">
-            {/* 水印层 */}
-            {!reviewed && (
-              <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
-                <div className="rotate-[-18deg] text-[34px] font-bold leading-relaxed tracking-widest text-destructive/[0.13] select-none">
-                  内部估算 · 未复核
-                </div>
-              </div>
-            )}
             <div className="mb-1 text-[15px] font-semibold text-navy-900">{p.name} · 设备含量与成本估算表</div>
             <div className="mb-3 text-[11px] text-muted-foreground">
               {p.customer} · {p.source} · 置信度 {CONF[p.confidence].label} · 价表 {coefs.labor_per_unit.source.includes('2026-12') ? '2026-12-demo' : ''}
@@ -1885,11 +1708,6 @@ function ExportPreviewDialog({ p, coefs, onClose }: { p: MatProject | null; coef
               </p>
               {p.caveat && <p>⚠ {p.caveat}</p>}
             </div>
-            {reviewed && (
-              <div className="mt-3 border-t border-navy-900/[0.06] pt-2 text-[11px] text-emerald-700">
-                复核人：{p.reviewedBy} · {p.reviewedAt}
-              </div>
-            )}
           </div>
         )}
         <div className="flex justify-end gap-2">
